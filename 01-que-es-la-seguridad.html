@@ -1,0 +1,794 @@
+<!doctype html>
+<html lang="es">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-KX76XF8R');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Qué es la seguridad · Seguridad informática · Seguridad informática</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Vulnerabilidades, ataques y defensas en el software, la web, las redes y los sistemas: modelo de amenazas, errores de memoria y su explotación, inyección, autenticación, privilegios, cadena de suministro, *fuzzing* y respuesta a incidentes.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400;1,8..60,600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous" referrerpolicy="no-referrer">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KX76XF8R"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<div class="wrap" data-page="que-es-la-seguridad">
+<header class="topbar"><a class="brand" href="index.html">Seguridad <b>informática</b></a><span class="eyebrow">Curso visual e interactivo · Computación</span><a class="al-sitio" href="https://aaramirez.github.io/">← Todos los cursos</a></header>
+<div class="layout">
+<nav class="toc" id="toc" aria-label="Ruta de aprendizaje"></nav>
+<main>
+<header class="page-head"><span class="num">CAPÍTULO 01 DE 14</span><h1>Qué es la seguridad informática y las reglas del juego</h1><p class="lede">Tienda Ejemplo vende en línea a diez ciudades y acaba de contratar una auditoría de seguridad: tú eres el auditor. Antes de tocar nada hace falta un vocabulario preciso (qué se protege, qué es una falla, una amenaza, un ataque y un riesgo), un mapa de los ataques que cambiaron la disciplina, una idea de quién ataca y por qué, unas reglas claras sobre qué se puede atacar y qué no, y una forma de nombrar y puntuar cada hallazgo. Este capítulo pone todo eso en orden y presenta la tienda del curso, una copia de laboratorio con fallas a propósito que corre solo en tu computador.</p></header>
+<p class="aviso-curado" role="note">El material de Computación está en proceso de curado: puede tener errores.</p>
+<section><h2>Confidencialidad, integridad y disponibilidad (la tríada CIA), y autenticidad y no repudio</h2><div class="prose"><p>Tienda Ejemplo es una tienda en línea que vende hogar, cocina, electrónica, papelería, deportes y juguetes en diez ciudades de Latinoamérica. Su equipo contrató una auditoría de seguridad y te la encargó a ti. La primera pregunta del auditor no es «¿qué falla tiene?», sino <b>«¿qué quiero que siga siendo cierto?»</b>. La seguridad informática es el trabajo de conseguir que ciertas propiedades se mantengan aunque alguien intente romperlas a propósito. Esa última parte es lo que la distingue de la fiabilidad ordinaria: un disco falla por azar, pero un atacante elige dónde y cuándo.</p></div><div class="analogia"><b>Imagínalo así</b><p>Piensa en la bodega de una tienda de barrio. Quieres tres cosas. Que <b>solo entre quien tiene la llave</b>: nadie ajeno ve ni se lleva lo que hay. Que <b>el cuaderno de inventario diga la verdad</b>: si salen cinco cajas, alguien lo anota, y nadie cambia las cifras a escondidas. Y que <b>la puerta abra por la mañana</b>: de nada sirve una bodega perfectamente cerrada si el dueño tampoco puede entrar a surtir los estantes. Las tres cosas se pueden romper de maneras distintas y, lo más incómodo, a veces tirar de una afloja las otras: una cerradura demasiado estricta deja al dueño fuera.</p></div><div class="prose"><p>Esas tres propiedades forman la <b>tríada CIA</b> (<i>CIA triad</i>, por <i>confidentiality, integrity, availability</i>; no tiene que ver con la agencia). El estándar FIPS 199 del NIST las toma como los tres objetivos de seguridad de cualquier sistema de información.</p><ul><li><b>Confidencialidad</b> (<i>confidentiality</i>): la información solo la ve quien está autorizado a verla. En la tienda: Renata Ortiz, clienta de Quito, no debe poder leer el pedido de Martina García, clienta de Lima, y los datos de las cuentas no son para el público.</li><li><b>Integridad</b> (<i>integrity</i>): la información y el sistema solo cambian por quien y como corresponde. En la tienda: la dirección de envío la cambia su dueña, no cualquier página que ella visite, y una reseña de producto no puede modificar la página que la muestra.</li><li><b>Disponibilidad</b> (<i>availability</i>): el sistema funciona cuando se le necesita. En la tienda: abierta en plena campaña, y también después de que un atacante cifre su base de datos pidiendo rescate.</li></ul><p>Dos propiedades más aparecen en cuanto se baja a los detalles, y conviene tenerlas en el vocabulario desde ahora:</p><ul><li><b>Autenticidad</b> (<i>authenticity</i>): cada participante es quien dice ser, y cada mensaje viene de quien dice que viene. Es la propiedad que rompe una sesión falsificada: si la tienda no distingue a la administradora de alguien que <i>dice</i> serlo, todo lo demás cae.</li><li><b>No repudio</b> (<i>non-repudiation</i>): quien hizo algo no puede negarlo después. Exige pruebas que el propio actor no pueda alterar: un registro que el atacante pueda editar no prueba nada.</li></ul></div><figure class="fig fig-esquema" id="01-diagrama-1"><div class="lienzo"><svg viewBox="0 0 940 372" style="min-width:760px" role="img" aria-label="La tríada CIA y sus dos primas. Confidencialidad: que solo lo vea quien debe; en la tienda lo rompen F1, F5 y F6. Integridad: que nada cambie sin permiso; lo rompen F2 y F3. Disponibilidad: que esté cuando se necesita; lo rompen el cifrado de la base y las inundaciones, y un bloqueo mal diseñado. Autenticidad: que cada quien sea quien dice ser; la rompe F8. No repudio: que nadie pueda negar lo que hizo; lo rompe un registro que el atacante puede editar." xmlns="http://www.w3.org/2000/svg">
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">LA TRÍADA CIA Y SUS DOS PRIMAS, CON LA TIENDA DEL CURSO</text>
+<rect x="20" y="40" width="292" height="172" rx="10" class="caja" style="fill:var(--accent-soft);stroke:var(--accent)"/>
+<text x="32" y="62" class="t t-b" text-anchor="start">C · Confidencialidad</text>
+<text x="32" y="78" class="t-s t-m" text-anchor="start">Confidentiality</text>
+<text x="32" y="102" class="t-s t-b" text-anchor="start">¿Solo lo ve quien debe verlo?</text>
+<text x="32" y="126" class="t-s" text-anchor="start">Renata no debe leer el pedido de</text>
+<text x="32" y="142" class="t-s" text-anchor="start">Martina, y los hashes de las claves</text>
+<text x="32" y="158" class="t-s" text-anchor="start">no son para el público.</text>
+<text x="32" y="182" class="t-s t-b k-warm" text-anchor="start">Lo rompen: F1, F5, F6</text>
+<rect x="324" y="40" width="292" height="172" rx="10" class="caja" style="fill:var(--accent-soft);stroke:var(--accent)"/>
+<text x="336" y="62" class="t t-b" text-anchor="start">I · Integridad</text>
+<text x="336" y="78" class="t-s t-m" text-anchor="start">Integrity</text>
+<text x="336" y="102" class="t-s t-b" text-anchor="start">¿Es lo que debe ser, sin cambios ocultos?</text>
+<text x="336" y="126" class="t-s" text-anchor="start">La dirección de envío solo la</text>
+<text x="336" y="142" class="t-s" text-anchor="start">cambia su dueña, y una reseña no</text>
+<text x="336" y="158" class="t-s" text-anchor="start">puede alterar la página.</text>
+<text x="336" y="182" class="t-s t-b k-warm" text-anchor="start">Lo rompen: F2, F3</text>
+<rect x="628" y="40" width="292" height="172" rx="10" class="caja" style="fill:var(--accent-soft);stroke:var(--accent)"/>
+<text x="640" y="62" class="t t-b" text-anchor="start">D · Disponibilidad</text>
+<text x="640" y="78" class="t-s t-m" text-anchor="start">Availability</text>
+<text x="640" y="102" class="t-s t-b" text-anchor="start">¿Está cuando se necesita?</text>
+<text x="640" y="126" class="t-s" text-anchor="start">La tienda abierta en plena campaña.</text>
+<text x="640" y="142" class="t-s" text-anchor="start">Ojo: bloquear al cliente tras 5 fallos</text>
+<text x="640" y="158" class="t-s" text-anchor="start">también puede usarse como arma.</text>
+<text x="640" y="182" class="t-s t-b k-warm" text-anchor="start">Lo rompen: cifrar la base, inundar</text>
+<rect x="20" y="228" width="442" height="128" rx="10" class="caja" style="fill:var(--card);stroke:var(--line)"/>
+<text x="32" y="250" class="t t-b" text-anchor="start">Autenticidad  (Authenticity)</text>
+<text x="32" y="266" class="t-s t-b" text-anchor="start">¿Es quien dice ser?</text>
+<text x="32" y="290" class="t-s" text-anchor="start">La sesión de la tienda es un número disfrazado:</text>
+<text x="32" y="306" class="t-s" text-anchor="start">cualquiera puede decir «soy el administrador».</text>
+<text x="32" y="330" class="t-s t-b k-warm" text-anchor="start">Lo rompe: F8</text>
+<rect x="478" y="228" width="442" height="128" rx="10" class="caja" style="fill:var(--card);stroke:var(--line)"/>
+<text x="490" y="250" class="t t-b" text-anchor="start">No repudio  (Non-repudiation)</text>
+<text x="490" y="266" class="t-s t-b" text-anchor="start">¿Puede negar que lo hizo?</text>
+<text x="490" y="290" class="t-s" text-anchor="start">El registro anota IP, hora y usuario, pero es un</text>
+<text x="490" y="306" class="t-s" text-anchor="start">archivo local: quien lo edite borra su rastro.</text>
+<text x="490" y="330" class="t-s t-b k-warm" text-anchor="start">Lo rompe: un registro que el atacante edita</text>
+</svg></div><figcaption><b>Las tres propiedades de la tríada y sus dos primas.</b> Arriba, tres tarjetas azules: confidencialidad (¿solo lo ve quien debe?), integridad (¿es lo que debe ser?) y disponibilidad (¿está cuando se necesita?), cada una con un ejemplo de la tienda y las fallas que la rompen (F1, F5 y F6; F2 y F3; el cifrado de la base y la inundación). Abajo, autenticidad (la rompe F8) y no repudio (lo rompe un registro editable). Las ocho fallas F1 a F8 se presentan al final del capítulo.</figcaption></figure><div class="prose"><p>Las propiedades chocan entre sí, y de ahí salen casi todas las decisiones difíciles. Cifrar todo protege la confidencialidad y complica la disponibilidad (si pierdes la llave, perdiste los datos). Bloquear una cuenta tras cinco intentos fallidos frena a quien adivina claves, y a la vez da a un atacante una forma de dejar fuera a un cliente (por eso la tienda bloquea por pareja de IP y usuario, y no solo por cuenta): la defensa se vuelve un arma contra la disponibilidad. Por eso se habla de <b>gestionar</b> la seguridad y no de «lograrla»: cada control paga algo en otra propiedad.</p><p>Para lograr estas propiedades se necesitan tres mecanismos: saber <b>quién</b> accede (autenticación, <i>authentication</i>), <b>qué</b> puede hacer (autorización, <i>authorization</i>) y <b>qué hizo</b> (registro, <i>accounting</i>). Casi toda falla del curso es una de las tres mal hecha.</p></div></section>
+<section><h2>Vulnerabilidad, amenaza, explotación y riesgo: cuatro palabras que no son sinónimos</h2><div class="prose"><p>En las noticias se usan como si fueran la misma cosa. En un informe de auditoría significan cosas distintas, y confundirlas lleva a decisiones equivocadas (gastar en arreglar lo que nadie puede alcanzar, o ignorar lo que cualquiera alcanza).</p></div><div class="analogia"><b>Imagínalo así</b><p>Una casa tiene una ventana cuyo pestillo está roto. Esa es la <b>vulnerabilidad</b>: un defecto, que existe aunque nadie lo sepa. Que haya alguien en el barrio con ganas y tiempo de entrar es la <b>amenaza</b>. Que esa persona meta un cuchillo por la rendija y levante el pestillo es la <b>explotación</b>. Y que se lleve la computadora es el <b>impacto</b>. Si la casa está en un edificio con portero, la probabilidad de que alguien llegue hasta esa ventana es baja; si es una planta baja sobre la calle, es alta. Esa combinación (qué tan probable por cuánto duele) es el <b>riesgo</b>.</p></div><div class="prose"><ul><li><b>Vulnerabilidad</b> (<i>vulnerability</i>): un defecto en el diseño, la implementación o la configuración que permite romper una propiedad de seguridad. Es una propiedad <i>del sistema</i>.</li><li><b>Amenaza</b> (<i>threat</i>): un actor o evento con capacidad e intención de aprovechar una vulnerabilidad. Es una propiedad <i>del entorno</i>. </li><li><b>Explotación</b> (<i>exploitation</i>) y <b>exploit</b>: el acto de aprovechar la vulnerabilidad, y el programa o la entrada que lo hace. Un <b>día cero</b> (<i>zero-day</i>) es una vulnerabilidad para la que todavía no hay corrección disponible: el fabricante tuvo «cero días» para repararla.</li><li><b>Impacto</b> (<i>impact</i>): el daño si la explotación tiene éxito, medido en las propiedades de la tríada y, al final, en dinero, confianza y obligaciones legales.</li><li><b>Control</b> o <b>contramedida</b> (<i>countermeasure</i>): lo que se hace para reducir la probabilidad o el impacto.</li></ul></div><div class="enunciado enunciado-definicion" id="c1-riesgo"><p class="enunciado-t"><b>Definición 1.1</b> <span class="nombre">(riesgo)</span></p><p>El <b>riesgo</b> (<i>risk</i>) de una vulnerabilidad en un sistema concreto es la combinación de <b>cuán probable</b> es que alguien la explote y <b>cuánto daña</b> si lo hace. En su forma cuantitativa más simple, la <b>expectativa de pérdida anual</b> (<i>annualized loss expectancy</i>) es</p><div class="math-display">R = P \times I ,</div><p>con <span class="math">P</span> la frecuencia esperada de explotaciones exitosas por año y <span class="math">I</span> la pérdida de cada una.</p></div><div class="prose"><p>Con números inventados: si <span class="math">P = 0{,}5</span> al año (una vez cada dos años) y filtrar las cuentas cuesta 40.000 USD, <span class="math">R = 0{,}5 \times 40.000 = 20.000</span> USD al año, y arreglar la falla cuesta una tarde. Los números exactos casi nunca se conocen; lo valioso es el <b>orden de magnitud</b> y preguntar siempre «¿qué tan probable?» y «¿cuánto duele?».</p><p>El riesgo, una vez medido, se <b>trata</b> de cuatro maneras: <b>mitigarlo</b> (poner un control), <b>eliminarlo</b> (quitar la función o el dato que lo causa), <b>transferirlo</b> (un seguro, un proveedor que lo asume por contrato) o <b>aceptarlo</b> (decidirlo, por escrito, cuando cuesta más de lo que protege). Lo único que no es una opción es ignorarlo sin saberlo.</p></div><figure class="fig fig-flujo" id="01-diagrama-2"><div class="lienzo"><svg viewBox="0 0 960 380" style="min-width:780px" role="img" aria-label="De la vulnerabilidad al riesgo. Una vulnerabilidad es un defecto; una amenaza es quién podría aprovecharlo y con qué; la explotación es el acto concreto; el impacto es el daño. El riesgo combina la probabilidad de que ocurra con el impacto. El control cierra la vulnerabilidad. Ejemplo de la tienda: F1, el buscador pega lo que escribe el cliente dentro de la consulta; el atacante es alguien en Internet; la explotación es una entrada hecha a mano; el impacto, doce hashes expuestos; el control, una consulta parametrizada." xmlns="http://www.w3.org/2000/svg"><defs><marker id="c01d2-m1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<text x="20" y="20" class="t t-xs t-b t-m" text-anchor="start">CUATRO PALABRAS QUE NO SON SINÓNIMOS, CON LA FALLA F1 DE LA TIENDA</text>
+<rect x="20" y="66" width="164" height="92" rx="10" class="caja" style="fill:var(--accent-soft);stroke:var(--accent)"/>
+<text x="102.0" y="101.0" class="t-s t-b" text-anchor="middle">Vulnerabilidad</text>
+<text x="102.0" y="116.0" class="t-s" text-anchor="middle">(vulnerability)</text>
+<text x="102.0" y="131.0" class="t-s" text-anchor="middle">un defecto del sistema</text>
+<rect x="20" y="190" width="164" height="80" rx="10" class="caja" style="fill:var(--card);stroke:var(--line)"/>
+<text x="30" y="214" class="t-s" text-anchor="start">F1: /buscar pega lo que</text>
+<text x="30" y="231" class="t-s" text-anchor="start">escribe el cliente dentro</text>
+<text x="30" y="248" class="t-s" text-anchor="start">de la consulta SQL</text>
+<line x1="186" y1="112" x2="206" y2="112" class="ln" marker-end="url(#c01d2-m1)"/>
+<rect x="208" y="66" width="164" height="92" rx="10" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)"/>
+<text x="290.0" y="101.0" class="t-s t-b" text-anchor="middle">Amenaza</text>
+<text x="290.0" y="116.0" class="t-s" text-anchor="middle">(threat)</text>
+<text x="290.0" y="131.0" class="t-s" text-anchor="middle">quién podría aprovecharlo</text>
+<rect x="208" y="190" width="164" height="80" rx="10" class="caja" style="fill:var(--card);stroke:var(--line)"/>
+<text x="218" y="214" class="t-s" text-anchor="start">Alguien en Internet con</text>
+<text x="218" y="231" class="t-s" text-anchor="start">un navegador o curl y</text>
+<text x="218" y="248" class="t-s" text-anchor="start">una tarde libre</text>
+<line x1="374" y1="112" x2="394" y2="112" class="ln" marker-end="url(#c01d2-m1)"/>
+<rect x="396" y="66" width="164" height="92" rx="10" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)"/>
+<text x="478.0" y="101.0" class="t-s t-b" text-anchor="middle">Explotación</text>
+<text x="478.0" y="116.0" class="t-s" text-anchor="middle">(exploit)</text>
+<text x="478.0" y="131.0" class="t-s" text-anchor="middle">el acto concreto</text>
+<rect x="396" y="190" width="164" height="80" rx="10" class="caja" style="fill:var(--card);stroke:var(--line)"/>
+<text x="406" y="214" class="t-s" text-anchor="start">Una entrada hecha a mano</text>
+<text x="406" y="231" class="t-s" text-anchor="start">que la base lee como parte</text>
+<text x="406" y="248" class="t-s" text-anchor="start">de la consulta</text>
+<line x1="562" y1="112" x2="582" y2="112" class="ln" marker-end="url(#c01d2-m1)"/>
+<rect x="584" y="66" width="164" height="92" rx="10" class="caja" style="fill:var(--accent-soft);stroke:var(--accent)"/>
+<text x="666.0" y="101.0" class="t-s t-b" text-anchor="middle">Impacto</text>
+<text x="666.0" y="116.0" class="t-s" text-anchor="middle">(impact)</text>
+<text x="666.0" y="131.0" class="t-s" text-anchor="middle">el daño que queda</text>
+<rect x="584" y="190" width="164" height="80" rx="10" class="caja" style="fill:var(--card);stroke:var(--line)"/>
+<text x="594" y="214" class="t-s" text-anchor="start">Se filtran los hashes de</text>
+<text x="594" y="231" class="t-s" text-anchor="start">las 12 cuentas: se pierde</text>
+<text x="594" y="248" class="t-s" text-anchor="start">confidencialidad</text>
+<line x1="750" y1="112" x2="770" y2="112" class="ln" marker-end="url(#c01d2-m1)"/>
+<rect x="772" y="66" width="164" height="92" rx="10" class="caja" style="fill:var(--good-soft);stroke:var(--good)"/>
+<text x="854.0" y="101.0" class="t-s t-b" text-anchor="middle">Control</text>
+<text x="854.0" y="116.0" class="t-s" text-anchor="middle">(countermeasure)</text>
+<text x="854.0" y="131.0" class="t-s" text-anchor="middle">lo que cierra el defecto</text>
+<rect x="772" y="190" width="164" height="80" rx="10" class="caja" style="fill:var(--card);stroke:var(--line)"/>
+<text x="782" y="214" class="t-s" text-anchor="start">Consulta parametrizada:</text>
+<text x="782" y="231" class="t-s" text-anchor="start">el dato nunca se vuelve</text>
+<text x="782" y="248" class="t-s" text-anchor="start">código (capítulo 7)</text>
+<path d="M855 60 L855 40 L102 40 L102 62" class="ln" marker-end="url(#c01d2-m1)" style="stroke:var(--good);stroke-width:1.6;fill:none"/>
+<text x="478" y="33" class="t-s t-b" text-anchor="middle" style="fill:var(--good)">el control cierra la vulnerabilidad</text>
+<text x="20" y="182" class="t t-xs t-b t-m" text-anchor="start">EN LA TIENDA</text>
+<path d="M20 296 L20 306 L748 306 L748 296" class="ln" style="stroke:var(--ink);stroke-width:1.6;fill:none"/>
+<text x="384" y="332" class="t t-b" text-anchor="middle">RIESGO = probabilidad de que alguien la explote  ×  impacto si lo consigue</text>
+<text x="384" y="354" class="t-s t-m" text-anchor="middle">No existe riesgo sin las dos mitades: un defecto que nadie puede alcanzar o que no daña nada pesa poco.</text>
+</svg></div><figcaption><b>De la vulnerabilidad al riesgo.</b> Cinco recuadros en fila: vulnerabilidad (un defecto), amenaza (quién podría aprovecharlo), explotación (el acto concreto), impacto (el daño) y control (lo que cierra el defecto, con una flecha de vuelta a la vulnerabilidad). Debajo de cada uno, el ejemplo de la tienda con la falla F1: el buscador pega lo que escribe el cliente dentro de la consulta, un atacante en Internet con una tarde libre, una entrada hecha a mano, 12 hashes (huellas de las contraseñas) filtrados y una consulta parametrizada. Una llave bajo los cuatro primeros marca el riesgo: probabilidad por impacto.</figcaption></figure><div class="prose"><p>Una vulnerabilidad sin amenaza o sin activo que perder pesa poco, y una amenaza sin vulnerabilidad que explotar no pasa de ruido. El auditor trabaja en la intersección.</p></div></section>
+<section><h2>Historia en cinco ataques: el gusano de Morris (1988), Code Red, Stuxnet, Heartbleed y WannaCry</h2><div class="prose"><p>Casi todos los ataques famosos son una de unas pocas clases de error, y verlos en fila ayuda a reconocer el patrón.</p></div><figure class="fig fig-esquema" id="01-diagrama-3"><div class="lienzo"><svg viewBox="0 0 1016 392" style="min-width:860px" role="img" aria-label="Cinco ataques en una línea de tiempo, sin escala. 1988, el gusano de Morris: desbordamiento de búfer en fingerd, modo DEBUG de sendmail y claves fáciles; disponibilidad. 2001, Code Red: desbordamiento de búfer en IIS, 359.000 equipos en menos de 14 horas. 2010, Stuxnet: cuatro fallas de día cero y firmas robadas contra controladores industriales; integridad. 2014, Heartbleed: lectura fuera de los límites en OpenSSL, CVE-2014-0160; confidencialidad. 2017, WannaCry: EternalBlue, CVE-2017-0144; disponibilidad." xmlns="http://www.w3.org/2000/svg">
+<text x="20" y="20" class="t t-xs t-b t-m" text-anchor="start">CINCO ATAQUES, UNA LÍNEA DE TIEMPO (SIN ESCALA)</text>
+<line x1="20" y1="54" x2="996" y2="54" class="ln" style="stroke-width:2"/>
+<circle cx="112" cy="54" r="7" style="fill:var(--warm);stroke:var(--card);stroke-width:2"/>
+<line x1="112" y1="62" x2="112" y2="80" class="ln"/>
+<rect x="20" y="80" width="184" height="298" rx="10" class="caja" style="fill:var(--card);stroke:var(--line)"/>
+<text x="32" y="106" class="t t-b k-warm" text-anchor="start">1988</text>
+<text x="32" y="126" class="t t-b" text-anchor="start">Gusano de Morris</text>
+<text x="32" y="144" class="t-s t-m" text-anchor="start">2 de noviembre de 1988</text>
+<text x="32" y="172" class="t-s" text-anchor="start">Falla: desbordamiento de</text>
+<text x="32" y="188" class="t-s" text-anchor="start">búfer en fingerd, modo</text>
+<text x="32" y="204" class="t-s" text-anchor="start">DEBUG de sendmail y</text>
+<text x="32" y="220" class="t-s" text-anchor="start">claves fáciles de adivinar</text>
+<text x="32" y="248" class="t-s" text-anchor="start">Efecto: ~6.000 de unos</text>
+<text x="32" y="264" class="t-s" text-anchor="start">60.000 equipos (la cifra</text>
+<text x="32" y="280" class="t-s" text-anchor="start">clásica, aproximada)</text>
+<text x="32" y="356" class="t-s t-b k-warm" text-anchor="start">Se rompió: disponibilidad</text>
+<circle cx="310" cy="54" r="7" style="fill:var(--warm);stroke:var(--card);stroke-width:2"/>
+<line x1="310" y1="62" x2="310" y2="80" class="ln"/>
+<rect x="218" y="80" width="184" height="298" rx="10" class="caja" style="fill:var(--card);stroke:var(--line)"/>
+<text x="230" y="106" class="t t-b k-warm" text-anchor="start">2001</text>
+<text x="230" y="126" class="t t-b" text-anchor="start">Code Red</text>
+<text x="230" y="144" class="t-s t-m" text-anchor="start">julio de 2001</text>
+<text x="230" y="172" class="t-s" text-anchor="start">Falla: desbordamiento de</text>
+<text x="230" y="188" class="t-s" text-anchor="start">búfer en el servidor web</text>
+<text x="230" y="204" class="t-s" text-anchor="start">IIS (boletín MS01-033)</text>
+<text x="230" y="232" class="t-s" text-anchor="start">Efecto: 359.000 equipos</text>
+<text x="230" y="248" class="t-s" text-anchor="start">en menos de 14 horas</text>
+<text x="230" y="264" class="t-s" text-anchor="start">(19 de julio)</text>
+<text x="230" y="280" class="t-s" text-anchor="start">Parche: un mes antes</text>
+<text x="230" y="356" class="t-s t-b k-warm" text-anchor="start">Se rompió: disponibilidad</text>
+<circle cx="508" cy="54" r="7" style="fill:var(--warm);stroke:var(--card);stroke-width:2"/>
+<line x1="508" y1="62" x2="508" y2="80" class="ln"/>
+<rect x="416" y="80" width="184" height="298" rx="10" class="caja" style="fill:var(--card);stroke:var(--line)"/>
+<text x="428" y="106" class="t t-b k-warm" text-anchor="start">2010</text>
+<text x="428" y="126" class="t t-b" text-anchor="start">Stuxnet</text>
+<text x="428" y="144" class="t-s t-m" text-anchor="start">descubierto en junio de 2010</text>
+<text x="428" y="172" class="t-s" text-anchor="start">Falla: cuatro días cero de</text>
+<text x="428" y="188" class="t-s" text-anchor="start">Windows y firmas digitales</text>
+<text x="428" y="204" class="t-s" text-anchor="start">robadas</text>
+<text x="428" y="232" class="t-s" text-anchor="start">Efecto: alteró centrífugas</text>
+<text x="428" y="248" class="t-s" text-anchor="start">con PLC de Siemens mientras</text>
+<text x="428" y="264" class="t-s" text-anchor="start">los paneles mostraban</text>
+<text x="428" y="280" class="t-s" text-anchor="start">valores normales</text>
+<text x="428" y="356" class="t-s t-b k-warm" text-anchor="start">Se rompió: integridad</text>
+<circle cx="706" cy="54" r="7" style="fill:var(--warm);stroke:var(--card);stroke-width:2"/>
+<line x1="706" y1="62" x2="706" y2="80" class="ln"/>
+<rect x="614" y="80" width="184" height="298" rx="10" class="caja" style="fill:var(--card);stroke:var(--line)"/>
+<text x="626" y="106" class="t t-b k-warm" text-anchor="start">2014</text>
+<text x="626" y="126" class="t t-b" text-anchor="start">Heartbleed</text>
+<text x="626" y="144" class="t-s t-m" text-anchor="start">abril de 2014</text>
+<text x="626" y="172" class="t-s" text-anchor="start">Falla: lectura fuera de los</text>
+<text x="626" y="188" class="t-s" text-anchor="start">límites en OpenSSL 1.0.1</text>
+<text x="626" y="204" class="t-s" text-anchor="start">(CVE-2014-0160)</text>
+<text x="626" y="232" class="t-s" text-anchor="start">Efecto: hasta 64 KB de la</text>
+<text x="626" y="248" class="t-s" text-anchor="start">memoria del servidor por</text>
+<text x="626" y="264" class="t-s" text-anchor="start">cada petición</text>
+<text x="626" y="356" class="t-s t-b k-warm" text-anchor="start">Se rompió: confidencialidad</text>
+<circle cx="904" cy="54" r="7" style="fill:var(--warm);stroke:var(--card);stroke-width:2"/>
+<line x1="904" y1="62" x2="904" y2="80" class="ln"/>
+<rect x="812" y="80" width="184" height="298" rx="10" class="caja" style="fill:var(--card);stroke:var(--line)"/>
+<text x="824" y="106" class="t t-b k-warm" text-anchor="start">2017</text>
+<text x="824" y="126" class="t t-b" text-anchor="start">WannaCry</text>
+<text x="824" y="144" class="t-s t-m" text-anchor="start">12 de mayo de 2017</text>
+<text x="824" y="172" class="t-s" text-anchor="start">Falla: EternalBlue en SMBv1</text>
+<text x="824" y="188" class="t-s" text-anchor="start">de Windows (CVE-2017-0144)</text>
+<text x="824" y="216" class="t-s" text-anchor="start">Efecto: más de 200.000</text>
+<text x="824" y="232" class="t-s" text-anchor="start">equipos en unos 150 países,</text>
+<text x="824" y="248" class="t-s" text-anchor="start">datos cifrados por rescate</text>
+<text x="824" y="264" class="t-s" text-anchor="start">Parche: dos meses antes</text>
+<text x="824" y="356" class="t-s t-b k-warm" text-anchor="start">Se rompió: disponibilidad</text>
+</svg></div><figcaption><b>Cinco ataques en una línea de tiempo (sin escala).</b> De izquierda a derecha: el gusano de Morris (2 de noviembre de 1988), Code Red (julio de 2001), Stuxnet (descubierto en junio de 2010), Heartbleed (abril de 2014) y WannaCry (12 de mayo de 2017). Cada tarjeta dice qué falla explotó, qué efecto tuvo y qué propiedad de la tríada rompió. Cuatro de los cinco son errores de memoria; los cinco tenían corrección o defensa conocida o posible.</figcaption></figure><div class="prose"><p><b>El gusano de Morris, 2 de noviembre de 1988.</b> Robert Tappan Morris, estudiante de Cornell, soltó un programa que se copiaba solo por la red. Usaba un <b>desbordamiento de búfer</b> (<i>buffer overflow</i>, escribir más datos de los que caben en un espacio de memoria) en <code>fingerd</code>, un modo de depuración de <code>sendmail</code> y claves adivinadas con un diccionario. Se copiaba incluso en equipos ya infectados y los saturó: unos 6.000 de unos 60.000, cifra aproximada. De ahí nació el CERT/CC. Lección: <b>un error de memoria tumbó una red entera</b>.</p><p><b>Code Red, julio de 2001.</b> Un gusano contra IIS (el servidor web de Microsoft) que aprovechaba un desbordamiento de búfer. Microsoft había publicado la corrección (MS01-033) un mes antes; aun así infectó más de 359.000 servidores en menos de 14 horas, según CAIDA. Lección: <b>un parche sin instalar no protege</b>.</p><p><b>Stuxnet, descubierto en junio de 2010.</b> Un gusano para sabotear controladores industriales (PLC, <i>programmable logic controller</i>, el computador que maneja una máquina de planta) de Siemens. Combinaba cuatro días cero de Windows, se propagaba por memorias USB y alteraba las centrifugadoras mientras mostraba valores normales.  Lección: <b>aislar una red de Internet no la protege</b>.</p><p><b>Heartbleed, abril de 2014.</b> La biblioteca de cifrado OpenSSL implementaba un mensaje de «latido» del protocolo TLS (<i>Transport Layer Security</i>, el cifrado de las conexiones web) que dejaba al cliente decir cuántos bytes quería de vuelta, y no comprobaba ese número. El servidor respondía con hasta 64 KB de su propia memoria por petición: claves privadas, contraseñas, sesiones. Afectaba a las versiones 1.0.1 a 1.0.1f; lo descubrió Neel Mehta, de Google, y es el CVE-2014-0160. Lección: <b>una sola comprobación omitida en una biblioteca compartida llega a media Internet</b>, y fue una <i>lectura</i> fuera de límites, no una escritura.</p><p><b>WannaCry, 12 de mayo de 2017.</b> Un programa de secuestro de datos (<i>ransomware</i>) que cifraba archivos y pedía rescate, y que se propagaba solo con EternalBlue, un exploit contra SMBv1 (<i>Server Message Block</i>, el protocolo de Windows para compartir archivos, en su primera versión) (CVE-2017-0144) que formaba parte de unas herramientas publicadas en abril por el grupo Shadow Brokers y atribuidas a la agencia estadounidense NSA. Microsoft había corregido la falla el 14 de marzo (boletín MS17-010). Infectó más de 200.000 equipos en unos 150 países, entre ellos hospitales británicos, y se frenó en parte cuando un investigador registró un dominio que el programa consultaba (un <i>kill switch</i>). Lección: <b>parchear tarde es la vulnerabilidad más cara</b>.</p><div class="tbl"><table><thead><tr><th>Ataque</th><th>Clase de error</th><th>Dónde lo verás en el curso</th></tr></thead><tbody><tr><td>Morris</td><td>desbordamiento de búfer; claves débiles</td><td>capítulos 3, 4 y 8</td></tr><tr><td>Code Red</td><td>desbordamiento de búfer</td><td>capítulos 3, 4 y 5</td></tr><tr><td>Stuxnet</td><td>días cero, privilegios y confianza en una firma</td><td>capítulos 10 y 11</td></tr><tr><td>Heartbleed</td><td>lectura fuera de los límites</td><td>capítulo 3</td></tr><tr><td>WannaCry</td><td>error de memoria en el servicio SMBv1; parches tardíos</td><td>capítulos 3, 4, 9 y 12</td></tr></tbody></table></div><p>Mira el patrón: hay mucho más repetición que genio. Los errores de memoria están en cuatro de cinco ataques separados por casi treinta años, y la lección de «aplica los parches» aparece en dos de ellos. Por eso este curso va por <b>clases de error</b>, no por ataques sueltos.</p></div></section>
+<section><h2>El atacante y su economía</h2><div class="prose"><p>«El atacante» no es una persona: es una familia de motivos, recursos y paciencias, y la defensa correcta depende de cuál es la que te toca. La figura los ordena de menos a más recursos.</p></div><figure class="fig fig-esquema" id="01-diagrama-4"><div class="lienzo"><svg viewBox="0 0 970 430" style="min-width:780px" role="img" aria-label="Cuatro tipos de atacante. Curiosos y aprendices: motivados por la curiosidad, con herramientas ya hechas y poca paciencia; ejemplo, el gusano de Morris. Criminales: motivados por el dinero, con kits y mercados de credenciales y paciencia media; ejemplo, el relleno de credenciales. Personas con acceso legítimo (insiders): dinero, rencor o error, con el acceso ya concedido y mucha paciencia. Estados: espionaje o sabotaje, con equipos, días cero y años; ejemplo, Stuxnet. Debajo, una flecha de más recursos y más paciencia, y la regla: el atacante racional elige el camino más barato hacia lo que vale." xmlns="http://www.w3.org/2000/svg"><defs><marker id="c01d4-m1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<text x="20" y="20" class="t t-xs t-b t-m" text-anchor="start">QUIÉN ATACA, Y POR QUÉ</text>
+<rect x="20" y="36" width="222" height="292" rx="10" class="caja" style="fill:var(--card);stroke:var(--line)"/>
+<text x="32" y="62" class="t t-b" text-anchor="start">Curiosos y aprendices</text>
+<text x="32" y="80" class="t-s t-m" text-anchor="start">hobbyists, script kiddies</text>
+<text x="32" y="106" class="t-s" text-anchor="start">Motivo: curiosidad, fama, reto</text>
+<text x="32" y="128" class="t-s" text-anchor="start">Recursos: herramientas ya</text>
+<text x="32" y="144" class="t-s" text-anchor="start">hechas, tutoriales</text>
+<text x="32" y="166" class="t-s" text-anchor="start">Paciencia: poca</text>
+<text x="32" y="188" class="t-s" text-anchor="start">Ejemplo: Morris (1988), un</text>
+<text x="32" y="204" class="t-s" text-anchor="start">experimento que se descontroló</text>
+<rect x="256" y="36" width="222" height="292" rx="10" class="caja" style="fill:var(--card);stroke:var(--line)"/>
+<text x="268" y="62" class="t t-b" text-anchor="start">Criminales</text>
+<text x="268" y="80" class="t-s t-m" text-anchor="start">cybercriminals</text>
+<text x="268" y="106" class="t-s" text-anchor="start">Motivo: dinero</text>
+<text x="268" y="128" class="t-s" text-anchor="start">Recursos: kits, ransomware como</text>
+<text x="268" y="144" class="t-s" text-anchor="start">servicio, claves filtradas</text>
+<text x="268" y="166" class="t-s" text-anchor="start">Paciencia: media; van a lo</text>
+<text x="268" y="182" class="t-s" text-anchor="start">masivo y rentable</text>
+<text x="268" y="204" class="t-s" text-anchor="start">Ejemplo: relleno de credenciales</text>
+<rect x="492" y="36" width="222" height="292" rx="10" class="caja" style="fill:var(--card);stroke:var(--line)"/>
+<text x="504" y="62" class="t t-b" text-anchor="start">Gente de adentro</text>
+<text x="504" y="80" class="t-s t-m" text-anchor="start">insiders</text>
+<text x="504" y="106" class="t-s" text-anchor="start">Motivo: dinero, rencor o un</text>
+<text x="504" y="122" class="t-s" text-anchor="start">simple descuido</text>
+<text x="504" y="144" class="t-s" text-anchor="start">Recursos: el acceso que ya</text>
+<text x="504" y="160" class="t-s" text-anchor="start">tienen</text>
+<text x="504" y="182" class="t-s" text-anchor="start">Paciencia: alta, nadie los vigila</text>
+<text x="504" y="204" class="t-s" text-anchor="start">Ejemplo: exportar la lista</text>
+<text x="504" y="220" class="t-s" text-anchor="start">de clientes</text>
+<rect x="728" y="36" width="222" height="292" rx="10" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)"/>
+<text x="740" y="62" class="t t-b" text-anchor="start">Estados</text>
+<text x="740" y="80" class="t-s t-m" text-anchor="start">nation-states, APT</text>
+<text x="740" y="106" class="t-s" text-anchor="start">Motivo: espionaje, sabotaje,</text>
+<text x="740" y="122" class="t-s" text-anchor="start">ventaja política</text>
+<text x="740" y="144" class="t-s" text-anchor="start">Recursos: equipos, días cero,</text>
+<text x="740" y="160" class="t-s" text-anchor="start">años de trabajo</text>
+<text x="740" y="182" class="t-s" text-anchor="start">Paciencia: muy alta</text>
+<text x="740" y="204" class="t-s" text-anchor="start">Ejemplo: Stuxnet, atribuido a un</text>
+<text x="740" y="220" class="t-s" text-anchor="start">Estado sin reconocimiento oficial</text>
+<line x1="20" y1="350" x2="950" y2="350" class="ln" marker-end="url(#c01d4-m1)" style="stroke:var(--warm);stroke-width:2"/>
+<text x="485" y="372" class="t-s t-b" text-anchor="middle" style="fill:var(--warm)">más recursos y más paciencia</text>
+<rect x="20" y="386" width="930" height="34" rx="8" class="caja" style="fill:var(--accent-soft);stroke:var(--accent)"/>
+<text x="485" y="408" class="t-s t-b" text-anchor="middle">El atacante racional elige el camino más barato hacia lo que vale la pena: defender es subir ese costo por encima del botín.</text>
+</svg></div><figcaption><b>Cuatro tipos de atacante.</b> Cuatro tarjetas de izquierda a derecha, de menos a más recursos y paciencia, con el motivo, los recursos, la paciencia y un ejemplo de cada una. Curiosos y aprendices (curiosidad, herramientas ya hechas, poca paciencia; ejemplo, Morris en 1988). Criminales (dinero, kits y claves filtradas, paciencia media; ejemplo, el relleno de credenciales). Gente de adentro, o <i>insiders</i> (dinero, rencor o descuido, con el acceso que ya tienen). Estados (espionaje o sabotaje, con equipos y días cero; ejemplo, Stuxnet). Debajo, una flecha y la regla central: el atacante racional elige el camino más barato hacia lo que vale la pena.</figcaption></figure><div class="prose"><ul><li><b>Curiosos y aprendices</b> (<i>hobbyists</i>, <i>script kiddies</i>): prueban herramientas que otros escribieron. Encuentran la falla vistosa de un sitio sin mantenimiento.</li><li><b>Criminales</b> (<i>cybercriminals</i>): buscan dinero y lo organizan como un negocio: compran credenciales filtradas, alquilan kits y plataformas de <i>ransomware</i> como servicio (<i>ransomware-as-a-service</i>) y se reparten el trabajo. Prefieren lo masivo y lo repetible.</li><li><b>Gente de adentro</b> (<i>insiders</i>): empleados, proveedores o exempleados con acceso legítimo. Hay rencor y también descuido: mandar por error la lista de clientes a quien no es, para la tríada, un incidente igual. Ya tienen la llave.</li><li><b>Estados</b> (<i>nation-states</i>, <i>APT</i>, por <i>advanced persistent threat</i>, amenaza persistente avanzada): espionaje o sabotaje, con equipos permanentes, días cero propios y paciencia de años. Pocas organizaciones los tienen como adversario principal.</li></ul><p>MITRE publica <b>ATT&amp;CK</b>, un catálogo público de técnicas de grupos reales, con el que el capítulo 12 describirá el incidente de la tienda.</p><p>La pregunta que une todo es económica: el atacante racional compara el costo de llegar al botín con su valor, y defender es <b>subir el costo por encima del botín</b>. Él necesita <i>una</i> falla; tú debes cerrar <i>todas</i> las que importan.</p></div></section>
+<section><h2>Las reglas del juego</h2><div class="prose"><p>Esta es la sección más importante del capítulo. Todo lo que aprenderás en el curso (cómo se rompe una consulta, cómo se falsifica una sesión, cómo se encadena una falla con otra) es, hecho sin permiso sobre un sistema ajeno, un <b>delito</b>. Quien entra a un sistema ajeno «solo para avisar» comete el mismo acto que quien entra a robar.</p><p><b>El principio.</b> Solo se ataca lo que es tuyo o lo que alguien con facultades te autorizó por escrito a atacar, dentro de los límites que esa autorización fija. Nada más.</p><p><b>La autorización escrita.</b> Un trabajo profesional de auditoría o de pruebas de penetración (<i>penetration testing</i>) empieza con un documento que dice, como mínimo:</p><ol class="steps"><li><span><b>Quién autoriza</b>, con facultades reales sobre los sistemas (no basta un compañero de área).</span></li><li><span><b>El alcance</b> (<i>scope</i>): qué sistemas, qué direcciones y dominios, qué fechas y horarios. Lo que no está en la lista está fuera, aunque parezca del mismo cliente. Si en medio de la prueba encuentras un servidor que no figura, <b>no lo tocas</b>: avisas.</span></li><li><span><b>Las reglas de enfrentamiento</b> (<i>rules of engagement</i>): qué técnicas se permiten y cuáles no (por ejemplo, si se permite la ingeniería social o saturar un servicio), cómo se maneja la información que aparezca y a quién llamar si algo se rompe.</span></li><li><span><b>Cuándo se detiene todo</b>: un contacto de emergencia y un criterio claro para parar.</span></li></ol><p><b>El laboratorio propio.</b> Este curso aplica una regla simple: <b>solo se ataca</b> la tienda del curso (en tu computador), las aplicaciones vulnerables a propósito que corren en tu máquina (OWASP Juice Shop y DVWA, <i>Damn Vulnerable Web Application</i>) y los retos públicos hechos para practicar (picoCTF, OverTheWire, PortSwigger Web Security Academy, pwn.college, ROP Emporium), con las reglas de cada uno. <b>Nunca</b> sistemas de terceros ni escaneos de redes ajenas. Cada exploit viene con la defensa que lo cierra.</p><p><b>Las leyes.</b> Casi todos los países penalizan el acceso no autorizado a sistemas informáticos. Ejemplos para saber dónde buscar, no como asesoría legal: la <i>Computer Fraud and Abuse Act</i> de Estados Unidos (1986), el Convenio de Budapest (2001), la Ley 1273 de 2009 de Colombia, la Ley 26.388 de Argentina, la Ley 21.459 de Chile y el artículo 234 del COIP de Ecuador. Lee la norma vigente de tu país.</p><p><b>La divulgación responsable.</b> Si encuentras una falla en el sistema de otro sin buscarla, <b>deja de probar, no copies datos y avisa</b> por el canal que indique el dueño (muchos publican <code>/.well-known/security.txt</code>, <a href="https://www.rfc-editor.org/rfc/rfc9116" target="_blank" rel="noopener">RFC 9116</a>). La práctica habitual es la <b>divulgación coordinada</b> (<i>coordinated vulnerability disclosure</i>): se da al fabricante un plazo para corregir antes de publicar.</p><p>La ética a fondo (qué se debe hacer aunque la ley no lo prohíba, y qué responsabilidad tiene quien sabe) se estudia en <a href="https://aaramirez.github.io/etica-de-la-computacion/temario.html" target="_blank" rel="noopener">Ética y sociedad de la computación</a>.</p></div><div class="ml"><b>En la práctica</b><p>Un contrato real de auditoría trae, antes de la primera prueba, una hoja con el alcance (direcciones y fechas) y las reglas de enfrentamiento firmadas por quien tiene facultades. Si no la tienes en la mano, no empieces: pídela, y guárdala hasta que termine el trabajo.</p></div></section>
+<section><h2>CVE, CWE y CVSS: cómo se nombra y se puntúa una vulnerabilidad</h2><div class="prose"><p>Para que dos equipos hablen de la misma falla, y para que un escáner, un proveedor y un auditor se entiendan, hay tres sistemas de nombres que se complementan.</p><ul><li><b>CVE</b> (<i>Common Vulnerabilities and Exposures</i>, vulnerabilidades y exposiciones comunes): un identificador único para <b>una falla concreta en un producto concreto</b>, con el formato <code>CVE-año-número</code>, por ejemplo <code>CVE-2014-0160</code> para Heartbleed. El programa nació en 1999 y lo coordina MITRE, y lo asignan cientos de organizaciones autorizadas (las CNA, <i>CVE Numbering Authorities</i>).</li><li><b>CWE</b> (<i>Common Weakness Enumeration</i>, enumeración de debilidades comunes): un catálogo de <b>clases de error</b>, sin importar el producto. Heartbleed es el caso concreto (CVE) de la debilidad <code>CWE-125</code>, lectura fuera de los límites (<i>out-of-bounds read</i>, así lo registra el NVD). Otras que verás: <code>CWE-89</code> inyección SQL, <code>CWE-79</code> XSS (<i>cross-site scripting</i>, guion ajeno que corre en la página de otro), <code>CWE-352</code> CSRF (<i>cross-site request forgery</i>, una página ajena que hace pedir algo con tu sesión), <code>CWE-918</code> SSRF (<i>server-side request forgery</i>, hacer que el servidor pida una dirección que tú eliges) y <code>CWE-22</code> recorrido de rutas. MITRE publica cada año la lista de las 25 más peligrosas.</li><li><b>CVSS</b> (<i>Common Vulnerability Scoring System</i>, sistema de puntaje de vulnerabilidades): una escala de 0,0 a 10,0 para <b>la gravedad</b> de la falla. Lo define FIRST (el foro de equipos de respuesta a incidentes) y la Base Nacional de Vulnerabilidades (<i>National Vulnerability Database</i>, NVD) del NIST publica el puntaje de cada CVE.</li></ul></div><figure class="fig fig-esquema" id="01-diagrama-5"><div class="lienzo"><svg viewBox="0 0 1000 470" style="min-width:820px" role="img" aria-label="Cómo se nombra y se puntúa una vulnerabilidad, con Heartbleed. CWE-125 es la clase de error: lectura fuera de los límites. CVE-2014-0160 es el caso concreto: el latido de OpenSSL. CVSS 3.1 lo puntúa con el vector AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N, que da 7,5, severidad Alta. El vector tiene tres grupos: explotabilidad (vector de ataque en red, complejidad baja, sin privilegios, sin interacción), alcance (sin cambio) e impacto (confidencialidad alta, integridad y disponibilidad ninguna). MITRE mantiene CWE y CVE, el NVD del NIST publica los puntajes y FIRST define CVSS." xmlns="http://www.w3.org/2000/svg"><defs><marker id="c01d5-m1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<text x="20" y="20" class="t t-xs t-b t-m" text-anchor="start">UNA VULNERABILIDAD, TRES NOMBRES: CWE, CVE Y CVSS (EL EJEMPLO ES HEARTBLEED)</text>
+<rect x="20" y="40" width="300" height="98" rx="10" class="caja" style="fill:var(--accent-soft);stroke:var(--accent)"/>
+<text x="170.0" y="66.0" class="t-s t-b" text-anchor="middle">CWE-125</text>
+<text x="170.0" y="84.0" class="t-s" text-anchor="middle">la clase de error</text>
+<text x="170.0" y="102.0" class="t-s" text-anchor="middle">lectura fuera de los límites</text>
+<text x="170.0" y="120.0" class="t-s" text-anchor="middle">(out-of-bounds read)</text>
+<line x1="322" y1="89" x2="348" y2="89" class="ln" marker-end="url(#c01d5-m1)"/>
+<rect x="350" y="40" width="300" height="98" rx="10" class="caja" style="fill:var(--accent-soft);stroke:var(--accent)"/>
+<text x="500.0" y="66.0" class="t-s t-b" text-anchor="middle">CVE-2014-0160</text>
+<text x="500.0" y="84.0" class="t-s" text-anchor="middle">el caso concreto</text>
+<text x="500.0" y="102.0" class="t-s" text-anchor="middle">el latido (heartbeat) de OpenSSL</text>
+<text x="500.0" y="120.0" class="t-s" text-anchor="middle">abril de 2014</text>
+<line x1="652" y1="89" x2="678" y2="89" class="ln" marker-end="url(#c01d5-m1)"/>
+<rect x="680" y="40" width="300" height="98" rx="10" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)"/>
+<text x="830.0" y="66.0" class="t-s t-b" text-anchor="middle">CVSS 3.1: 7,5</text>
+<text x="830.0" y="84.0" class="t-s" text-anchor="middle">cuán grave, de 0,0 a 10,0</text>
+<text x="830.0" y="102.0" class="t-s" text-anchor="middle">severidad Alta</text>
+<text x="830.0" y="120.0" class="t-s" text-anchor="middle">vector de 8 métricas</text>
+<text x="20" y="166" class="t t-xs t-b t-m" text-anchor="start">EL VECTOR, MÉTRICA POR MÉTRICA</text>
+<rect x="20" y="218" width="114" height="130" rx="8" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)"/>
+<text x="77" y="244" class="t t-b t-mono" text-anchor="middle">AV:N</text>
+<text x="77" y="266" class="t-s t-b" text-anchor="middle">Vector de ataque</text>
+<text x="77" y="288" class="t-s t-m" text-anchor="middle">N = por la red</text>
+<rect x="142" y="218" width="114" height="130" rx="8" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)"/>
+<text x="199" y="244" class="t t-b t-mono" text-anchor="middle">AC:L</text>
+<text x="199" y="266" class="t-s t-b" text-anchor="middle">Complejidad</text>
+<text x="199" y="288" class="t-s t-m" text-anchor="middle">L = baja, sin</text>
+<text x="199" y="304" class="t-s t-m" text-anchor="middle">condiciones raras</text>
+<rect x="264" y="218" width="114" height="130" rx="8" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)"/>
+<text x="321" y="244" class="t t-b t-mono" text-anchor="middle">PR:N</text>
+<text x="321" y="266" class="t-s t-b" text-anchor="middle">Privilegios</text>
+<text x="321" y="288" class="t-s t-m" text-anchor="middle">N = ninguno</text>
+<rect x="386" y="218" width="114" height="130" rx="8" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)"/>
+<text x="443" y="244" class="t t-b t-mono" text-anchor="middle">UI:N</text>
+<text x="443" y="266" class="t-s t-b" text-anchor="middle">Interacción</text>
+<text x="443" y="288" class="t-s t-m" text-anchor="middle">N = nadie tiene</text>
+<text x="443" y="304" class="t-s t-m" text-anchor="middle">que hacer clic</text>
+<rect x="508" y="218" width="114" height="130" rx="8" class="caja" style="fill:var(--card);stroke:var(--line)"/>
+<text x="565" y="244" class="t t-b t-mono" text-anchor="middle">S:U</text>
+<text x="565" y="266" class="t-s t-b" text-anchor="middle">Alcance</text>
+<text x="565" y="288" class="t-s t-m" text-anchor="middle">U = no salta a</text>
+<text x="565" y="304" class="t-s t-m" text-anchor="middle">otro componente</text>
+<rect x="630" y="218" width="114" height="130" rx="8" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)"/>
+<text x="687" y="244" class="t t-b t-mono" text-anchor="middle">C:H</text>
+<text x="687" y="266" class="t-s t-b" text-anchor="middle">Confidencialidad</text>
+<text x="687" y="288" class="t-s t-m" text-anchor="middle">H = se lee</text>
+<text x="687" y="304" class="t-s t-m" text-anchor="middle">casi todo</text>
+<rect x="752" y="218" width="114" height="130" rx="8" class="caja" style="fill:var(--card);stroke:var(--line)"/>
+<text x="809" y="244" class="t t-b t-mono" text-anchor="middle">I:N</text>
+<text x="809" y="266" class="t-s t-b" text-anchor="middle">Integridad</text>
+<text x="809" y="288" class="t-s t-m" text-anchor="middle">N = no se</text>
+<text x="809" y="304" class="t-s t-m" text-anchor="middle">altera nada</text>
+<rect x="874" y="218" width="114" height="130" rx="8" class="caja" style="fill:var(--card);stroke:var(--line)"/>
+<text x="931" y="244" class="t t-b t-mono" text-anchor="middle">A:N</text>
+<text x="931" y="266" class="t-s t-b" text-anchor="middle">Disponibilidad</text>
+<text x="931" y="288" class="t-s t-m" text-anchor="middle">N = no se</text>
+<text x="931" y="304" class="t-s t-m" text-anchor="middle">tumba nada</text>
+<path d="M20 204 L20 196 L500 196 L500 204" class="ln" style="stroke:var(--ink);stroke-width:1.4;fill:none"/>
+<text x="260.0" y="188" class="t-xs t-b t-m" text-anchor="middle">EXPLOTABILIDAD: qué tan fácil es</text>
+<path d="M508 204 L508 196 L622 196 L622 204" class="ln" style="stroke:var(--ink);stroke-width:1.4;fill:none"/>
+<text x="565.0" y="188" class="t-xs t-b t-m" text-anchor="middle">ALCANCE</text>
+<path d="M630 204 L630 196 L988 196 L988 204" class="ln" style="stroke:var(--ink);stroke-width:1.4;fill:none"/>
+<text x="809.0" y="188" class="t-xs t-b t-m" text-anchor="middle">IMPACTO: qué se pierde</text>
+<rect x="20" y="372" width="960" height="84" rx="10" class="caja" style="fill:var(--card);stroke:var(--line)"/>
+<text x="36" y="396" class="t-xs t-b t-m" text-anchor="start">QUIÉN PUBLICA QUÉ</text>
+<text x="36" y="418" class="t-s" text-anchor="start">MITRE mantiene el catálogo de CWE y asigna los CVE junto con cientos de autoridades; el NVD del NIST publica el puntaje de cada CVE;</text>
+<text x="36" y="436" class="t-s" text-anchor="start">FIRST define CVSS (3.1 en 2019; 4.0 en noviembre de 2023). Los nombres sirven para hablar de lo mismo; el puntaje no es el riesgo.</text>
+</svg></div><figcaption><b>Una vulnerabilidad, tres nombres (el ejemplo es Heartbleed).</b> Arriba, una fila de tres recuadros: CWE-125 (la clase de error, lectura fuera de los límites), CVE-2014-0160 (el caso concreto, el latido de OpenSSL) y CVSS 3.1 con 7,5, severidad Alta. Debajo, el vector de ocho métricas en tarjetas, agrupadas en explotabilidad (AV:N, AC:L, PR:N, UI:N), alcance (S:U) e impacto (C:H, I:N, A:N), cada una con su significado en palabras. Abajo, quién publica qué: MITRE mantiene CWE y CVE, el NVD publica el puntaje y FIRST define CVSS.</figcaption></figure><div class="prose"><p><b>Cómo se calcula.</b> El <b>puntaje base</b> (<i>base score</i>) de CVSS 3.1 sale de ocho métricas que describen la falla en abstracto, sin tu entorno. Cuatro miden qué tan fácil es explotarla: el <b>vector de ataque</b> (AV, <i>attack vector</i>: desde la red, la red adyacente, local o físico), la <b>complejidad</b> (AC: baja o alta), los <b>privilegios requeridos</b> (PR: ninguno, bajos o altos) y la <b>interacción del usuario</b> (UI: ninguna o requerida). Una dice si el daño <b>sale</b> del componente vulnerable (S, <i>scope</i>, alcance: sin cambio o cambiado). Y tres miden el impacto en <b>confidencialidad, integridad y disponibilidad</b> (C, I, A: ninguno, bajo o alto). Cada valor tiene un peso numérico fijo (por ejemplo, ataque por la red = 0,85, complejidad baja = 0,77, impacto alto = 0,56) y la fórmula combina las dos mitades:</p><div class="math-display">\text{ISS} = 1 - (1-C)(1-I)(1-A) \qquad \text{Explotabilidad} = 8{,}22 \times AV \times AC \times PR \times UI</div><div class="math-display">\text{Impacto} = \begin{cases} 6{,}42 \times \text{ISS} &amp; \text{si el alcance no cambia} \\ 7{,}52\,(\text{ISS} - 0{,}029) - 3{,}25\,(\text{ISS} - 0{,}02)^{15} &amp; \text{si el alcance cambia} \end{cases}</div><p>El puntaje base es la suma de las dos mitades, con un tope de 10 (multiplicada por 1,08 si el alcance cambia) y redondeada <b>hacia arriba</b> a un decimal con la función <code>Roundup</code> que define la especificación. Para Heartbleed: solo la confidencialidad es alta, así que <span class="math">\text{ISS} = 1 - (1-0{,}56) = 0{,}56</span> y el impacto es <span class="math">6{,}42 \times 0{,}56 \approx 3{,}6</span>; la explotabilidad es <span class="math">8{,}22 \times 0{,}85 \times 0{,}77 \times 0{,}85 \times 0{,}85 \approx 3{,}9</span>. La suma, 7,48, se redondea a <b>7,5</b>.</p><p>Los rangos de severidad son los de FIRST: <b>Ninguna</b> 0,0; <b>Baja</b> 0,1 a 3,9; <b>Media</b> 4,0 a 6,9; <b>Alta</b> 7,0 a 8,9; <b>Crítica</b> 9,0 a 10,0.</p><div class="tbl"><table><thead><tr><th>Caso</th><th>Vector CVSS 3.1</th><th>Puntaje</th><th>Por qué</th></tr></thead><tbody><tr><td>Heartbleed, CVE-2014-0160</td><td><code>AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N</code></td><td>7,5 Alta</td><td>solo se pierde confidencialidad</td></tr><tr><td>Log4Shell, CVE-2021-44228</td><td><code>AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H</code></td><td>10,0 Crítica</td><td>impacto máximo y el alcance cambia</td></tr><tr><td>EternalBlue, CVE-2017-0144</td><td><code>AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H</code></td><td>8,8 Alta</td><td>impacto máximo; pide un usuario de bajos privilegios</td></tr></tbody></table></div><p>Log4Shell, de diciembre de 2021, es una falla en la biblioteca de registros Log4j de Apache que permitía ejecutar código en el servidor con solo lograr que el sistema registrara una cadena; casi cualquier aplicación Java la tenía dentro. Dos detalles enseñan a leer los puntajes. EternalBlue tiene <code>PR:L</code> (el NVD supone una sesión anónima o de bajo privilegio contra SMBv1) y <code>AC:L</code> (el exploit es fiable contra un equipo sin parche), y aun así vale 8,8, «Alta» y no «Crítica»: WannaCry fue una crisis mundial con una falla que ni siquiera llegó a 9,0. El puntaje no es el riesgo. Y un puntaje es un <b>juicio documentado</b>: por eso se lee el vector, no solo el número.</p></div><div class="lab" id="01-lab-1"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Calculadora de CVSS: mueve el vector de ataque, la complejidad y el impacto y mira cómo cambia la severidad de tres fallas reales</h3></div><p class="hint">Parte de Heartbleed (7,5, Alta). Cambia la complejidad de baja a alta y baja a 5,9. Cambia el alcance a «Cambia» y mira cómo sube. Carga Log4Shell (10,0) y EternalBlue (8,8) y compara los vectores, y recorre las ocho fallas de la tienda: F8 (9,1) es más grave que F1 (7,5). Pon C, I y A en «Ninguna» y el puntaje cae a 0,0.</p><style>
+[id="01-lab-1"] .c1l1-rot{font:700 .7rem var(--f-display);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);display:block;margin:8px 0 4px}
+[id="01-lab-1"] .c1l1-fig{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+[id="01-lab-1"] .c1l1-fig svg{display:block;width:100%;min-width:620px;height:auto;font-family:var(--f-display)}
+[id="01-lab-1"] .c1l1-fig .t{fill:var(--ink);font-size:12px}
+[id="01-lab-1"] .c1l1-fig .tb{font-weight:700}
+[id="01-lab-1"] .c1l1-fig .tm{fill:var(--muted);font-size:11px}
+[id="01-lab-1"] .c1l1-fig .seg{stroke:var(--card);stroke-width:2}
+[id="01-lab-1"] .c1l1-fig .s0{fill:var(--grid)}
+[id="01-lab-1"] .c1l1-fig .s1{fill:var(--good-soft);stroke:var(--card)}
+[id="01-lab-1"] .c1l1-fig .s2{fill:var(--accent-soft);stroke:var(--card)}
+[id="01-lab-1"] .c1l1-fig .s3{fill:var(--warm-soft);stroke:var(--card)}
+[id="01-lab-1"] .c1l1-fig .s4{fill:var(--warm);stroke:var(--card)}
+[id="01-lab-1"] .c1l1-fig .s4t{fill:var(--card);font-weight:700;font-size:12px}
+[id="01-lab-1"] .c1l1-fig .cur{fill:var(--ink)}
+[id="01-lab-1"] .c1l1-fig .curl{stroke:var(--ink);stroke-width:2.4}
+[id="01-lab-1"] .c1l1-fig .tick{stroke:var(--muted);stroke-width:1.2}
+[id="01-lab-1"] .c1l1-fig .ref{fill:var(--muted)}
+[id="01-lab-1"] .c1l1-vec{font:600 .86rem var(--f-mono);background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:8px 10px;overflow-wrap:anywhere}
+[id="01-lab-1"] .c1l1-vec b{color:var(--warm)}
+[id="01-lab-1"] .c1l1-est{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:8px}
+[id="01-lab-1"] .c1l1-est div{border:1px solid var(--line);border-radius:8px;padding:6px 10px;background:var(--paper);font:700 1.15rem var(--f-mono)}
+[id="01-lab-1"] .c1l1-est div b{display:block;font:700 .68rem var(--f-display);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:2px}
+[id="01-lab-1"] .c1l1-est .alta{border-color:var(--warm);background:var(--warm-soft)}
+</style>
+<div class="opciones">
+  <label>Caso de partida
+    <select id="c1l1-caso">
+      <option value="hb" selected>Heartbleed, CVE-2014-0160</option>
+      <option value="l4">Log4Shell, CVE-2021-44228</option>
+      <option value="eb">EternalBlue, CVE-2017-0144</option>
+      <option value="F1">Tienda F1: inyección SQL en /buscar</option>
+      <option value="F2">Tienda F2: XSS almacenado</option>
+      <option value="F3">Tienda F3: CSRF en la dirección</option>
+      <option value="F4">Tienda F4: SSRF en importar-imagen</option>
+      <option value="F5">Tienda F5: recorrido de rutas</option>
+      <option value="F6">Tienda F6: autorización rota (BOLA)</option>
+      <option value="F7">Tienda F7: MD5 sin sal</option>
+      <option value="F8">Tienda F8: sesión falsificable</option>
+      <option value="custom" hidden>Vector propio (lo cambiaste tú)</option>
+    </select>
+  </label>
+</div>
+<div class="opciones">
+  <label>AV · Vector de ataque
+    <select id="c1l1-AV"><option value="N">N · Red (Network)</option><option value="A">A · Red adyacente (Adjacent)</option><option value="L">L · Local</option><option value="P">P · Física (Physical)</option></select>
+  </label>
+  <label>AC · Complejidad del ataque
+    <select id="c1l1-AC"><option value="L">L · Baja (Low)</option><option value="H">H · Alta (High)</option></select>
+  </label>
+  <label>PR · Privilegios requeridos
+    <select id="c1l1-PR"><option value="N">N · Ninguno (None)</option><option value="L">L · Bajos (Low)</option><option value="H">H · Altos (High)</option></select>
+  </label>
+  <label>UI · Interacción del usuario
+    <select id="c1l1-UI"><option value="N">N · Ninguna (None)</option><option value="R">R · Requerida (Required)</option></select>
+  </label>
+  <label>S · Alcance
+    <select id="c1l1-S"><option value="U">U · Sin cambio (Unchanged)</option><option value="C">C · Cambia (Changed)</option></select>
+  </label>
+  <label>C · Confidencialidad
+    <select id="c1l1-C"><option value="N">N · Ninguna</option><option value="L">L · Baja</option><option value="H">H · Alta</option></select>
+  </label>
+  <label>I · Integridad
+    <select id="c1l1-I"><option value="N">N · Ninguna</option><option value="L">L · Baja</option><option value="H">H · Alta</option></select>
+  </label>
+  <label>A · Disponibilidad
+    <select id="c1l1-A"><option value="N">N · Ninguna</option><option value="L">L · Baja</option><option value="H">H · Alta</option></select>
+  </label>
+</div>
+<div class="btns" role="group" aria-label="Control del laboratorio">
+  <button type="button" class="primary" id="c1l1-volver">Volver al caso de partida</button>
+</div>
+<span class="c1l1-rot">Vector CVSS 3.1</span>
+<div class="c1l1-vec" id="c1l1-vec" aria-live="off"></div>
+<span class="c1l1-rot">Escala de severidad de FIRST (0,0 a 10,0)</span>
+<div class="c1l1-fig"><svg id="c1l1-svg" viewBox="0 0 760 176" role="img" aria-label="Escala de severidad de CVSS de 0 a 10 con el puntaje actual y los tres CVE de referencia"></svg></div>
+<div class="c1l1-est" aria-live="off">
+  <div id="c1l1-e1"><b>Puntaje base</b><span></span></div>
+  <div id="c1l1-e2"><b>Severidad</b><span></span></div>
+  <div id="c1l1-e3"><b>Explotabilidad</b><span></span></div>
+  <div id="c1l1-e4"><b>Impacto</b><span></span></div>
+</div>
+<div class="readout texto" id="c1l1-out" aria-live="polite"><span></span></div>
+<p class="hint">La calculadora usa las fórmulas de la especificación CVSS 3.1 de FIRST, con su redondeo hacia arriba a un decimal. Con los casos de partida da 7,5 (Heartbleed), 10,0 (Log4Shell) y 8,8 (EternalBlue, con el vector del NVD). CVSS 4.0 (noviembre de 2023) no usa esta fórmula: calcula con macrovectores y tablas de consulta. Los ocho puntajes de la tienda salen del mismo cálculo.</p></div><div class="prose"><p><b>Lo que CVSS no dice.</b> Mide la gravedad <i>en abstracto</i>, no el riesgo para ti: una falla de 9,8 en un servicio que no usas vale cero. Por eso se acompaña de otras señales: el catálogo KEV (<i>Known Exploited Vulnerabilities</i>, vulnerabilidades explotadas activamente) de la agencia CISA y <b>EPSS</b> (<i>Exploit Prediction Scoring System</i>), de FIRST, que estima la probabilidad de explotación en 30 días. <b>CVSS 4.0</b> salió en noviembre de 2023 y calcula la gravedad con «macrovectores» y tablas de consulta en lugar de una fórmula; aquí se usa la 3.1, que es la que publican casi todos los registros.</p></div></section>
+<section><h2>La tienda del curso: qué tiene, dónde corre y cómo levantarla</h2><div class="prose"><p>Tienda Ejemplo encargó la auditoría, y para que puedas atacarla sin tocar nada real, el curso trabaja sobre una <b>copia de laboratorio</b> de su tienda, con fallas a propósito. Se llama siempre <b>la tienda del curso</b>. Es un solo archivo de Python, <code>tienda_lab.py</code>, que usa <b>solo la biblioteca estándar</b> (Python 3.9 o más nuevo), guarda todo en una base SQLite (una base de datos en un solo archivo, aquí en memoria) y escucha <b>únicamente en <code>127.0.0.1</code></b>: nadie más en tu red puede alcanzarla. No la publiques ni la expongas.</p></div><figure class="fig fig-arquitectura" id="01-diagrama-6"><div class="lienzo"><svg viewBox="0 0 960 480" style="min-width:800px" role="img" aria-label="La tienda del curso. A la izquierda, el navegador del cliente. En el centro, tienda_lab.py en 127.0.0.1:8080 con sus rutas y las ocho fallas: F1 en buscar, F2 en producto, F3 en cuenta/direccion, F4 en importar-imagen, F5 en descargas, F6 en api/pedidos, F7 en las contraseñas de la tabla usuarios y F8 en login. A la derecha, la base SQLite en memoria con cuatro tablas y el servicio interno de metadatos en el puerto 8081. Abajo, el registro registro-tienda.log. Con la bandera --segura las mismas páginas cierran todas las fallas." xmlns="http://www.w3.org/2000/svg"><defs><marker id="c01d6-m1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<text x="20" y="20" class="t t-xs t-b t-m" text-anchor="start">LA TIENDA DEL CURSO: TODO CORRE EN 127.0.0.1, EN TU COMPUTADOR</text>
+<rect x="20" y="150" width="150" height="120" rx="10" class="caja" style="fill:var(--card);stroke:var(--line)"/>
+<text x="95.0" y="194.0" class="t t-b" text-anchor="middle">Navegador</text>
+<text x="95.0" y="214.0" class="t" text-anchor="middle">del cliente</text>
+<text x="95.0" y="234.0" class="t" text-anchor="middle">o curl</text>
+<rect x="230" y="36" width="470" height="408" rx="12" class="caja" style="fill:var(--accent-soft);stroke:var(--accent)"/>
+<text x="246" y="60" class="t t-b t-mono" text-anchor="start">tienda_lab.py · 127.0.0.1:8080</text>
+<rect x="246" y="80" width="210" height="46" rx="8" class="caja" style="fill:var(--card);stroke:var(--line)"/>
+<text x="256" y="108" class="t-s t-mono" text-anchor="start">/</text>
+<rect x="468" y="80" width="210" height="46" rx="8" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)"/>
+<text x="478" y="108" class="t-s t-mono" text-anchor="start">/buscar?q=</text>
+<text x="668" y="108" class="t t-b k-warm" text-anchor="end">F1</text>
+<rect x="246" y="142" width="210" height="46" rx="8" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)"/>
+<text x="256" y="170" class="t-s t-mono" text-anchor="start">/producto/&lt;sku&gt;</text>
+<text x="446" y="170" class="t t-b k-warm" text-anchor="end">F2</text>
+<rect x="468" y="142" width="210" height="46" rx="8" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)"/>
+<text x="478" y="170" class="t-s t-mono" text-anchor="start">/login</text>
+<text x="668" y="170" class="t t-b k-warm" text-anchor="end">F8</text>
+<rect x="246" y="204" width="210" height="46" rx="8" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)"/>
+<text x="256" y="232" class="t-s t-mono" text-anchor="start">/cuenta/direccion</text>
+<text x="446" y="232" class="t t-b k-warm" text-anchor="end">F3</text>
+<rect x="468" y="204" width="210" height="46" rx="8" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)"/>
+<text x="478" y="232" class="t-s t-mono" text-anchor="start">/importar-imagen</text>
+<text x="668" y="232" class="t t-b k-warm" text-anchor="end">F4</text>
+<rect x="246" y="266" width="210" height="46" rx="8" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)"/>
+<text x="256" y="294" class="t-s t-mono" text-anchor="start">/descargas?archivo=</text>
+<text x="446" y="294" class="t t-b k-warm" text-anchor="end">F5</text>
+<rect x="468" y="266" width="210" height="46" rx="8" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)"/>
+<text x="478" y="294" class="t-s t-mono" text-anchor="start">/api/pedidos/&lt;id&gt;</text>
+<text x="668" y="294" class="t t-b k-warm" text-anchor="end">F6</text>
+<rect x="246" y="328" width="210" height="46" rx="8" class="caja" style="fill:var(--card);stroke:var(--line)"/>
+<text x="256" y="356" class="t-s t-mono" text-anchor="start">/admin, /admin/exportar</text>
+<rect x="468" y="328" width="210" height="46" rx="8" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)"/>
+<text x="478" y="356" class="t-s t-mono" text-anchor="start">contraseñas (tabla usuarios)</text>
+<text x="668" y="356" class="t t-b k-warm" text-anchor="end">F7</text>
+<text x="246" y="424" class="t-s t-m" text-anchor="start">python tienda_lab.py  ·  con --segura, cerradas</text>
+<line x1="172" y1="210" x2="228" y2="210" class="ln" marker-end="url(#c01d6-m1)"/>
+<line x1="228" y1="210" x2="172" y2="210" class="ln" marker-end="url(#c01d6-m1)"/>
+<text x="200" y="196" class="t-s t-m" text-anchor="middle">HTTP</text>
+<rect x="770" y="36" width="170" height="130" rx="10" class="caja" style="fill:var(--card);stroke:var(--line)"/>
+<text x="855.0" y="78.0" class="t-s t-b" text-anchor="middle">Base SQLite</text>
+<text x="855.0" y="96.0" class="t-s" text-anchor="middle">en memoria</text>
+<text x="855.0" y="114.0" class="t-s" text-anchor="middle">productos · usuarios</text>
+<text x="855.0" y="132.0" class="t-s" text-anchor="middle">pedidos · reseñas</text>
+<rect x="770" y="196" width="170" height="100" rx="10" class="caja" style="fill:var(--card);stroke:var(--line)"/>
+<text x="855.0" y="224.5" class="t-s t-b" text-anchor="middle">Servicio interno</text>
+<text x="855.0" y="241.5" class="t-s" text-anchor="middle">de metadatos</text>
+<text x="855.0" y="258.5" class="t-s" text-anchor="middle">127.0.0.1:8081</text>
+<text x="855.0" y="275.5" class="t-s" text-anchor="middle">(imita 169.254.169.254)</text>
+<rect x="770" y="330" width="170" height="74" rx="10" class="caja" style="fill:var(--card);stroke:var(--line)"/>
+<text x="855.0" y="362.0" class="t-s t-b" text-anchor="middle">registro-tienda.log</text>
+<text x="855.0" y="380.0" class="t-s" text-anchor="middle">una línea por petición</text>
+<line x1="702" y1="100" x2="768" y2="100" class="ln" marker-end="url(#c01d6-m1)"/>
+<text x="735" y="92" class="t-s t-m" text-anchor="middle">SQL</text>
+<line x1="702" y1="246" x2="768" y2="246" class="ln" marker-end="url(#c01d6-m1)" style="stroke:var(--warm);stroke-dasharray:5 4"/>
+<text x="735" y="238" class="t-s t-b k-warm" text-anchor="middle">F4</text>
+<line x1="702" y1="366" x2="768" y2="366" class="ln" marker-end="url(#c01d6-m1)"/>
+<text x="20" y="400" class="t-s t-m" text-anchor="start">En rojo: una de las ocho</text>
+<text x="20" y="416" class="t-s t-m" text-anchor="start">fallas; cada una se explota</text>
+<text x="20" y="432" class="t-s t-m" text-anchor="start">en su capítulo.</text>
+</svg></div><figcaption><b>La tienda del curso.</b> A la izquierda, el navegador del cliente (o <code>curl</code>). En el centro, <code>tienda_lab.py</code> en <code>127.0.0.1:8080</code>, con sus rutas: inicio, <code>/buscar</code> (F1), <code>/producto/&lt;sku&gt;</code> (F2), <code>/login</code> (F8), <code>/cuenta/direccion</code> (F3), <code>/importar-imagen</code> (F4), <code>/descargas</code> (F5), <code>/api/pedidos/&lt;id&gt;</code> (F6), el panel de administración y las contraseñas de la tabla de usuarios (F7). A la derecha, la base SQLite en memoria, el servicio interno de metadatos en <code>127.0.0.1:8081</code> (que imita al de una nube) y el archivo <code>registro-tienda.log</code>.</figcaption></figure><div class="prose"><p><b>Qué tiene.</b> Diez productos de Tienda Ejemplo (una lámpara, relojes de pared, una cafetera, una olla, un parlante, una agenda, una mochila, unos bloques), doce cuentas (<code>admin</code>, <code>soporte</code>, Renata Ortiz, de Quito, Martina García, de Lima, y ocho clientes más) y tres pedidos: el 59521 y el 60234 de Renata y el 59530 de Martina. Cada pedido guarda solo <b>los últimos cuatro dígitos de la tarjeta</b>: el número completo vive en la Pasarela Ejemplo, un servicio de pagos aparte. Las tablas son <code>productos</code>, <code>usuarios</code>, <code>pedidos</code> y <code>resenas</code>.</p><p><b>Dos modos.</b></p><ul><li><code>python tienda_lab.py</code> levanta el <b>modo vulnerable</b> en <code>http://127.0.0.1:8080</code>, con las ocho fallas abiertas.</li><li><code>python tienda_lab.py --segura</code> levanta las <b>mismas páginas con todas las fallas cerradas</b>. Compararlos es la mejor manera de ver qué hace cada defensa.</li></ul><p>En los dos modos arranca además el <b>servicio interno de metadatos</b> en <code>127.0.0.1:8081</code>, que imita al que una nube pone a disposición de sus servidores (en AWS, por ejemplo, vive en <code>169.254.169.254</code>). Es privado por diseño: solo la tienda debería hablar con él.</p><p><b>El registro.</b> Cada petición queda en <code>registro-tienda.log</code>, una línea por petición, con la fecha en formato ISO 8601 y la zona de Quito, la IP, el método, la ruta tal como llegó, el código de respuesta y el usuario de la sesión (o <code>-</code>):</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">2026-12-12T02:24:41-05:00 192.0.2.66 GET /buscar?q=%27%20UNION... 200 usuario=-</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>En el capítulo 12 hará de pista en un incidente. No guarda las contraseñas: el cuerpo de un <code>POST</code> no se anota.</p><p><b>Las ocho fallas.</b> La tienda tiene ocho fallas a propósito, de ocho clases distintas. Aquí solo se nombran: cada una se explota, se mide y se cierra en su capítulo.</p><div class="tbl"><table><thead><tr><th>Falla</th><th>Dónde</th><th>Clase de error (CWE)</th><th>Capítulo</th><th>CVSS 3.1</th></tr></thead><tbody><tr><td>F1</td><td><code>/buscar?q=</code></td><td>inyección SQL (CWE-89)</td><td>7</td><td>7,5 Alta</td></tr><tr><td>F2</td><td><code>/producto/&lt;sku&gt;</code></td><td>XSS almacenado (CWE-79)</td><td>7</td><td>5,4 Media</td></tr><tr><td>F3</td><td><code>/cuenta/direccion</code></td><td>CSRF (CWE-352)</td><td>7</td><td>4,3 Media</td></tr><tr><td>F4</td><td><code>/importar-imagen</code></td><td>SSRF (CWE-918)</td><td>7</td><td>7,7 Alta</td></tr><tr><td>F5</td><td><code>/descargas?archivo=</code></td><td>recorrido de rutas (CWE-22), sobre un sistema de archivos simulado</td><td>7</td><td>7,5 Alta</td></tr><tr><td>F6</td><td><code>/api/pedidos/&lt;id&gt;</code></td><td>autorización rota por objeto, BOLA (<i>broken object level authorization</i>: pedir el objeto de otro) (CWE-639)</td><td>13 y 14</td><td>6,5 Media</td></tr><tr><td>F7</td><td>tabla <code>usuarios</code></td><td>contraseñas con un hash rápido y sin sal (CWE-916)</td><td>8</td><td>5,9 Media</td></tr><tr><td>F8</td><td><code>/login</code> y la cookie (la ficha de sesión que el navegador guarda y devuelve)</td><td>sin límite de intentos (CWE-307) y sesión predecible (CWE-330)</td><td>8</td><td>9,1 Crítica</td></tr></tbody></table></div><p>Los puntajes salen de la calculadora de la sección anterior. Fíjate en el orden: <b>la falla más grave de la tienda, F8, no es la más famosa</b>. Es la que menos suena y la que más abre. El capítulo 14 vuelve sobre esa sorpresa.</p><p>Todo el curso usa a las mismas personas: el <b>atacante</b>, el <b>auditor</b> (tú), el <b>equipo de la tienda</b> y el <b>operador de guardia</b>. Todo lo que hagas es sobre esta tienda, en tu computador.</p><p>Antes de levantarla, recórrela aquí mismo: una réplica en la página, con un panel que muestra lo que ve el servidor.</p></div><div class="lab" id="01-lab-2"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Recorre la tienda del curso con el panel de seguridad abierto: cada petición, cada cookie y cada consulta a la base, a la vista</h3></div><p class="hint">Pulsa «Abrir el inicio»: una petición, una consulta y una línea en el registro. Busca «reloj» y mira cómo la tienda arma el SQL. Entra como renata.ortiz y mira la cookie y el código 303. Pide «Mi pedido 59521» y fíjate en «<i>**</i> 4242». Luego cambia el modo a «segura» y repite todo: cambian las cabeceras, las banderas de la cookie y la forma de la consulta. Nada de lo que escribes se ejecuta.</p><style>
+[id="01-lab-2"] .c1l2-rot{font:700 .7rem var(--f-display);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);display:block;margin:8px 0 4px}
+[id="01-lab-2"] .c1l2-fila{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:10px;align-items:start}
+[id="01-lab-2"] .c1l2-nav{display:flex;flex-wrap:wrap;gap:6px;align-items:end}
+[id="01-lab-2"] .c1l2-nav label{display:grid;gap:4px;font:600 .8rem var(--f-display);color:var(--muted)}
+[id="01-lab-2"] .c1l2-nav input{font:500 .92rem var(--f-display);padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);width:11rem;max-width:100%}
+[id="01-lab-2"] .c1l2-pag{border:1px solid var(--line);border-radius:10px;background:#fff;color:#172036;padding:10px 14px;min-height:200px;font:400 .9rem system-ui,sans-serif;overflow-wrap:anywhere}
+[id="01-lab-2"] .c1l2-pag .aviso{background:#fde68a;padding:.3rem .6rem;border-radius:6px;font-size:.78rem;margin:0 0 6px}
+[id="01-lab-2"] .c1l2-pag .menu{font-size:.8rem;color:#56607a;margin:0 0 4px}
+[id="01-lab-2"] .c1l2-pag h4{margin:6px 0;font-size:1.1rem}
+[id="01-lab-2"] .c1l2-pag ul{margin:4px 0;padding-left:18px}
+[id="01-lab-2"] .c1l2-pag table{border-collapse:collapse}
+[id="01-lab-2"] .c1l2-pag td{border:1px solid #ccc;padding:.15rem .4rem;font-size:.82rem}
+[id="01-lab-2"] .c1l2-pag pre{margin:0;white-space:pre-wrap;font:500 .8rem ui-monospace,Consolas,monospace}
+[id="01-lab-2"] .c1l2-sec{display:grid;gap:8px}
+[id="01-lab-2"] .c1l2-bloque{border:1px solid var(--line);border-radius:8px;background:var(--paper);padding:6px 10px}
+[id="01-lab-2"] .c1l2-bloque b{display:block;font:700 .68rem var(--f-display);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:2px}
+[id="01-lab-2"] .c1l2-bloque div{font:500 .78rem var(--f-mono);white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink)}
+[id="01-lab-2"] .c1l2-bloque .mal{color:var(--warm);font-weight:700}
+[id="01-lab-2"] .c1l2-bloque .bien{color:var(--good);font-weight:700}
+[id="01-lab-2"] .c1l2-est{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:8px}
+[id="01-lab-2"] .c1l2-est div{border:1px solid var(--line);border-radius:8px;padding:6px 10px;background:var(--paper);font:700 1.05rem var(--f-mono)}
+[id="01-lab-2"] .c1l2-est div b{display:block;font:700 .68rem var(--f-display);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:2px}
+[id="01-lab-2"] .c1l2-reg{margin:0;padding:6px 10px;list-style:none;font:500 .76rem var(--f-mono);max-height:170px;overflow:auto;border:1px solid var(--line);border-radius:8px;background:var(--paper);display:grid;gap:2px}
+[id="01-lab-2"] .c1l2-reg li{overflow-wrap:anywhere}
+[id="01-lab-2"] .c1l2-reg li.ult{background:var(--accent-soft);border-radius:4px}
+</style>
+<div class="opciones">
+  <label>Modo de la tienda
+    <select id="c1l2-modo">
+      <option value="vuln" selected>Vulnerable: python tienda_lab.py</option>
+      <option value="segura">Segura: python tienda_lab.py --segura</option>
+    </select>
+  </label>
+  <label>Producto
+    <select id="c1l2-sku"></select>
+  </label>
+</div>
+<div class="c1l2-nav" role="group" aria-label="Acciones del navegador">
+  <button type="button" class="primary" id="c1l2-inicio">Abrir el inicio</button>
+  <button type="button" id="c1l2-prod">Ver el producto</button>
+  <label>Buscar
+    <input id="c1l2-q" value="reloj" aria-label="Texto de búsqueda" maxlength="40">
+  </label>
+  <button type="button" id="c1l2-buscar">Buscar</button>
+  <button type="button" id="c1l2-ok">Entrar como renata.ortiz</button>
+  <button type="button" id="c1l2-mal">Entrar con clave equivocada</button>
+  <button type="button" id="c1l2-cuenta">Mi cuenta</button>
+  <button type="button" id="c1l2-pedido">Mi pedido 59521</button>
+  <button type="button" id="c1l2-salir">Salir</button>
+  <button type="button" id="c1l2-rs">Reiniciar</button>
+</div>
+<div class="c1l2-est" aria-live="off">
+  <div id="c1l2-e1"><b>Peticiones</b><span></span></div>
+  <div id="c1l2-e2"><b>Consultas a la base</b><span></span></div>
+  <div id="c1l2-e3"><b>Sesión</b><span></span></div>
+</div>
+<div class="c1l2-fila">
+  <div>
+    <span class="c1l2-rot">Lo que ve el cliente en el navegador</span>
+    <div class="c1l2-pag" id="c1l2-pag" aria-live="off"></div>
+  </div>
+  <div class="c1l2-sec">
+    <span class="c1l2-rot">El panel de seguridad: lo que ve el auditor</span>
+    <div class="c1l2-bloque"><b>Petición</b><div id="c1l2-pet">(todavía no hay)</div></div>
+    <div class="c1l2-bloque"><b>Respuesta</b><div id="c1l2-res"></div></div>
+    <div class="c1l2-bloque"><b>Consultas a la base</b><div id="c1l2-sql"></div></div>
+    <div class="c1l2-bloque"><b>Cookies del navegador</b><div id="c1l2-cook"></div></div>
+  </div>
+</div>
+<span class="c1l2-rot">registro-tienda.log (una línea por petición)</span>
+<ul class="c1l2-reg" id="c1l2-reg" aria-label="Registro de la tienda"></ul>
+<div class="readout texto" id="c1l2-out" aria-live="polite"><span>Pulsa «Abrir el inicio» y sigue con las otras acciones: cada una muestra la petición, la respuesta, las consultas SQL, la cookie y la línea del registro.</span></div>
+<p class="hint">Es una réplica en la página de <code>tienda_lab.py</code>: mismas rutas, mismas consultas y mismas respuestas, pero no hace ninguna petición de red y nada de lo que escribes se ejecuta: el texto se dibuja como texto. La tienda real corre en tu computador (práctica de esta sección) y escribe estas mismas líneas en <code>registro-tienda.log</code>.</p></div><div class="prose"><p>Ahora hazlo de verdad, con la tienda real.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Descarga tienda_lab.py, levántala y recórrela mirando el registro</h3></div><p>Vas a correr, en tu propio computador, el servidor de la tienda del curso y a mirar qué queda anotado de cada clic. Necesitas Python 3.9 o más nuevo y dos terminales. Primero crea la carpeta de práctica <code>seguridad</code> con un entorno virtual y descarga el archivo (en Windows, si PowerShell no deja activar el script, ejecuta antes <code>Set-ExecutionPolicy -Scope Process RemoteSigned</code>). <code>curl.exe</code> es el <code>curl</code> de Windows 10 y 11.</p><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>New-Item -ItemType Directory -Force $HOME\seguridad | Out-Null</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>Set-Location $HOME\seguridad</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python -m venv .venv</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>.venv\Scripts\Activate.ps1</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>curl.exe -O https://aaramirez.github.io/seguridad-informatica/codigo/tienda_lab.py</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>mkdir -p ~/seguridad</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>cd ~/seguridad</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python3 -m venv .venv</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>source .venv/bin/activate</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>curl -O https://aaramirez.github.io/seguridad-informatica/codigo/tienda_lab.py</code><button type="button" class="copiar">Copiar</button></div></div></div><p>Levanta la tienda (déjala corriendo en esta terminal; se detiene con Ctrl+C):</p><div class="cmds"><div class="cmd-panel" data-so="win mac linux"><div class="cmd-l"><code>python tienda_lab.py</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps"><li><span>Abre <code>http://127.0.0.1:8080</code> en el navegador. Busca «reloj», abre un producto y entra con el usuario <code>renata.ortiz</code> y la clave <code>clave-de-ejemplo</code>. Mira «Tu cuenta».</span></li><li><span>Abre una segunda terminal en la misma carpeta y sigue el registro en vivo, mientras haces más clics:</span></li></ol><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>Get-Content registro-tienda.log -Wait</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>tail -f registro-tienda.log</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps" start="3" style="counter-reset:st 2"><li><span>Desde esa terminal (o una tercera), mira las cabeceras de la respuesta y la cookie que entrega el inicio de sesión:</span></li></ol><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>curl.exe -i http://127.0.0.1:8080/</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>curl.exe -i -d "usuario=renata.ortiz&amp;clave=clave-de-ejemplo" http://127.0.0.1:8080/login</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>curl -i http://127.0.0.1:8080/</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>curl -i -d "usuario=renata.ortiz&amp;clave=clave-de-ejemplo" http://127.0.0.1:8080/login</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps" start="4" style="counter-reset:st 3"><li><span>Detén la tienda con Ctrl+C y vuelve a levantarla en modo seguro (tarda unos segundos al arrancar porque calcula doce hashes lentos y uno más de señuelo). Repite el paso 3.</span></li></ol><div class="cmds"><div class="cmd-panel" data-so="win mac linux"><div class="cmd-l"><code>python tienda_lab.py --segura</code><button type="button" class="copiar">Copiar</button></div></div></div><p><b>Qué observar:</b> que todo corre en tu máquina (el mensaje de arranque dice <code>127.0.0.1</code>, y el servicio de metadatos escucha en el 8081); que cada clic deja una línea en el registro; que la cookie de sesión llega en la cabecera <code>Set-Cookie</code>; y que el modo seguro tarda unos segundos más en arrancar.</p></div><div class="prose"><p>La tienda del curso no es la única aplicación hecha para ser atacada. <b>OWASP Juice Shop</b> es una tienda de zumos en Node.js con más de cien retos de seguridad, de dificultad creciente, y un tablero que lleva la cuenta de los que resuelves. Corre en tu máquina y no hace falta Docker. La usarás en capítulos posteriores como segundo laboratorio, sobre otra tecnología y otros errores.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Levanta OWASP Juice Shop sin Docker y abre su tablero de retos</h3></div><p>Vas a descargar la distribución empaquetada de Juice Shop, que trae todo menos Node.js. Necesitas Node.js de 64 bits, en una de las versiones que Juice Shop soporta (en esta versión, 22, 24 o 26; el README del proyecto tiene la tabla). Mira la tuya con <code>node --version</code> y baja de <a href="https://github.com/juice-shop/juice-shop/releases/latest" target="_blank" rel="noopener">la página de versiones</a> el archivo cuyo nombre lleva ese mismo número: por ejemplo <code>juice-shop-20.5.0_node24_win32_x64.zip</code> (Windows), <code>juice-shop-20.5.0_node24_linux_x64.tgz</code> (Linux) o <code>juice-shop-20.5.0_node24_darwin_arm64.zip</code> (Mac con Apple Silicon). Si tu sistema no tiene uno empaquetado, el README explica cómo correrlo desde el código fuente con <code>npm install</code> y <code>npm start</code>. Ponlo en la carpeta <code>seguridad</code>.</p><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac">macOS</button><button type="button" role="tab" data-so="linux">Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>node --version</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>Expand-Archive juice-shop-20.5.0_node24_win32_x64.zip -DestinationPath .</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>Set-Location juice-shop_20.5.0</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>npm start</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac"><div class="cmd-l"><code>node --version</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>unzip juice-shop-20.5.0_node24_darwin_arm64.zip</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>cd juice-shop_20.5.0</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>npm start</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="linux"><div class="cmd-l"><code>node --version</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>tar -xzf juice-shop-20.5.0_node24_linux_x64.tgz</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>cd juice-shop_20.5.0</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>npm start</code><button type="button" class="copiar">Copiar</button></div></div></div><p>Tarda un minuto en arrancar y termina con el mensaje <code>Server listening on port 3000</code>. Abre <code>http://localhost:3000</code> y, después, el tablero de retos en <code>http://localhost:3000/#/score-board</code>. Detén con Ctrl+C.</p><p><b>Qué observar:</b> que el tablero lista más de cien retos (118 en la versión 20.5.0) con su categoría y su dificultad en estrellas, y que <b>la propia aplicación lleva la cuenta</b> de lo que resuelves, arriba, en un porcentaje. Juice Shop esconde el tablero a propósito: encontrarlo es el primer reto. Fíjate en las categorías (inyección, autenticación rota, control de acceso, XSS): son las mismas clases de error de la tabla de las ocho fallas, en otro producto. Si ves avisos amarillos al arrancar sobre un servicio de modelos o una clave de Alchemy, son retos que necesitan configuración extra y no afectan al resto.</p></div><div class="prose"><p>Quien ataca la tienda y quien la defiende miran el mismo <code>registro-tienda.log</code>, buscando cosas distintas.</p></div></section>
+<section><h2>La idea clave</h2><div class="prose"><p>La <b>seguridad informática</b> no es un estado, es una gestión: conseguir que la <b>confidencialidad</b>, la <b>integridad</b> y la <b>disponibilidad</b> (con la autenticidad y el no repudio) sigan siendo ciertas frente a alguien que intenta romperlas. Una <b>vulnerabilidad</b> es un defecto del sistema, una <b>amenaza</b> es quien podría aprovecharlo, la <b>explotación</b> es el acto y el <b>riesgo</b> es cuán probable por cuánto duele; casi todos los ataques famosos (Morris, Code Red, Stuxnet, Heartbleed, WannaCry) son pocas clases de error repetidas. Cada falla se nombra con un <b>CVE</b> (el caso), un <b>CWE</b> (la clase) y un <b>CVSS</b> (la gravedad, con un vector que hay que leer), sabiendo que el puntaje no es el riesgo. Y la regla que gobierna todo el curso: <b>solo se ataca lo que es tuyo o lo que alguien con facultades te autorizó por escrito</b>, dentro del alcance acordado.</p></div></section>
+<section><h2>Pruébate</h2><div class="quiz"><h3>Pruébate</h3><details><summary>¿Qué propiedad rompe un atacante que cifra la base de datos de la tienda pidiendo rescate, y cuál si copia la lista de clientes?</summary><p>Cifrar la base rompe la <b>disponibilidad</b> (los datos siguen ahí, pero nadie puede usarlos); copiar la lista rompe la <b>confidencialidad</b>.</p></details><details><summary>Bloquear una cuenta 15 minutos tras cinco intentos fallidos protege contra quien adivina claves. ¿Qué propiedad pone en riesgo y cómo?</summary><p>La <b>disponibilidad</b>: con un bloqueo solo por cuenta, un atacante puede equivocarse a propósito con la cuenta de una clienta para dejarla fuera. La tienda en modo seguro bloquea por pareja (IP, usuario): quien falla cinco veces desde su IP no deja fuera a la clienta que entra desde otra, a costa de que un atacante con muchas IP no se frene. Un control paga algo en otra propiedad.</p></details><details><summary>Un servidor tiene una falla conocida y ninguna conexión desde fuera lo alcanza. ¿Hay vulnerabilidad, amenaza, riesgo?</summary><p>Hay <b>vulnerabilidad</b>; la amenaza y el riesgo dependen de si alguien puede llegar a explotarla. Si nadie puede alcanzarla, el riesgo es bajo, pero no cero (la red puede cambiar).</p></details><details><summary>Con <span class="math">P = 0{,}2</span> explotaciones al año y una pérdida de 30.000 USD por explotación, ¿cuánto vale <span class="math">R</span>?</summary><p><span class="math">R = 0{,}2 \times 30.000 = 6.000</span> USD al año.</p></details><details><summary>¿Qué diferencia hay entre CVE, CWE y CVSS?</summary><p>El <b>CVE</b> nombra una falla concreta en un producto; el <b>CWE</b> nombra la clase de error; el <b>CVSS</b> puntúa su gravedad de 0,0 a 10,0.</p></details><details><summary>Una falla tiene vector <code>AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:N</code>. ¿Cuánto vale el puntaje base y por qué?</summary><p><b>0,0</b>: sin impacto en confidencialidad, integridad ni disponibilidad no hay nada que perder, por muy fácil que sea explotarla.</p></details></div></section>
+<section><h2>Para investigar</h2><div class="investiga"><h3>Para investigar</h3><p class="hint">Estas preguntas no se responden en el capítulo: búscalas por tu cuenta.</p><ol><li>¿Qué es el «hexágono parkeriano» y qué tres propiedades agrega a la tríada CIA?<small>Pista: busca «Parkerian hexad possession authenticity utility».</small></li><li>¿Cómo se calcula la función <code>Roundup</code> de CVSS 3.1 y por qué la especificación no usa un simple <code>ceil</code>?<small>Pista: busca «CVSS 3.1 specification Roundup floating point».</small></li><li>¿Cómo se pide un CVE para una falla que descubriste y quién decide si se asigna?<small>Pista: busca «CVE Numbering Authority request a CVE ID».</small></li><li>¿Cómo entra una falla al catálogo KEV de CISA y qué obliga a hacer a las agencias federales de Estados Unidos?<small>Pista: busca «CISA KEV catalog BOD 22-01».</small></li><li>¿Qué cambia en CVSS 4.0 respecto de 3.1 y qué son las métricas «suplementarias»?<small>Pista: busca «CVSS v4.0 specification supplemental metrics».</small></li></ol></div></section>
+<section><h2>Para saber más</h2><div class="vids"><span>Para saber más</span><a class="vid" href="https://spaf.cerias.purdue.edu/tech-reps/823.pdf" target="_blank" rel="noopener">Spafford: «The Internet Worm Program: An Analysis» (1988) <small>el análisis técnico del gusano de Morris, en inglés</small></a><a class="vid" href="https://www.caida.org/catalog/papers/2002_codered/" target="_blank" rel="noopener">CAIDA: Code-Red, un estudio de caso <small>cómo se propagó el gusano, medido, en inglés</small></a><a class="vid" href="https://heartbleed.com/" target="_blank" rel="noopener">Heartbleed.com <small>la explicación pública del equipo que lo descubrió, en inglés</small></a><a class="vid" href="https://learn.microsoft.com/en-us/security-updates/securitybulletins/2017/ms17-010" target="_blank" rel="noopener">Microsoft: boletín MS17-010 <small>la corrección que habría detenido a WannaCry, en inglés</small></a><a class="vid" href="https://www.first.org/cvss/v3-1/specification-document" target="_blank" rel="noopener">FIRST: especificación de CVSS 3.1 <small>la fórmula completa y sus tablas, en inglés</small></a><a class="vid" href="https://www.first.org/cvss/calculator/3-1" target="_blank" rel="noopener">FIRST: calculadora de CVSS 3.1 <small>para comprobar tus vectores contra la oficial, en inglés</small></a><a class="vid" href="https://www.cl.cam.ac.uk/~rja14/econsec.html" target="_blank" rel="noopener">Anderson: página de economía y seguridad <small>por qué la seguridad es también un problema de incentivos, en inglés</small></a><a class="vid" href="https://owasp.org/www-project-juice-shop/" target="_blank" rel="noopener">OWASP Juice Shop <small>la aplicación vulnerable de la segunda práctica y su guía de retos, en inglés</small></a></div></section>
+<label class="got"><input type="checkbox" id="got"> Lo tengo claro</label>
+<nav class="pager" id="pager" aria-label="Capítulo anterior y siguiente"></nav>
+</main>
+</div>
+<footer><span>Generado, editado y curado por <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">Alexander A. Ramírez M.</a></span><span>El contenido se comparte bajo la licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0, Atribución/Reconocimiento-CompartirIgual 4.0 Internacional</a>.</span><span>© 2002–<span data-anio>2026</span> Alexander A. Ramírez M. · <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">LinkedIn</a> · <a href="https://github.com/aaramirez" target="_blank" rel="noopener">GitHub</a></span><script>document.querySelectorAll('[data-anio]').forEach(function (e) { e.textContent = new Date().getFullYear(); });</script></footer>
+</div>
+<script src="assets/lab.js"></script>
+<script>
+(function(){
+const raiz=document.querySelector('[id="01-lab-1"]');
+const $=s=>raiz.querySelector(s);
+const MET=['AV','AC','PR','UI','S','C','I','A'];
+const CASOS={
+  hb:['Heartbleed','AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N','Solo se pierde confidencialidad, pero a cualquiera, por la red, sin cuenta y sin ayuda de nadie: 7,5, severidad Alta. Sin integridad ni disponibilidad afectadas, no llega a Crítica.'],
+  l4:['Log4Shell','AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H','Tres impactos altos y el alcance cambia: el fallo en una biblioteca compromete a todo el servidor que la usa. Es el máximo, 10,0.'],
+  eb:['EternalBlue','AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H','Impacto máximo. El NVD pone PR:L (una sesión anónima o de bajo privilegio contra SMBv1) y AC:L (el exploit es fiable): 8,8, Alta y no Crítica. WannaCry fue una crisis mundial con esa puntuación: el puntaje no es el riesgo, y por eso conviene leer el vector.'],
+  F1:['F1, inyección SQL','AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N','Cualquiera, por la red, lee datos que no debería: el mismo vector que Heartbleed, 7,5.'],
+  F2:['F2, XSS almacenado','AV:N/AC:L/PR:L/UI:R/S:C/C:L/I:L/A:N','Hace falta una cuenta (PR:L) y que alguien abra la página (UI:R), pero el alcance cambia: el código corre en el navegador de otra persona. 5,4, severidad Media.'],
+  F3:['F3, CSRF','AV:N/AC:L/PR:N/UI:R/S:U/C:N/I:L/A:N','Un solo efecto bajo en integridad y la víctima debe abrir un enlace: 4,3, la más baja de la tienda.'],
+  F4:['F4, SSRF','AV:N/AC:L/PR:L/UI:N/S:C/C:H/I:N/A:N','Pide una cuenta, pero el alcance cambia: la tienda se convierte en puente hacia un servicio interno. 7,7.'],
+  F5:['F5, recorrido de rutas','AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N','Otro vector igual al de Heartbleed: lectura de archivos por la red, sin cuenta. 7,5.'],
+  F6:['F6, autorización rota (BOLA)','AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:N/A:N','Como F1, pero hace falta una sesión: PR:L baja el puntaje a 6,5.'],
+  F7:['F7, MD5 sin sal','AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N','Complejidad alta: primero hay que conseguir los hashes y luego romperlos. 5,9. Sola es Media; junto con F1 es una cadena.'],
+  F8:['F8, sesión falsificable','AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N','Sin cuenta, por la red, y se pierden confidencialidad e integridad: 9,1, Crítica. Es la más grave de la tienda, aunque no es la más famosa.']
+};
+const REF=[['Heartbleed',7.5],['EternalBlue',8.8],['Log4Shell',10.0]];
+function roundup(x){const i=Math.round(x*100000);return i%10000===0?i/100000:(Math.floor(i/10000)+1)/10;}
+function calc(m){
+  const AV={N:.85,A:.62,L:.55,P:.2}[m.AV],AC={L:.77,H:.44}[m.AC],UI={N:.85,R:.62}[m.UI];
+  const ch=m.S==='C';
+  const PR={N:.85,L:ch?.68:.62,H:ch?.5:.27}[m.PR];
+  const w={H:.56,L:.22,N:0};
+  const iss=1-(1-w[m.C])*(1-w[m.I])*(1-w[m.A]);
+  const imp=ch?7.52*(iss-.029)-3.25*Math.pow(iss-.02,15):6.42*iss;
+  const exp=8.22*AV*AC*PR*UI;
+  let base=0;
+  if(imp>0)base=ch?roundup(Math.min(1.08*(imp+exp),10)):roundup(Math.min(imp+exp,10));
+  return{base:base,imp:Math.max(0,Math.round(imp*10)/10),exp:Math.round(exp*10)/10};
+}
+function sev(p){return p===0?['Ninguna',0]:p<4?['Baja',1]:p<7?['Media',2]:p<9?['Alta',3]:['Crítica',4];}
+const fmt=x=>x.toFixed(1).replace('.',',');
+function parse(v){const o={};v.split('/').forEach(p=>{const k=p.split(':');o[k[0]]=k[1];});return o;}
+function leer(){const m={};MET.forEach(k=>{m[k]=$('#c1l1-'+k).value;});return m;}
+function poner(v){const o=parse(v);MET.forEach(k=>{$('#c1l1-'+k).value=o[k];});}
+function vector(m){return MET.map(k=>k+':'+m[k]).join('/');}
+function el(n,a,txt){const e=document.createElementNS('http://www.w3.org/2000/svg',n);for(const k in a)e.setAttribute(k,a[k]);if(txt!=null)e.textContent=txt;return e;}
+const X=p=>30+p*70;
+function dibujar(p){
+  const s=$('#c1l1-svg');s.textContent='';
+  const y=62,h=30;
+  s.appendChild(el('rect',{x:X(0),y:y,width:X(4)-X(0),height:h,class:'seg s1'}));
+  s.appendChild(el('rect',{x:X(4),y:y,width:X(7)-X(4),height:h,class:'seg s2'}));
+  s.appendChild(el('rect',{x:X(7),y:y,width:X(9)-X(7),height:h,class:'seg s3'}));
+  s.appendChild(el('rect',{x:X(9),y:y,width:X(10)-X(9),height:h,class:'seg s4'}));
+  s.appendChild(el('text',{x:(X(0)+X(4))/2,y:y+19,'text-anchor':'middle',class:'t tb'},'Baja 0,1 a 3,9'));
+  s.appendChild(el('text',{x:(X(4)+X(7))/2,y:y+19,'text-anchor':'middle',class:'t tb'},'Media 4,0 a 6,9'));
+  s.appendChild(el('text',{x:(X(7)+X(9))/2,y:y+19,'text-anchor':'middle',class:'t tb'},'Alta 7,0 a 8,9'));
+  s.appendChild(el('text',{x:(X(9)+X(10))/2,y:y+19,'text-anchor':'middle',class:'s4t'},'Crítica'));
+  for(let i=0;i<=10;i++){s.appendChild(el('line',{x1:X(i),y1:y+h,x2:X(i),y2:y+h+5,class:'tick'}));s.appendChild(el('text',{x:X(i),y:y+h+18,'text-anchor':'middle',class:'tm'},String(i)));}
+  REF.forEach((r,i)=>{
+    const x=X(r[1]),yy=y+h+34+i*17;
+    s.appendChild(el('line',{x1:x,y1:y+h,x2:x,y2:yy-8,class:'tick'}));
+    s.appendChild(el('circle',{cx:x,cy:y+h,r:3.5,class:'ref'}));
+    s.appendChild(el('text',{x:x,y:yy+3,'text-anchor':x>600?'end':'middle',class:'tm'},r[0]+' '+fmt(r[1])));
+  });
+  const cx=X(p);
+  s.appendChild(el('line',{x1:cx,y1:34,x2:cx,y2:y+h,class:'curl'}));
+  s.appendChild(el('circle',{cx:cx,cy:y+h/2,r:7,class:'cur'}));
+  s.appendChild(el('text',{x:Math.min(Math.max(cx,34),726),y:26,'text-anchor':'middle',class:'t tb',style:'font-size:17px'},fmt(p)));
+}
+let inicial='hb';
+function decir(t){const o=$('#c1l1-out');o.textContent='';const sp=document.createElement('span');sp.textContent=t;o.appendChild(sp);}
+function actualizar(){
+  const m=leer(),r=calc(m),sv=sev(r.base);
+  const v=vector(m);
+  const vecDiv=$('#c1l1-vec');vecDiv.textContent='';
+  vecDiv.appendChild(document.createTextNode('CVSS:3.1/'));
+  MET.forEach((k,i)=>{
+    const b=document.createElement('b');b.textContent=k+':'+m[k];
+    const ini=parse(CASOS[inicial][1]);
+    if(ini[k]===m[k]){b.style.color='inherit';}
+    vecDiv.appendChild(b);if(i<MET.length-1)vecDiv.appendChild(document.createTextNode('/'));
+  });
+  $('#c1l1-e1 span').textContent=fmt(r.base);
+  $('#c1l1-e2 span').textContent=sv[0];
+  $('#c1l1-e3 span').textContent=fmt(r.exp);
+  $('#c1l1-e4 span').textContent=fmt(r.imp);
+  $('#c1l1-e2').className=sv[1]>=3?'alta':'';
+  dibujar(r.base);
+  // ¿coincide con algún caso?
+  let caso=null;if(CASOS[inicial][1]===v)caso=inicial;else for(const k in CASOS){if(CASOS[k][1]===v){caso=k;break;}}
+  const sel=$('#c1l1-caso');
+  if(caso){sel.value=caso;inicial=caso;} else {sel.value='custom';}
+  const ini=CASOS[inicial],ri=calc(parse(ini[1]));
+  if(caso){decir(ini[0]+': '+fmt(r.base)+', '+sv[0]+'. '+ini[2]);}
+  else{
+    const cambios=MET.filter(k=>parse(ini[1])[k]!==m[k]).map(k=>k+' de '+parse(ini[1])[k]+' a '+m[k]);
+    decir('Partiste de «'+ini[0]+'» ('+fmt(ri.base)+', '+sev(ri.base)[0]+') y cambiaste '+cambios.join(', ')+': ahora el puntaje es '+fmt(r.base)+' ('+sv[0]+')'+(r.base>ri.base?', más grave.':r.base<ri.base?', menos grave.':', igual.')+(r.base===0?' Sin impacto en confidencialidad, integridad ni disponibilidad el puntaje es 0,0: no hay nada que perder.':''));
+  }
+}
+MET.forEach(k=>$('#c1l1-'+k).addEventListener('change',actualizar));
+$('#c1l1-caso').addEventListener('change',function(){const k=this.value;if(k==='custom')return;inicial=k;poner(CASOS[k][1]);actualizar();});
+$('#c1l1-volver').addEventListener('click',()=>{poner(CASOS[inicial][1]);actualizar();});
+poner(CASOS.hb[1]);actualizar();
+})();
+</script>
+<script>
+(function(){
+const raiz=document.querySelector('[id="01-lab-2"]');
+const $=s=>raiz.querySelector(s);
+const PROD=[['SKU-00001','Lámpara de mesa modelo A',37.90],['SKU-00005','Reloj de pared modelo A',47.90],['SKU-00017','Reloj de pared modelo C',13.90],['SKU-00023','Reloj de pared modelo D',17.90],['SKU-00040','Cafetera modelo A',22.90],['SKU-00061','Olla modelo E',67.90],['SKU-00088','Parlante modelo D',79.90],['SKU-00104','Agenda modelo A',7.90],['SKU-00140','Mochila modelo A',13.90],['SKU-00175','Bloques modelo B',48.90]];
+const TOKEN='-7pFVfGDAaDgX-hpGojyS2PCnFBBB6b1uDf2W5jOWHM';
+const T0=Date.parse('2026-12-09T09:00:00-05:00');
+let st;
+function nuevo(){return{n:0,sql:0,cookie:null,usuario:null,log:[]};}
+function modo(){return $('#c1l2-modo').value;}
+function py(p){return String(p);} // la tienda imprime los precios de la búsqueda tal como los entrega SQLite
+function fmt2(p){return p.toFixed(2);}
+function hora(i){const d=new Date(T0+i*4000-5*3600*1000);const z=n=>String(n).padStart(2,'0');return d.getUTCFullYear()+'-'+z(d.getUTCMonth()+1)+'-'+z(d.getUTCDate())+'T'+z(d.getUTCHours())+':'+z(d.getUTCMinutes())+':'+z(d.getUTCSeconds())+'-05:00';}
+function limpiar(n){while(n.firstChild)n.removeChild(n.firstChild);}
+function h(tag,txt,cls){const e=document.createElement(tag);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e;}
+function cab(){
+  const s=modo()==='segura';
+  const p=h('p','Tienda Ejemplo · copia de laboratorio del curso · modo '+(s?'segura':'VULNERABLE')+' · solo en 127.0.0.1','aviso');
+  const m=h('p','Inicio · Buscar · '+(st.usuario?st.usuario.nombre+' · Salir':'Entrar'),'menu');
+  const d=document.createElement('div');d.appendChild(p);d.appendChild(m);return d;
+}
+function pagina(titulo,nodos){const pag=$('#c1l2-pag');limpiar(pag);pag.appendChild(cab());pag.appendChild(h('h4',titulo));nodos.forEach(n=>pag.appendChild(n));}
+function lista(arr){const u=document.createElement('ul');arr.forEach(t=>u.appendChild(h('li',t)));return u;}
+function bloque(id,lineas){const d=$(id);limpiar(d);lineas.forEach((l,i)=>{const sp=h('span',l[0]+(i<lineas.length-1?'\n':''),l[1]||'');d.appendChild(sp);});}
+function cabsSeguridad(){
+  return modo()==='segura'?[["Content-Security-Policy: default-src 'self'; script-src 'none'",'bien'],['X-Content-Type-Options: nosniff','bien'],['X-Frame-Options: DENY','bien']]:[['(sin Content-Security-Policy, sin nosniff, sin X-Frame-Options)','mal']];
+}
+function cookieTxt(){
+  if(!st.cookie){return [['(el navegador no tiene ninguna cookie de la tienda)','']];}
+  const s=modo()==='segura';
+  return s?[['sesion='+TOKEN,''],['HttpOnly: sí (el JavaScript de la página no puede leerla)','bien'],['SameSite=Strict: sí (no viaja en peticiones de otros sitios)','bien'],['Valor: un token al azar de 32 bytes que solo el servidor sabe a quién pertenece','bien']]
+          :[['sesion=MTA0Mg==',''],['HttpOnly: no (cualquier script de la página puede leerla)','mal'],['SameSite: sin declarar','mal'],['Valor: ¿qué crees que es? Lo averiguas en el capítulo 8','mal']];
+}
+function actualizarEst(){
+  $('#c1l2-e1 span').textContent=st.n;
+  $('#c1l2-e2 span').textContent=st.sql;
+  $('#c1l2-e3 span').textContent=st.usuario?st.usuario.nombre:'sin sesión';
+  bloque('#c1l2-cook',cookieTxt());
+  const reg=$('#c1l2-reg');limpiar(reg);
+  st.log.forEach((l,i)=>{const li=h('li',l);if(i===st.log.length-1)li.className='ult';reg.appendChild(li);});
+  reg.scrollTop=reg.scrollHeight;
+}
+function decir(t){const o=$('#c1l2-out');limpiar(o);o.appendChild(h('span',t));}
+// núcleo: una petición
+function peticion(metodo,ruta,datos,rcode,cuerpoRes,queries,setCookie,extraRes,explica,usuarioLog){
+  st.n++;
+  st.sql+=queries.length;
+  const s=modo()==='segura';
+  const cook=st.cookie?'\nCookie: '+(s?'sesion='+TOKEN:'sesion=MTA0Mg=='):'';
+  bloque('#c1l2-pet',[[metodo+' '+ruta+' HTTP/1.0'],['Host: 127.0.0.1:8080'+cook+(datos?'\nContent-Type: application/x-www-form-urlencoded':'')],datos?['\n'+datos]:['']]);
+  const lr=[[rcode+' '+({200:'OK',303:'See Other',401:'Unauthorized',404:'Not Found',500:'Internal Server Error'}[rcode]||'')],['Server: TiendaLab/1.0']].concat(extraRes||[]).concat(setCookie?[['Set-Cookie: '+setCookie, (setCookie.indexOf('HttpOnly')<0&&setCookie.indexOf('Max-Age')<0)?'mal':'']]:[]).concat(cabsSeguridad());
+  bloque('#c1l2-res',lr);
+  bloque('#c1l2-sql',queries.length?queries:[['(esta petición no consultó la base)']]);
+  const u=usuarioLog!==undefined?usuarioLog:(st.usuario?st.usuario.nombre:'-');
+  st.log.push(hora(st.n-1)+' 127.0.0.1 '+metodo+' '+ruta+' '+rcode+' usuario='+u);
+  actualizarEst();
+  decir(explica);
+}
+function quien(){return st.cookie&&st.usuario?[['SELECT id, usuario, rol, direccion FROM usuarios WHERE id = ?  -- [1042]','']]:[];}
+function codif(t){return encodeURIComponent(t).replace(/'/g,'%27');}
+function inicio(){
+  pagina('Tienda Ejemplo',[h('p','Buscar · Importar imagen desde una URL'),lista(PROD.map(p=>p[1]+' · '+fmt2(p[2])+' USD'))]);
+  peticion('GET','/',null,200,null,quien().concat([['SELECT sku, nombre, precio FROM productos ORDER BY sku','']]),null,[['Content-Type: text/html; charset=utf-8']],
+    'Una petición, una consulta (dos si ya tienes sesión: la tienda pregunta a la base quién eres en cada petición con cookie). Mira el registro: una línea, con la hora, tu IP, el método, la ruta, el código y el usuario.');
+}
+function producto(){
+  const sku=$('#c1l2-sku').value,p=PROD.find(x=>x[0]===sku);
+  const res=sku==='SKU-00088'?['renata.ortiz: Suena muy bien, llegó en tres días.']:[];
+  pagina(p[1],[h('p',fmt2(p[2])+' USD'),h('h4','Reseñas'),res.length?lista(res):h('p','(sin reseñas)'),h('p',st.usuario?'[ formulario para publicar una reseña ]':'Entra para opinar.')]);
+  peticion('GET','/producto/'+sku,null,200,null,quien().concat([['SELECT nombre, precio FROM productos WHERE sku = ?  -- ['+sku+']',''],['SELECT autor, texto FROM resenas WHERE sku = ? ORDER BY id  -- ['+sku+']','']]),null,[['Content-Type: text/html; charset=utf-8']],
+    'El producto sale de dos consultas con un signo de pregunta (?) donde va el dato: el valor viaja aparte. Las reseñas las escribe el público, y en el modo vulnerable la tienda las pega en la página tal cual (falla F2, capítulo 7).');
+}
+function buscar(){
+  const q=$('#c1l2-q').value;const s=modo()==='segura';
+  const ruta='/buscar?q='+codif(q);
+  let consulta,filas,code=200;
+  if(s){consulta=[['SELECT sku, nombre, precio FROM productos WHERE nombre LIKE ?  -- [%'+q+'%]','bien']];}
+  else{consulta=[["SELECT sku, nombre, precio FROM productos WHERE nombre LIKE '%"+q+"%'",'mal']];}
+  if(!s&&q.indexOf("'")>=0){
+    code=500;
+    const msg=q==="'"?'unrecognized token: "\'"':'error de sintaxis (en la tienda real, el mensaje de SQLite depende de lo que escribas)';
+    pagina('Error',[h('pre',msg)]);
+    peticion('GET',ruta,null,500,null,quien().concat(consulta),null,[['Content-Type: text/html; charset=utf-8']],
+      'La comilla rompió la consulta: la tienda la había pegado dentro del texto SQL, y encima mostró el mensaje de error de la base. Eso es una pista para un atacante; en el capítulo 7 verás qué hacer con una pista así. Este laboratorio solo simula la comilla sola: no ejecuta lo que escribes.');
+    return;
+  }
+  filas=PROD.filter(p=>p[1].toLowerCase().indexOf(q.toLowerCase())>=0);
+  const tabla=document.createElement('table');
+  filas.forEach(p=>{const tr=document.createElement('tr');[p[0],p[1],py(p[2])].forEach(c=>tr.appendChild(h('td',c)));tabla.appendChild(tr);});
+  pagina('Buscar',[h('p','Resultados para: '+q),tabla]);
+  peticion('GET',ruta,null,200,null,quien().concat(consulta),null,[['Content-Type: text/html; charset=utf-8']],
+    s?'En el modo seguro el texto va como parámetro (el signo ?): la base lo trata siempre como dato, nunca como parte de la consulta.'
+     :'Mira la consulta: el modo vulnerable la arma pegando tu texto entre comillas. Mientras sea un dato inofensivo funciona; el problema es qué pasa con lo que no lo es (falla F1, capítulo 7). Cambia el modo a «segura» y repite.');
+}
+function entrar(ok){
+  const s=modo()==='segura';
+  const datos='usuario=renata.ortiz&clave='+(ok?'clave-de-ejemplo':'mala');
+  const q=[['SELECT id, hash FROM usuarios WHERE usuario = ?  -- [renata.ortiz]','']];
+  q.push([s?'(compara con PBKDF2-HMAC-SHA256, 600.000 iteraciones y sal de 16 bytes)':'(compara el MD5 de la clave con el hash guardado, sin sal)',s?'bien':'mal']);
+  if(!ok){
+    pagina('Entrar',[h('p','Usuario o clave incorrectos.')]);
+    peticion('POST','/login',datos,401,null,quien().concat(q),null,[['Content-Type: text/html; charset=utf-8']],
+      'Respuesta 401 y una línea más en el registro con usuario=-. '+(s?'En el modo seguro, tras 5 fallos desde la misma IP la tienda bloquea ese usuario 15 minutos (código 429).':'En el modo vulnerable no hay límite: puedes equivocarte mil veces (falla F8, capítulo 8).'));
+    return;
+  }
+  st.cookie=true;st.usuario={nombre:'renata.ortiz'};
+  const ck=s?'sesion='+TOKEN+'; HttpOnly; SameSite=Strict; Path=/':'sesion=MTA0Mg==; Path=/';
+  pagina('Entrar',[h('p','303 See Other: el navegador sigue a /cuenta.')]);
+  peticion('POST','/login',datos,303,null,q,ck,[['Location: /cuenta']],
+    'La tienda te entrega una cookie y desde ahora el navegador la manda en cada petición. Compara el panel de «Cookies» entre los dos modos: no solo cambia el valor, también las banderas. El registro ya dice usuario=renata.ortiz.','renata.ortiz');
+}
+function cuenta(){
+  if(!st.cookie){pagina('Entrar',[h('p','303: la tienda te manda a /login porque no tienes sesión.')]);peticion('GET','/cuenta',null,303,null,[],null,[['Location: /login']],'Sin cookie no hay cuenta: la tienda redirige a /login. Entra primero.');return;}
+  const s=modo()==='segura';
+  pagina('Tu cuenta',[h('p','Rol: cliente · Dirección de envío: Av. Amazonas 1042, Quito'),h('p',s?'[ formulario con token CSRF oculto ]':'[ formulario sin token ]'),h('h4','Tus pedidos'),lista(['Pedido 59521 · entregado · 173.70 USD · factura','Pedido 60234 · pagado · 90.80 USD · factura'])]);
+  peticion('GET','/cuenta',null,200,null,quien().concat([['SELECT id, estado, total FROM pedidos WHERE cliente_id = ?  -- [1042]','']]),null,[['Content-Type: text/html; charset=utf-8']],
+    'La cuenta lista solo los pedidos de tu cliente_id (1042), tomado de la sesión. '+(s?'En el modo seguro el formulario de la dirección lleva un token que un sitio ajeno no puede adivinar.':'En el modo vulnerable cambiar la dirección es un simple GET sin token (falla F3, capítulo 7).'));
+}
+function pedido(){
+  if(!st.cookie){pagina('Pedido',[h('pre','{"error": {"codigo": "no-autenticado"}}')]);peticion('GET','/api/pedidos/59521',null,401,null,[],null,[['Content-Type: application/json']],'Sin sesión la API responde 401. Entra como renata.ortiz y repite.');return;}
+  pagina('Pedido 59521 (JSON)',[h('pre','{"data": {"pedidoId": 59521, "clienteId": 1042, "estado": "entregado", "total": "173.70", "productos": "1 Reloj de pared modelo C, 2 Parlante modelo D", "tarjeta": "**** 4242"}}')]);
+  peticion('GET','/api/pedidos/59521',null,200,null,quien().concat([['SELECT id, cliente_id, estado, total, productos, tarjeta FROM pedidos WHERE id = ?  -- [59521]','']]),null,[['Content-Type: application/json; charset=utf-8']],
+    'Fíjate en la tarjeta: «**** 4242». La tienda solo guarda los últimos cuatro dígitos; el número completo vive en la Pasarela Ejemplo. Y fíjate en la consulta: filtra por el id del pedido; si también debiera filtrar por el dueño es una pregunta para el capítulo 13 (falla F6).');
+}
+function salir(){
+  const s=modo()==='segura';
+  st.cookie=null;st.usuario=null;
+  pagina('Tienda Ejemplo',[h('p','303: de vuelta al inicio, sin sesión.')]);
+  peticion('GET','/salir',null,303,null,[],'sesion=; Max-Age=0; Path=/',[['Location: /']],'La tienda manda borrar la cookie (Max-Age=0). Mira el panel de cookies: vacío.'+(s?' En el modo seguro además el servidor olvida el token: una copia robada de la cookie deja de servir. En el vulnerable, la cookie copiada sigue valiendo.':''),'-');
+}
+function reiniciar(){
+  st=nuevo();
+  pagina('Tienda Ejemplo',[h('p','Pulsa «Abrir el inicio».')]);
+  bloque('#c1l2-pet',[['(todavía no hay)']]);bloque('#c1l2-res',[['']]);bloque('#c1l2-sql',[['']]);
+  actualizarEst();
+  decir('Pulsa «Abrir el inicio» y sigue con las otras acciones: cada una muestra la petición, la respuesta, las consultas SQL, la cookie y la línea del registro. Cambia el modo a «segura» para ver qué cierra cada defensa.');
+}
+PROD.forEach(p=>{const o=document.createElement('option');o.value=p[0];o.textContent=p[0]+' · '+p[1];if(p[0]==='SKU-00088')o.selected=true;$('#c1l2-sku').appendChild(o);});
+$('#c1l2-inicio').addEventListener('click',inicio);
+$('#c1l2-prod').addEventListener('click',producto);
+$('#c1l2-buscar').addEventListener('click',buscar);
+$('#c1l2-ok').addEventListener('click',()=>entrar(true));
+$('#c1l2-mal').addEventListener('click',()=>entrar(false));
+$('#c1l2-cuenta').addEventListener('click',cuenta);
+$('#c1l2-pedido').addEventListener('click',pedido);
+$('#c1l2-salir').addEventListener('click',salir);
+$('#c1l2-rs').addEventListener('click',reiniciar);
+$('#c1l2-modo').addEventListener('change',()=>{const m=modo();reiniciar();decir('Modo '+(m==='segura'?'seguro':'vulnerable')+': la sesión se reinició (la tienda real también pierde las sesiones al reiniciarse). Repite las acciones y compara las cabeceras, la cookie y la consulta de la búsqueda.');});
+reiniciar();
+})();
+</script>
+</body>
+</html>

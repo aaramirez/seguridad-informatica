@@ -4,7 +4,7 @@ Vulnerabilidades, ataques y defensas en el software, la web, las redes y los sis
 
 **Ver en línea:** https://aaramirez.github.io/seguridad-informatica/
 
-Este repositorio solo tiene el sitio generado. El curso está en preparación: la tabla de contenido ya está publicada para revisión.
+Este repositorio solo tiene el sitio generado. Curso completo: 14 capítulos con laboratorios interactivos, diagramas y prácticas. Los laboratorios simulan en la página la pila, la tienda y la red (escribes la entrada, activas una defensa y ves la consecuencia), y las prácticas levantan en tu computador la tienda vulnerable del curso (`codigo/tienda_lab.py`, solo Python), sin Docker y nunca contra sistemas de terceros.
 
 | # | Capítulo |
 |---|---|

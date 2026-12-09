@@ -1,0 +1,710 @@
+<!doctype html>
+<html lang="es">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-KX76XF8R');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Análisis y fuzzing · Seguridad informática · Seguridad informática</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Vulnerabilidades, ataques y defensas en el software, la web, las redes y los sistemas: modelo de amenazas, errores de memoria y su explotación, inyección, autenticación, privilegios, cadena de suministro, *fuzzing* y respuesta a incidentes.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400;1,8..60,600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous" referrerpolicy="no-referrer">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KX76XF8R"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<div class="wrap" data-page="analisis-y-fuzzing">
+<header class="topbar"><a class="brand" href="index.html">Seguridad <b>informática</b></a><span class="eyebrow">Curso visual e interactivo · Computación</span><a class="al-sitio" href="https://aaramirez.github.io/">← Todos los cursos</a></header>
+<div class="layout">
+<nav class="toc" id="toc" aria-label="Ruta de aprendizaje"></nav>
+<main>
+<header class="page-head"><span class="num">CAPÍTULO 06 DE 14</span><h1>Encontrar fallas: análisis de código, sanitizadores y *fuzzing*</h1><p class="lede">Los capítulos anteriores empezaban con la falla ya puesta: «aquí hay un desbordamiento, explótalo». En la vida real nadie te avisa dónde está. Este capítulo trata del oficio de encontrarla antes que el atacante, con cinco herramientas que se complementan: leer el código con ojo de atacante, análisis estático y de contaminación, sanitizadores que gritan en el instante en que la memoria se corrompe, fuzzers que prueban millones de entradas, y ejecución simbólica, que en vez de probar entradas las despeja con un solucionador. Todo se practica sobre un analizador de cupones de la tienda del curso que falla con una entrada concreta, y sobre la propia tienda, para ver con cifras qué encuentra cada técnica y qué deja pasar.</p></header>
+<p class="aviso-curado" role="note">El material de Computación está en proceso de curado: puede tener errores.</p>
+<section><h2>Revisión de código con ojo de atacante: fuentes, sumideros y fronteras</h2><div class="prose"><p>El capítulo <a href="03-errores-de-memoria.html">3</a> mostró qué es un desbordamiento, y el <a href="05-defensas-del-sistema.html">5</a> cómo se encarece explotarlo. Falta la pregunta del equipo de la tienda: ¿<b>dónde están</b> las fallas de las que ni sabemos? La respuesta más barata es la más antigua: que una persona lea el código. Pero leer todo, línea por línea, no escala, y por eso la revisión con ojo de atacante parte de tres ideas.</p></div><div class="analogia"><b>Imagínalo así</b><p>Un inspector de edificios no revisa cada ladrillo: mira <b>por dónde entra la gente</b> (puertas, ventanas, la ventilación), <b>qué hay detrás</b> de cada entrada (la caja fuerte, el cuarto eléctrico) y si en el camino hay un control. Una revisión de código con ojo de atacante hace lo mismo con tres nombres: <b>fuentes</b> (<i>sources</i>), por donde entra un dato que el atacante controla; <b>sumideros</b> (<i>sinks</i>), operaciones peligrosas que no deberían recibir datos sin revisar; y <b>fronteras de confianza</b> (<i>trust boundaries</i>), las líneas del modelo de amenazas del <a href="02-modelo-de-amenazas.html">capítulo 2</a> que el dato cruza.</p></div><div class="prose"><p>Una <b>fuente</b> es cualquier dato que no escribió el programador: parámetros de la URL, cuerpo de una petición, cabeceras (la cookie, el <code>User-Agent</code>), archivos subidos, variables de entorno, la entrada estándar, una fila de la base de datos que otro usuario escribió, el nombre de un archivo en disco. Un <b>sumidero</b> es el lugar donde el dato produce efecto: una consulta SQL (<i>Structured Query Language</i>), una llamada al intérprete de comandos (<code>system</code>, <code>subprocess</code> con <code>shell=True</code>), <code>eval</code>, la salida HTML (la página que se manda al navegador), la ruta de un archivo que se abre, la URL que el servidor va a pedir, la deserialización (<code>pickle.loads</code>), y en C todo lo que copia o formatea: <code>memcpy</code> con un largo que viene de la entrada, <code>strcpy</code>, <code>sprintf</code>, <code>printf(dato)</code>. El método:</p><ol class="steps"><li><span><b>Haz la lista de entradas</b>: cada ruta, cada función que lee de afuera. Es la superficie de ataque del capítulo 2, ahora en forma de archivos y líneas.</span></li><li><span><b>Busca los sumideros</b> con búsqueda de texto: <code>grep -n "execute(\|system(\|memcpy(\|urlopen(\|open("</code> es un comienzo que rinde más de lo que parece.</span></li><li><span><b>Sigue el dato hacia atrás</b>: desde cada sumidero, ¿de dónde sale lo que recibe? ¿Pasa por una validación que el atacante no puede saltar? ¿La validación es del tipo correcto (una lista de lo permitido, o una lista de lo prohibido que siempre se queda corta)?</span></li><li><span><b>Pregunta por los bordes</b>: largo cero, largo máximo, un número negativo, un número enorme, un campo repetido, la codificación rara. Un largo que se verifica contra la <i>entrada</i> pero no contra el <i>destino</i> es el error del analizador que usarás en este capítulo.</span></li><li><span><b>Pregunta por la autorización</b>, que ninguna herramienta puede responder: la función que entrega un pedido, ¿comprueba que el pedido es de quien lo pide? Es la falla F6 de la tienda, y está escrita en una sola condición de <code>api_pedido</code>, en <code>tienda_lab.py</code>.</span></li></ol><p>Con esa lista, el binario de la tienda se lee en un minuto: la entrada llega por <code>read(0, entrada, ...)</code> en <code>main</code> (fuente); el sumidero es <code>memcpy(nombre, entrada, largo)</code> sobre un <code>nombre</code> de 32 bytes (puesto en ceros, pero sin ningún control del largo), y <code>printf(nombre)</code> es otro. Y <code>tienda_lab.py</code> se lee con la misma receta: las ocho fallas del curso son ocho pares fuente-sumidero (o, en F6 y F8, una verificación que falta o está mal pensada). Hay más detalles sobre cómo organizar una revisión en <a href="https://aaramirez.github.io/desarrollo-de-aplicaciones/10-revision-de-codigo.html" target="_blank" rel="noopener">Ingeniería de software</a>; aquí interesa lo propio de seguridad: una revisión cuyo mapa son las fronteras de confianza.</p></div></section>
+<section><h2>Análisis estático (SAST) y análisis de contaminación (<i>taint</i>)</h2><div class="prose"><p>Leer es caro y se cansa. Las herramientas de <b>análisis estático de seguridad</b> (<i>static application security testing</i>, SAST) leen el código <b>sin ejecutarlo</b> y buscan patrones peligrosos. Hay tres generaciones, cada una más cara y más precisa:</p><ul><li><b>Búsqueda de patrones</b>: «aparece <code>hashlib.md5</code>», «hay una llamada a <code>strcpy</code>». Es lo que hacen <code>bandit</code> (para Python) y las reglas simples de Semgrep.</li><li><b>Análisis sobre el árbol sintáctico</b> (<i>abstract syntax tree</i>, AST): entiende la estructura (que una cadena <code>f"..."</code> contiene variables), no solo el texto.</li><li><b>Análisis de flujo de datos y de contaminación</b> (<i>taint analysis</i>): marca los datos que vienen de una fuente como «contaminados» (<i>tainted</i>), sigue cómo se propagan por asignaciones, llamadas y retornos, y avisa si llegan a un sumidero <b>sin pasar por un sanitizador</b> (una función que limpia el dato para ese sumidero). CodeQL y Semgrep (en sus modos avanzados) lo hacen. La contaminación también se puede seguir <b>en ejecución</b>: Perl trae desde hace décadas un modo de contaminación (<code>-T</code>) donde usar un dato externo en un comando es un error.</li></ul></div><figure class="fig fig-esquema" id="06-diagrama-2"><div class="lienzo"><svg viewBox="0 0 920 440" style="min-width:820px" role="img" aria-label="Seguimiento de la contaminación del parámetro q de /buscar en tienda_lab.py. La fuente es parse_qsl sobre la URL. El valor viaja por q.get a buscar(texto). De ahí salen tres ramas: una a la consulta SQL armada con texto (sumidero alcanzado, la falla F1), otra al texto de la página con esc(texto), que en el modo vulnerable no codifica (sumidero alcanzado, XSS reflejado), y otra al atributo value con html.escape, que sí codifica (el sanitizador corta el recorrido). Cada defensa protege un sumidero, no al dato." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="s62-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="s62-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="s62-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="s62-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="s62-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">EL PARÁMETRO q DE /buscar: DE LA FUENTE A LOS SUMIDEROS</text>
+<rect x="20" y="160" width="160" height="70" rx="6" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:3"/>
+<text x="100" y="182" class="t t-s t-b" text-anchor="middle">FUENTE</text>
+<text x="100" y="197" class="t t-s t-b" text-anchor="middle">parse_qsl(url.query)</text>
+<text x="100" y="212" class="t t-s t-b" text-anchor="middle">en do_GET</text>
+<rect x="230" y="160" width="170" height="70" rx="6" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:2"/>
+<text x="315" y="182" class="t t-s" text-anchor="middle">q.get("q", "")</text>
+<text x="315" y="197" class="t t-s" text-anchor="middle">self.buscar(texto)</text>
+<text x="315" y="212" class="t t-s" text-anchor="middle">do_GET y buscar</text>
+<line x1="180" y1="195" x2="228" y2="195" style="stroke:var(--warm);stroke-width:2" marker-end="url(#s62-w)"/>
+<line x1="400" y1="195" x2="450" y2="195" style="stroke:var(--warm);stroke-width:2" marker-end="url(#s62-w)"/>
+<text x="315" y="248" class="t t-s t-m" text-anchor="middle">sin validar en el camino</text>
+<rect x="450" y="50" width="250" height="66" rx="6" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:2"/>
+<text x="575" y="70" class="t t-b" text-anchor="middle">SQL</text>
+<text x="575" y="88" class="t t-s t-mono" text-anchor="middle">f"... LIKE '%{texto}%'"</text>
+<text x="575" y="105" class="t t-s t-m" text-anchor="middle">consultar(...) en buscar</text>
+<line x1="430" y1="195" x2="448" y2="83" style="stroke:var(--warm);stroke-width:2" marker-end="url(#s62-w)"/>
+<rect x="730" y="62" width="170" height="42" rx="6" style="fill:var(--card);stroke:var(--line);stroke-width:1.5"/>
+<text x="815" y="79" class="t t-s t-b" text-anchor="middle" style="fill:var(--warm);">ALCANZADO:</text>
+<text x="815" y="93" class="t t-s t-b" text-anchor="middle" style="fill:var(--warm);">inyección SQL (F1)</text>
+<line x1="700" y1="83" x2="728" y2="83" style="stroke:var(--warm);stroke-width:2" marker-end="url(#s62-w)"/>
+<rect x="450" y="170" width="250" height="66" rx="6" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:2"/>
+<text x="575" y="190" class="t t-b" text-anchor="middle">HTML (texto)</text>
+<text x="575" y="208" class="t t-s t-mono" text-anchor="middle">f"&lt;p&gt;... {esc(texto)}&lt;/p&gt;"</text>
+<text x="575" y="225" class="t t-s t-m" text-anchor="middle">esc() no codifica en modo vulnerable</text>
+<line x1="430" y1="195" x2="448" y2="203" style="stroke:var(--warm);stroke-width:2" marker-end="url(#s62-w)"/>
+<rect x="730" y="182" width="170" height="42" rx="6" style="fill:var(--card);stroke:var(--line);stroke-width:1.5"/>
+<text x="815" y="199" class="t t-s t-b" text-anchor="middle" style="fill:var(--warm);">ALCANZADO:</text>
+<text x="815" y="213" class="t t-s t-b" text-anchor="middle" style="fill:var(--warm);">XSS reflejado</text>
+<line x1="700" y1="203" x2="728" y2="203" style="stroke:var(--warm);stroke-width:2" marker-end="url(#s62-w)"/>
+<rect x="450" y="290" width="250" height="66" rx="6" style="fill:var(--good-soft);stroke:var(--good);stroke-width:2"/>
+<text x="575" y="310" class="t t-b" text-anchor="middle">HTML (atributo)</text>
+<text x="575" y="328" class="t t-s t-mono" text-anchor="middle">value="{html.escape(texto)}"</text>
+<text x="575" y="345" class="t t-s t-m" text-anchor="middle">en buscar</text>
+<line x1="430" y1="195" x2="448" y2="323" style="stroke:var(--good);stroke-width:2" marker-end="url(#s62-g)"/>
+<rect x="730" y="302" width="170" height="42" rx="6" style="fill:var(--card);stroke:var(--line);stroke-width:1.5"/>
+<text x="815" y="319" class="t t-s t-b" text-anchor="middle" style="fill:var(--good);">SANITIZADO:</text>
+<text x="815" y="333" class="t t-s t-b" text-anchor="middle" style="fill:var(--good);">el recorrido se corta</text>
+<line x1="700" y1="323" x2="728" y2="323" style="stroke:var(--good);stroke-width:2" marker-end="url(#s62-g)"/>
+<text x="450" y="396" class="t t-s t-b" text-anchor="middle">La defensa de cada sumidero es distinta: consulta parametrizada para SQL, codificación por contexto para HTML.</text>
+<text x="450" y="416" class="t t-s t-m" text-anchor="middle">html.escape corta el recorrido hacia el HTML, pero el mismo dato ya llegó a la consulta SQL por otra rama.</text>
+</svg></div><figcaption><b>El parámetro <code>q</code> de <code>/buscar</code>, de la fuente a los sumideros.</b> La fuente es <code>parse_qsl</code> sobre la URL, en <code>do_GET</code> de <code>tienda_lab.py</code>. El dato viaja sin validar por <code>q.get("q", "")</code> hasta <code>buscar(texto)</code>. De ahí salen tres ramas: la consulta SQL armada con texto (alcanzada: es la falla F1), la salida HTML por <code>esc(texto)</code>, que en el modo vulnerable no codifica (alcanzada: <i>cross-site scripting</i> (XSS) reflejado, el texto vuelve a la página como código), y el atributo <code>value</code> con <code>html.escape</code>, que sí codifica (el recorrido se corta ahí). La defensa de cada sumidero es distinta.</figcaption></figure><div class="prose"><p>El análisis de contaminación enseña tres cosas que el laboratorio hace ver. <b>Una</b>: un mismo dato llega a varios sumideros y cada uno exige su propia defensa; <code>html.escape</code> es un sanitizador para HTML y no hace nada contra una inyección SQL. <b>Dos</b>: el dato puede <b>guardarse y volver</b> (una reseña entra por un <code>INSERT</code> parametrizado, perfectamente seguro, y sale en la página del producto de otro usuario: XSS almacenado (el mismo ataque, pero guardado en la base), <a href="07-inyeccion-y-web.html">capítulo 7</a>); un buen analizador sigue la contaminación a través de la base de datos. <b>Tres</b>: la regla «sanitizador» depende del contexto; un dato codificado para HTML sigue siendo peligroso dentro de un atributo sin comillas, un <code>&lt;script&gt;</code> o una URL.</p></div><div class="lab" id="06-lab-2"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Fuentes y sumideros: marca un dato del usuario y sigue su contaminación por el código hasta una consulta SQL</h3></div><p class="hint">Elige una fuente (empieza con <code>q</code> en GET /buscar) y pulsa «Paso» para seguir la contaminación, función por función, por <code>tienda_lab.py</code>: la fuente, los pasos intermedios y los sumideros. La consulta SQL de <code>buscar</code> queda alcanzada (es la falla F1) y también el HTML de la misma función; el atributo <code>value</code> ya estaba codificado. Activa «D1: consulta parametrizada» y la rama SQL pasa a bloqueada; activa «D2: codificar la salida» y se cierra la de HTML, pero el SQL sigue ahí si no pusiste D1. Prueba las demás fuentes: la reseña y la dirección entran por consultas ya parametrizadas pero reaparecen en el HTML (XSS almacenado); la URL de importar-imagen llega a <code>urlopen</code>; el nombre de archivo, al recorrido de rutas; y la cookie decide quién eres.</p><style>
+[id="06-lab-2"] .c6l2-rot{font:700 .7rem var(--f-display);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);display:block;margin:6px 0 4px}
+[id="06-lab-2"] .c6l2-tg{display:flex;flex-wrap:wrap;gap:6px}
+[id="06-lab-2"] .c6l2-tg button[aria-pressed="true"]{background:var(--accent-soft);border-color:var(--accent);color:var(--ink)}
+[id="06-lab-2"] .c6l2-cod{margin:8px 0 0;border:1px solid var(--line);border-radius:10px;background:var(--card);overflow-x:auto}
+[id="06-lab-2"] .c6l2-lin{display:grid;grid-template-columns:9.5rem minmax(560px,1fr) 11rem;gap:0;align-items:stretch;border-bottom:1px solid var(--line);font:500 .8rem var(--f-mono)}
+[id="06-lab-2"] .c6l2-lin:last-child{border-bottom:0}
+[id="06-lab-2"] .c6l2-lin>span{padding:4px 7px;white-space:pre}
+[id="06-lab-2"] .c6l2-n{color:var(--muted);text-align:left;border-right:1px solid var(--line)}
+[id="06-lab-2"] .c6l2-e{font:600 .72rem var(--f-display);color:var(--muted);white-space:normal!important}
+[id="06-lab-2"] .c6l2-lin.fu{background:var(--warm-soft)}
+[id="06-lab-2"] .c6l2-lin.co{background:var(--warm-soft)}
+[id="06-lab-2"] .c6l2-lin.su .c6l2-e{color:var(--warm);font-weight:800}
+[id="06-lab-2"] .c6l2-lin.bl{background:var(--good-soft)}
+[id="06-lab-2"] .c6l2-lin.bl .c6l2-e{color:var(--good);font-weight:800}
+[id="06-lab-2"] .c6l2-lin.ok{background:var(--good-soft)}
+[id="06-lab-2"] .c6l2-lin.ok .c6l2-e{color:var(--good);font-weight:800}
+[id="06-lab-2"] .c6l2-lin.of{opacity:.35}
+[id="06-lab-2"] .c6l2-nota{margin:6px 0 0;font:500 .8rem var(--f-display);color:var(--muted)}
+</style>
+<span class="c6l2-rot">El dato del usuario que se marca (la fuente)</span>
+<div class="c6l2-tg" id="c6l2-fu" role="group" aria-label="Fuente contaminada"></div>
+<span class="c6l2-rot">Defensas puestas en los sumideros</span>
+<div class="c6l2-tg" id="c6l2-de" role="group" aria-label="Defensas"></div>
+<div class="btns" role="group" aria-label="Acciones">
+  <button type="button" class="primary" id="c6l2-paso">Paso (sigue la contaminación)</button>
+  <button type="button" id="c6l2-todo">Todo el recorrido</button>
+  <button type="button" id="c6l2-rs">Reiniciar</button>
+</div>
+<div class="c6l2-cod" id="c6l2-cod" role="list" aria-label="Las líneas de tienda_lab.py por las que viaja el dato"></div>
+<div class="readout texto" id="c6l2-out" aria-live="polite"><span>Elige una fuente y pulsa «Paso».</span></div>
+<p class="c6l2-nota" id="c6l2-nota"></p>
+<p class="hint">Cada fila es una línea de <code>tienda_lab.py</code> en modo vulnerable y, a la izquierda, el nombre de la función donde está (los números de línea cambian con cada versión del archivo, por eso no se usan). Marcado en cálido: dato del atacante. En verde: el recorrido se corta, sea porque la defensa está puesta o porque el código ya la trae. Observa que cada defensa protege un sumidero y no al dato: <code>html.escape</code> no ayuda con SQL.</p></div><div class="prose"><p>Los analizadores tienen un límite que conviene saber con números. Al escribir este capítulo se corrieron <code>bandit</code> y Semgrep sobre <code>tienda_lab.py</code>, que tiene ocho fallas conocidas, y la práctica te deja repetirlo:</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Corre <code>bandit</code> y Semgrep sobre <code>tienda_lab.py</code> y cuenta cuántas de las ocho fallas encuentran</h3></div><p>Vas a analizar la tienda sin ejecutarla. Hace falta Python 3.9 o más nuevo. <code>bandit</code> es un analizador de seguridad para Python; Semgrep es un motor de reglas que baja los conjuntos de reglas públicos del registro de Semgrep (necesita conexión; <code>--metrics=off</code> evita enviar estadísticas de uso). Todo es de solo lectura y sobre un archivo tuyo. En Windows, el <code>PYTHONUTF8</code> evita errores de codificación al imprimir.</p><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>New-Item -ItemType Directory -Force seguridad | Out-Null</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>Set-Location seguridad</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python -m venv .venv</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>.venv\Scripts\Activate.ps1</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>$env:PYTHONUTF8 = "1"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>curl.exe -O https://aaramirez.github.io/seguridad-informatica/codigo/tienda_lab.py</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>pip install bandit semgrep</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>bandit tienda_lab.py</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>semgrep scan --config p/python --metrics=off tienda_lab.py</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>semgrep scan --config p/security-audit --metrics=off tienda_lab.py</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>mkdir -p seguridad</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>cd seguridad</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python3 -m venv .venv</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>source .venv/bin/activate</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>curl -O https://aaramirez.github.io/seguridad-informatica/codigo/tienda_lab.py</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>pip install bandit semgrep</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>bandit tienda_lab.py</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>semgrep scan --config p/python --metrics=off tienda_lab.py</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>semgrep scan --config p/security-audit --metrics=off tienda_lab.py</code><button type="button" class="copiar">Copiar</button></div></div></div><p><b>Qué observar:</b> en la versión del curso al escribir esto, <code>bandit</code> entrega cuatro avisos: el hash MD5 (<i>Message Digest 5</i>, rápido y antiguo) de las contraseñas (B324, severidad alta: es la falla F7), la consulta armada con texto (B608, severidad media y confianza baja: es la F1), el <code>urlopen</code> con una URL variable (B310: es la F4) y una «contraseña» escrita en el código que en realidad es el token falso de ejemplo (un falso positivo). Semgrep con <code>p/python</code> avisa solo del MD5; con <code>p/security-audit</code>, solo del <code>urlopen</code>. Es decir: entre las dos herramientas se asoman <b>tres de las ocho fallas</b> (F1, F4 y F7), y ninguna ve la XSS (F2), el CSRF (F3), el recorrido de rutas (F5), la autorización rota (F6) ni la sesión falsificable (F8). Las reglas cambian con el tiempo, así que tus números pueden diferir (y los números de línea que imprimen las herramientas cambian con cada versión del archivo), pero el patrón no: las herramientas conocen las <b>funciones de las bibliotecas</b> (<code>hashlib.md5</code>, <code>urlopen</code>), no la función <code>consultar</code> de la tienda, y no entienden de lógica de negocio ni de permisos.</p></div><div class="prose"><p>Eso no vuelve inútil al análisis estático: encuentra de forma barata, y en cada cambio de código, muchas fallas de patrón (contraseñas escritas en el código, funciones peligrosas, cifrados débiles). Se integra en la entrega continua (<a href="https://aaramirez.github.io/devops/03-integracion-continua.html" target="_blank" rel="noopener">DevOps</a> explica cómo) y se complementa con lo que sigue. Sus límites se llaman <b>falsos positivos</b> (avisa de algo que no es una falla: el token de ejemplo) y <b>falsos negativos</b> (calla ante una falla real: seis de las ocho). Un equipo que mide ambos sabe cuánto confiar.</p></div></section>
+<section><h2>Sanitizadores: AddressSanitizer, UndefinedBehaviorSanitizer y compañía</h2><div class="prose"><p>Un error de memoria muchas veces <b>no se nota</b>: escribir un byte de más en la pila puede no romper nada visible, hasta el día que sí. El capítulo 3 lo vio: el desbordamiento pisa algo, el programa sigue. Los <b>sanitizadores</b> (<i>sanitizers</i>) son detectores que el compilador instala dentro del programa para que grite <b>en el instante</b> en que ocurre. Se activan al compilar con <code>-fsanitize=…</code>, y los trae GCC (<i>GNU Compiler Collection</i>) y Clang:</p><ul><li><b>AddressSanitizer</b> (<i>ASan</i>, <code>-fsanitize=address</code>): desbordamientos en la pila, el montículo y las variables globales, uso tras liberar, doble liberación y (en Linux) fugas de memoria.</li><li><b>UndefinedBehaviorSanitizer</b> (<i>UBSan</i>, <code>-fsanitize=undefined</code>): lo que el lenguaje deja «indefinido»: desbordamiento de enteros con signo, desplazamientos inválidos, desreferenciar un puntero nulo, accesos desalineados, índices fuera de un arreglo de tamaño conocido.</li><li><b>MemorySanitizer</b> (<i>MSan</i>, <code>-fsanitize=memory</code>, solo en Clang): lectura de memoria que nunca se inicializó.</li><li><b>ThreadSanitizer</b> (<i>TSan</i>, <code>-fsanitize=thread</code>): carreras de datos entre hilos.</li></ul><p>Ninguno viene solo: ASan y TSan no se pueden combinar entre sí. En la práctica, el dúo habitual es <code>-fsanitize=address,undefined -g -fno-omit-frame-pointer</code>, para que el informe traiga archivo y línea.</p></div><figure class="fig fig-esquema" id="06-diagrama-3"><div class="lienzo"><svg viewBox="0 0 900 430" style="min-width:800px" role="img" aria-label="Cómo AddressSanitizer detecta un desbordamiento en la pila. La memoria de la aplicación se divide en bloques de 8 bytes y cada uno tiene un byte de sombra: 0 si los 8 bytes se pueden usar, 1 a 7 si solo los primeros bytes, y un código especial si es una zona prohibida (redzone). El compilador deja zonas prohibidas a cada lado de la variable lote de 8 bytes. Antes de cada acceso, el código insertado calcula la dirección de la sombra (la dirección dividida entre 8, más un desplazamiento), lee el byte y, si no es cero, avisa. Escribir en lote[8] cae en la zona prohibida: informe stack-buffer-overflow." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="s63-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="s63-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="s63-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="s63-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="s63-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">ADDRESSSANITIZER: UNA MEMORIA DE SOMBRA QUE VIGILA CADA ACCESO</text>
+<text x="20" y="52" class="t t-b" text-anchor="start">memoria de la aplicación (bloques de 8 bytes)</text>
+<rect x="20" y="64" width="164" height="50" rx="6" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:2"/>
+<text x="102" y="94" class="t t-s t-b" text-anchor="middle">zona prohibida</text>
+<rect x="192" y="64" width="164" height="50" rx="6" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:2"/>
+<text x="274" y="94" class="t t-s t-b" text-anchor="middle">zona prohibida</text>
+<rect x="364" y="64" width="164" height="50" rx="6" style="fill:var(--good-soft);stroke:var(--good);stroke-width:2"/>
+<text x="446" y="94" class="t t-s t-b" text-anchor="middle">lote[0..7]</text>
+<rect x="536" y="64" width="164" height="50" rx="6" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:2"/>
+<text x="618" y="94" class="t t-s t-b" text-anchor="middle">zona prohibida</text>
+<rect x="708" y="64" width="164" height="50" rx="6" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:2"/>
+<text x="790" y="94" class="t t-s t-b" text-anchor="middle">zona prohibida</text>
+<text x="20" y="142" class="t t-b" text-anchor="start">memoria de sombra (1 byte por cada bloque de 8)</text>
+<rect x="62" y="154" width="80" height="40" rx="6" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:2"/>
+<text x="102" y="181" class="t t-mono t-b" text-anchor="middle">fa</text>
+<line x1="102" y1="116" x2="102" y2="152" style="stroke:var(--muted);stroke-width:1" stroke-dasharray="3 3" marker-end="url(#s63-m)"/>
+<rect x="234" y="154" width="80" height="40" rx="6" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:2"/>
+<text x="274" y="181" class="t t-mono t-b" text-anchor="middle">fa</text>
+<line x1="274" y1="116" x2="274" y2="152" style="stroke:var(--muted);stroke-width:1" stroke-dasharray="3 3" marker-end="url(#s63-m)"/>
+<rect x="406" y="154" width="80" height="40" rx="6" style="fill:var(--good-soft);stroke:var(--good);stroke-width:2"/>
+<text x="446" y="181" class="t t-mono t-b" text-anchor="middle">00</text>
+<line x1="446" y1="116" x2="446" y2="152" style="stroke:var(--muted);stroke-width:1" stroke-dasharray="3 3" marker-end="url(#s63-m)"/>
+<rect x="578" y="154" width="80" height="40" rx="6" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:2"/>
+<text x="618" y="181" class="t t-mono t-b" text-anchor="middle">fa</text>
+<line x1="618" y1="116" x2="618" y2="152" style="stroke:var(--muted);stroke-width:1" stroke-dasharray="3 3" marker-end="url(#s63-m)"/>
+<rect x="750" y="154" width="80" height="40" rx="6" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:2"/>
+<text x="790" y="181" class="t t-mono t-b" text-anchor="middle">fa</text>
+<line x1="790" y1="116" x2="790" y2="152" style="stroke:var(--muted);stroke-width:1" stroke-dasharray="3 3" marker-end="url(#s63-m)"/>
+<text x="190" y="212" class="t t-s t-m" text-anchor="start">00: se pueden usar los 8 bytes · 01 a 07: solo los primeros · fa: zona prohibida · fd: ya liberado</text>
+<rect x="20" y="236" width="400" height="160" rx="6" style="fill:var(--card);stroke:var(--line);stroke-width:1.5"/>
+<text x="220" y="258" class="t t-s t-b" text-anchor="middle">Código que el compilador inserta antes de cada acceso</text>
+<text x="36" y="282" class="t t-s t-mono" text-anchor="start">sombra = *((dirección &gt;&gt; 3) + desplazamiento)</text>
+<text x="36" y="302" class="t t-s t-mono" text-anchor="start">if (sombra != 0 &amp;&amp; acceso fuera de lo permitido)</text>
+<text x="36" y="322" class="t t-s t-mono" text-anchor="start">    informar_error_y_abortar();</text>
+<text x="36" y="346" class="t t-s t-m" text-anchor="start">solo cuesta una lectura y una comparación por acceso:</text>
+<text x="36" y="364" class="t t-s t-m" text-anchor="start">el artículo original mide una lentitud media del 73 %</text>
+<rect x="450" y="236" width="430" height="160" rx="6" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:3"/>
+<text x="665" y="258" class="t t-s t-mono t-b" text-anchor="middle">memcpy(lote, d + 12, 10)</text>
+<text x="665" y="280" class="t t-s" text-anchor="middle">escribe 10 bytes en una variable de 8</text>
+<text x="665" y="300" class="t t-s" text-anchor="middle">el 9.º byte cae en la zona prohibida (fa)</text>
+<text x="665" y="328" class="t t-s t-b" text-anchor="middle" style="fill:var(--warm);">ERROR: AddressSanitizer: stack-buffer-overflow</text>
+<text x="665" y="348" class="t t-s" text-anchor="middle">WRITE de 10 bytes en la variable «lote»</text>
+<text x="665" y="368" class="t t-s t-m" text-anchor="middle">avisa en el acceso, no cuando la función vuelve</text>
+</svg></div><figcaption><b>Cómo ve ASan un desbordamiento.</b> La memoria se divide en bloques de 8 bytes, y cada uno tiene un byte de <b>sombra</b> que dice cuántos de sus bytes se pueden usar (00 = todos; 01 a 07 = solo los primeros; <code>fa</code> = zona prohibida; <code>fd</code> = ya liberado). El compilador deja <b>zonas prohibidas</b> (<i>redzones</i>) a cada lado de cada variable de la pila. Antes de cada acceso inserta una lectura de la sombra y una comparación. Una copia de 10 bytes en <code>lote[8]</code> toca la zona prohibida y ASan informa <code>stack-buffer-overflow</code> con la línea exacta, sin esperar a que la función vuelva.</figcaption></figure><div class="prose"><p>La diferencia con el canario del capítulo 5 es de fondo: el <b>canario</b> es una defensa de producción que detecta una escritura <i>después</i>, al volver de la función, y solo si cruzó un valor; <b>ASan</b> es una herramienta de prueba que detecta la lectura o escritura mala <i>en el acceso</i>, aunque no pise nada importante. Y su costo es otro: Serebryany, Bruening, Potapenko y Vyukov, en el artículo original de ASan (USENIX ATC, 2012), miden una lentitud promedio del 73 %, y la memoria también sube. Por eso se usan en pruebas, integración continua y <i>fuzzing</i>, no en producción, salvo variantes pensadas para eso (como HWASan en ARM, <i>Advanced RISC Machines</i>, la arquitectura de la mayoría de los teléfonos: pone etiquetas por software en los bits altos del puntero, que el procesador de 64 bits ignora al direccionar, el <i>Top Byte Ignore</i>). Y detectan solo lo que <b>se ejecuta</b>: un error en un camino que ninguna prueba recorre pasa en silencio. De ahí la siguiente sección: los sanitizadores son los ojos; el <i>fuzzer</i>, las manos que recorren los caminos.</p></div></section>
+<section><h2><i>Fuzzing</i> a ciegas y guiado por cobertura: AFL++ y libFuzzer</h2><div class="prose"><p>El <b>fuzzing</b> (<i>fuzz testing</i>) consiste en alimentar a un programa con entradas generadas automáticamente, miles por segundo, hasta que algo se rompe. El origen es de Barton Miller y sus estudiantes de la Universidad de Wisconsin, que probaron a darles bytes al azar a las utilidades de UNIX («An Empirical Study of the Reliability of UNIX Utilities», <i>Communications of the ACM</i>, diciembre de 1990): una fracción importante de los programas se cayó o se colgó. El nombre es suyo, y la técnica a ciegas todavía sirve de punto de partida.</p><p>El problema de la entrada totalmente al azar lo muestra el analizador de cupones de la tienda del curso, que tiene una falla a propósito. El código (el mismo de la práctica de abajo) acepta el formato <code>CUP-&lt;tipo&gt;-&lt;descuento&gt;-&lt;largo&gt;-&lt;lote&gt;</code>, por ejemplo <code>CUP-P-15-04-AB12</code>, un cupón de tipo porcentaje del 15 % con un lote de 4 bytes:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">int analizar_cupon(const uint8_t *d, size_t n) {</span>
+<span class="ln">    char lote[8];</span>
+<span class="ln">    if (n &lt; 12) return -1;</span>
+<span class="ln">    if (memcmp(d, "CUP-", 4) != 0) return -1;</span>
+<span class="ln">    /* ... tipo P o F, guiones y dígitos ... */</span>
+<span class="ln">    size_t largo = (d[9] - '0') * 10 + (d[10] - '0');</span>
+<span class="ln">    if (n - 12 &lt; largo) return -1;      /* el lote cabe en la entrada... */</span>
+<span class="ln">    memcpy(lote, d + 12, largo);        /* ...pero no se verifica que quepa en lote[8] */</span>
+<span class="ln">    /* ... */</span>
+<span class="ln">}</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Un largo de 9 o más con suficientes bytes detrás desborda <code>lote</code>. Para llegar ahí, una entrada tiene que abrir <b>diez compuertas</b> seguidas, y un fuzzer a ciegas no sabe que existen: probar el prefijo <code>CUP-</code> de cuatro bytes, a ciegas, es acertar una de <span class="math">256^4 = 4.294.967.296</span> posibilidades por intento. La mejora decisiva se llama <b>cobertura</b> (<i>coverage</i>).</p><p>El <b>fuzzing guiado por cobertura</b> (<i>coverage-guided fuzzing</i>) compila el programa con <b>instrumentación</b>: cada rama del código anota en una tabla compartida que fue recorrida. El fuzzer mantiene un <b>corpus</b> (el conjunto de entradas interesantes), elige una, la <b>muta</b> (cambia bits y bytes, inserta, borra, empalma con otra, usa palabras de un diccionario), ejecuta el programa y mira la tabla. Si la entrada recorrió una <b>rama nueva</b>, la guarda en el corpus: es una entrada que llegó un poco más lejos. Si no, la descarta. Así el prefijo <code>CUP-</code> se adivina un byte por vez: acertar la <code>C</code> abre una rama nueva y se guarda; sobre esa entrada se busca la <code>U</code>; y así. En lugar de <span class="math">256^4</span>, unos <span class="math">4 \times 256</span> intentos. AFL (<i>American Fuzzy Lop</i>, «conejo difuso americano»), de Michał Zalewski (2013-2014), fue el que popularizó la idea (con una tabla compartida de 64 KB para las ramas); su continuación comunitaria <b>AFL++</b> (artículo de Fioraldi y colaboradores, WOOT 2020) y <b>libFuzzer</b>, de LLVM (el proyecto de compiladores detrás de Clang), que corre <b>dentro del mismo proceso</b> y llama a una función tuya miles de veces por segundo, son las herramientas de hoy. Google ejecuta <i>fuzzing</i> continuo de proyectos de código abierto con OSS-Fuzz (<i>Open Source Software Fuzzing</i>) desde 2016.</p></div><figure class="fig fig-flujo" id="06-diagrama-1"><div class="lienzo"><svg viewBox="0 0 940 475" style="min-width:820px" role="img" aria-label="El ciclo de un fuzzer guiado por cobertura. Parte de un corpus de semillas. Elige una entrada del corpus, la muta (cambia bits y bytes, inserta, borra, empalma con otra entrada, usa un diccionario) y ejecuta el programa instrumentado con sanitizadores. Si el programa se cae o un sanitizador avisa, la entrada se guarda como caída. Si no, y la ejecución recorrió una rama nueva, la entrada se guarda en el corpus y alimenta futuras mutaciones. Si no pasó nada nuevo, se descarta y el ciclo sigue. Una caída se minimiza y se reproduce." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="s61-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="s61-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="s61-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="s61-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="s61-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">FUZZING GUIADO POR COBERTURA (AFL++, libFuzzer)</text>
+<rect x="20" y="60" width="150" height="70" rx="6" style="fill:var(--card);stroke:var(--line);stroke-width:2"/>
+<text x="95" y="86" class="t t-b" text-anchor="middle">corpus inicial</text>
+<text x="95" y="102" class="t t-b" text-anchor="middle">(semillas)</text>
+<rect x="230" y="60" width="150" height="70" rx="6" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:2"/>
+<text x="305" y="80" class="t t-s t-b" text-anchor="middle">① elegir una</text>
+<text x="305" y="94" class="t t-s t-b" text-anchor="middle">entrada del corpus</text>
+<rect x="440" y="60" width="170" height="70" rx="6" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:2"/>
+<text x="525" y="78" class="t t-s" text-anchor="middle">② mutar</text>
+<text x="525" y="92" class="t t-s" text-anchor="middle">bits, bytes, insertar,</text>
+<text x="525" y="106" class="t t-s" text-anchor="middle">borrar, empalmar</text>
+<rect x="670" y="60" width="230" height="70" rx="6" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:2"/>
+<text x="785" y="78" class="t t-s" text-anchor="middle">③ ejecutar el programa</text>
+<text x="785" y="92" class="t t-s" text-anchor="middle">instrumentado (ramas</text>
+<text x="785" y="106" class="t t-s" text-anchor="middle">y, con ASan, la memoria)</text>
+<line x1="170" y1="95" x2="228" y2="95" style="stroke:var(--accent);stroke-width:2" marker-end="url(#s61-a)"/>
+<line x1="380" y1="95" x2="438" y2="95" style="stroke:var(--accent);stroke-width:2" marker-end="url(#s61-a)"/>
+<line x1="610" y1="95" x2="668" y2="95" style="stroke:var(--accent);stroke-width:2" marker-end="url(#s61-a)"/>
+<rect x="670" y="180" width="230" height="56" rx="6" style="fill:var(--card);stroke:var(--line);stroke-width:2"/>
+<text x="785" y="202" class="t t-s t-b" text-anchor="middle">④ ¿se cayó o avisó</text>
+<text x="785" y="216" class="t t-s t-b" text-anchor="middle">un sanitizador?</text>
+<line x1="785" y1="130" x2="785" y2="178" style="stroke:var(--accent);stroke-width:2" marker-end="url(#s61-a)"/>
+<rect x="400" y="180" width="210" height="56" rx="6" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:3"/>
+<text x="505" y="200" class="t t-s t-b" text-anchor="middle">sí: guardar crash-&lt;sha1&gt;</text>
+<text x="505" y="214" class="t t-s t-b" text-anchor="middle">(la entrada que lo reproduce)</text>
+<line x1="668" y1="208" x2="612" y2="208" style="stroke:var(--warm);stroke-width:2" marker-end="url(#s61-w)"/>
+<text x="640" y="198" class="t t-s t-b" text-anchor="middle" style="fill:var(--warm);">sí</text>
+<rect x="670" y="290" width="230" height="56" rx="6" style="fill:var(--card);stroke:var(--line);stroke-width:2"/>
+<text x="785" y="312" class="t t-s t-b" text-anchor="middle">⑤ ¿recorrió una</text>
+<text x="785" y="326" class="t t-s t-b" text-anchor="middle">rama nueva?</text>
+<line x1="785" y1="238" x2="785" y2="288" style="stroke:var(--muted);stroke-width:2" marker-end="url(#s61-m)"/>
+<text x="800" y="268" class="t t-s t-b" text-anchor="start">no</text>
+<rect x="400" y="290" width="210" height="56" rx="6" style="fill:var(--good-soft);stroke:var(--good);stroke-width:2"/>
+<text x="505" y="310" class="t t-s" text-anchor="middle">sí: guardar en el corpus</text>
+<text x="505" y="324" class="t t-s" text-anchor="middle">(más material para mutar)</text>
+<line x1="668" y1="318" x2="612" y2="318" style="stroke:var(--good);stroke-width:2" marker-end="url(#s61-g)"/>
+<text x="640" y="308" class="t t-s t-b" text-anchor="middle" style="fill:var(--good);">sí</text>
+<path d="M400 318 L 305 318 L 305 132" fill="none" style="stroke:var(--good);stroke-width:2" marker-end="url(#s61-g)"/>
+<text x="160" y="300" class="t t-s t-m" text-anchor="start">vuelve a la cola</text>
+<text x="160" y="314" class="t t-s t-m" text-anchor="start">de entradas</text>
+<path d="M900 318 C 925 318, 925 95, 902 95" fill="none" style="stroke:var(--muted);stroke-width:1.5" stroke-dasharray="4 3" marker-end="url(#s61-m)"/>
+<text x="912" y="366" class="t t-s t-m" text-anchor="end">no: se descarta</text>
+<text x="912" y="380" class="t t-s t-m" text-anchor="end">y se sigue</text>
+<rect x="20" y="400" width="880" height="60" rx="6" style="fill:var(--paper);stroke:var(--line);stroke-width:1.5"/>
+<text x="460" y="422" class="t t-s t-b" text-anchor="middle">Después: minimizar la entrada (quitar bytes mientras siga cayendo) y reproducirla con el programa y el sanitizador.</text>
+<text x="460" y="440" class="t t-s" text-anchor="middle">La cobertura convierte «adivinar todo de una vez» en «adivinar una compuerta a la vez».</text>
+</svg></div><figcaption><b>El ciclo de un fuzzer guiado por cobertura.</b> Del corpus inicial se elige una entrada (①), se muta (②) y se ejecuta el programa instrumentado (③). Si el programa se cae o un sanitizador avisa (④), la entrada se guarda como <code>crash-&lt;sha1&gt;</code>. Si no, y recorrió una rama nueva (⑤), se guarda en el corpus y alimenta futuras mutaciones; si no, se descarta. Después de una caída: minimizar y reproducir.</figcaption></figure><figure class="fig fig-esquema" id="06-diagrama-4"><div class="lienzo"><svg viewBox="0 0 920 450" style="min-width:820px" role="img" aria-label="Por qué la cobertura ayuda. El analizador de cupones exige, en orden, las cuatro letras CUP-, un tipo, dígitos y guiones. A ciegas, el fuzzer tiene que acertar los cuatro bytes del prefijo a la vez: una de 256 elevado a 4, unos 4.300 millones de posibilidades por intento. Guiado por cobertura, cada byte acertado abre una rama nueva que se guarda, y el siguiente byte se busca sin perder el anterior: unos 256 intentos por byte. En el laboratorio, con la semilla AAAA y la semilla de azar por omisión, el fuzzer guiado hace caer el analizador en 35.413 ejecuciones y el fuzzer a ciegas no lo logra en 300.000." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="s64-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="s64-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="s64-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="s64-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="s64-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">LA COBERTURA CONVIERTE UNA APUESTA EN UNA ESCALERA</text>
+<text x="20" y="52" class="t t-b" text-anchor="start">A ciegas: los cuatro bytes del prefijo de una sola vez</text>
+<rect x="20" y="64" width="62" height="44" rx="6" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:2"/>
+<text x="51" y="92" class="t t-mono t-b" text-anchor="middle" style="font-size:18px;">C</text>
+<rect x="90" y="64" width="62" height="44" rx="6" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:2"/>
+<text x="121" y="92" class="t t-mono t-b" text-anchor="middle" style="font-size:18px;">U</text>
+<rect x="160" y="64" width="62" height="44" rx="6" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:2"/>
+<text x="191" y="92" class="t t-mono t-b" text-anchor="middle" style="font-size:18px;">P</text>
+<rect x="230" y="64" width="62" height="44" rx="6" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:2"/>
+<text x="261" y="92" class="t t-mono t-b" text-anchor="middle" style="font-size:18px;">-</text>
+<text x="310" y="84" class="t t-s t-b" text-anchor="start" style="fill:var(--warm);">1 de 256⁴ ≈ 4.300 millones por intento</text>
+<text x="310" y="102" class="t t-s t-m" text-anchor="start">(el fuzzer tiene que acertar todo junto)</text>
+<text x="20" y="146" class="t t-b" text-anchor="start">Guiado por cobertura: un byte por vez, guardando cada avance</text>
+<rect x="20" y="162" width="150" height="50" rx="6" style="fill:var(--card);stroke:var(--line);stroke-width:2"/>
+<text x="95" y="192" class="t t-mono t-b" text-anchor="middle" style="font-size:17px;">AAAA</text>
+<rect x="196" y="162" width="150" height="50" rx="6" style="fill:var(--good-soft);stroke:var(--good);stroke-width:2"/>
+<text x="271" y="192" class="t t-mono t-b" text-anchor="middle" style="font-size:17px;">CAAA</text>
+<line x1="172" y1="187" x2="194" y2="187" style="stroke:var(--good);stroke-width:2" marker-end="url(#s64-g)"/>
+<text x="184" y="152" class="t t-s t-b" text-anchor="middle" style="fill:var(--good);">+1 rama</text>
+<rect x="372" y="162" width="150" height="50" rx="6" style="fill:var(--good-soft);stroke:var(--good);stroke-width:2"/>
+<text x="447" y="192" class="t t-mono t-b" text-anchor="middle" style="font-size:17px;">CUAA</text>
+<line x1="348" y1="187" x2="370" y2="187" style="stroke:var(--good);stroke-width:2" marker-end="url(#s64-g)"/>
+<text x="360" y="152" class="t t-s t-b" text-anchor="middle" style="fill:var(--good);">+1 rama</text>
+<rect x="548" y="162" width="150" height="50" rx="6" style="fill:var(--good-soft);stroke:var(--good);stroke-width:2"/>
+<text x="623" y="192" class="t t-mono t-b" text-anchor="middle" style="font-size:17px;">CUPA</text>
+<line x1="524" y1="187" x2="546" y2="187" style="stroke:var(--good);stroke-width:2" marker-end="url(#s64-g)"/>
+<text x="536" y="152" class="t t-s t-b" text-anchor="middle" style="fill:var(--good);">+1 rama</text>
+<rect x="724" y="162" width="150" height="50" rx="6" style="fill:var(--good-soft);stroke:var(--good);stroke-width:2"/>
+<text x="799" y="192" class="t t-mono t-b" text-anchor="middle" style="font-size:17px;">CUP-</text>
+<line x1="700" y1="187" x2="722" y2="187" style="stroke:var(--good);stroke-width:2" marker-end="url(#s64-g)"/>
+<text x="712" y="152" class="t t-s t-b" text-anchor="middle" style="fill:var(--good);">+1 rama</text>
+<text x="20" y="236" class="t t-s t-b" text-anchor="start">cada paso cuesta unos 256 intentos (probar los valores de un byte): ≈ 4 × 256 en lugar de 256⁴</text>
+<text x="20" y="280" class="t t-b" text-anchor="start">En el laboratorio (semilla AAAA, azar 2026, tope de 300.000 ejecuciones)</text>
+<rect x="20" y="296" width="420" height="70" rx="6" style="fill:var(--good-soft);stroke:var(--good);stroke-width:2"/>
+<text x="230" y="320" class="t t-s t-b" text-anchor="middle">Guiado: el analizador cae en la ejecución 35.413</text>
+<text x="230" y="340" class="t t-s" text-anchor="middle">con 21 de las 22 ramas descubiertas</text>
+<text x="230" y="356" class="t t-s t-m" text-anchor="middle">y 14 entradas en el corpus</text>
+<rect x="480" y="296" width="420" height="70" rx="6" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:2"/>
+<text x="690" y="320" class="t t-s t-b" text-anchor="middle">A ciegas: no cae en 300.000 ejecuciones</text>
+<text x="690" y="340" class="t t-s" text-anchor="middle">solo ve 3 ramas (entrada corta y primeros rechazos)</text>
+<text x="690" y="356" class="t t-s t-m" text-anchor="middle">y no pasa del primer byte</text>
+<text x="460" y="402" class="t t-s t-m" text-anchor="middle">Con una semilla que ya es un cupón válido, las compuertas ya están abiertas y el fuzzer a ciegas también llega:</text>
+<text x="460" y="420" class="t t-s t-b" text-anchor="middle">la cobertura rinde más cuanto menos sabes del formato.</text>
+</svg></div><figcaption><b>La cobertura convierte una apuesta en una escalera.</b> A ciegas, el prefijo <code>CUP-</code> exige acertar cuatro bytes de una vez (1 de <span class="math">256^4</span>). Guiado, cada byte acertado abre una rama nueva que se guarda, y el siguiente se busca sin perder el anterior. Abajo, lo que da el laboratorio con la semilla <code>AAAA</code> y la semilla de azar por omisión (2026): guiado, el analizador cae en la ejecución 35.413; a ciegas, no cae en 300.000.</figcaption></figure><div class="lab" id="06-lab-1"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Un <i>fuzzer</i> guiado por cobertura en la página: mira cómo muta las entradas, qué ramas nuevas descubre y cuándo hace caer el analizador de la tienda</h3></div><p class="hint">El analizador es el de <code>cupon.c</code>, con sus diez compuertas dibujadas; cada vez que el fuzzer atraviesa una, se ilumina. Con los valores por omisión (guiada, semilla <code>AAAA</code>, azar 2026), pulsa «Correr hasta que caiga»: el analizador cae en la ejecución 35.413 con una entrada de 41 bytes que empieza con <code>CUP-F-00-10-</code>. Pulsa «Minimizar»: el fuzzer quita bytes mientras la entrada siga cayendo y deja una de 22. Después cambia a «A ciegas» y mira cómo, con la misma semilla, no pasa de la primera compuerta. Cambia el número de azar, la semilla (prueba el cupón válido) o activa el diccionario y compara.</p><style>
+[id="06-lab-1"] .c6l1-rot{font:700 .7rem var(--f-display);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);display:block;margin:6px 0 4px}
+[id="06-lab-1"] .c6l1-lienzo{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:10px;margin-top:8px}
+[id="06-lab-1"] .c6l1-lienzo svg{display:block;width:100%;min-width:620px;height:auto;font-family:var(--f-display)}
+[id="06-lab-1"] select,[id="06-lab-1"] input[type=number]{font:500 .85rem var(--f-display);padding:4px 6px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+[id="06-lab-1"] input[type=number]{width:6.5rem}
+[id="06-lab-1"] .c6l1-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;margin-top:8px}
+[id="06-lab-1"] .c6l1-caja{border:1px solid var(--line);border-radius:8px;padding:6px 8px;background:var(--paper);min-width:0}
+[id="06-lab-1"] .c6l1-caja h4{margin:0 0 4px;font:700 .72rem var(--f-display);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+[id="06-lab-1"] .c6l1-caja ol,[id="06-lab-1"] .c6l1-caja ul{margin:0;padding-left:1.1rem;font:500 .78rem var(--f-mono);overflow-wrap:anywhere}
+[id="06-lab-1"] .c6l1-caja li{margin:1px 0}
+[id="06-lab-1"] pre.c6l1-asan{margin:8px 0 0;padding:8px;border:1px solid var(--warm);background:var(--warm-soft);color:var(--ink);border-radius:8px;font:500 .76rem var(--f-mono);white-space:pre-wrap;overflow-wrap:anywhere;display:none}
+</style>
+<div class="ctls">
+  <div class="ctl"><label for="c6l1-mo">Estrategia</label><select id="c6l1-mo"><option value="g">Guiada por cobertura</option><option value="c">A ciegas</option></select></div>
+  <div class="ctl"><label for="c6l1-se">Entrada semilla</label><select id="c6l1-se"><option value="AAAA">AAAA (formato desconocido)</option><option value="CUP-P-15-04-AB12">CUP-P-15-04-AB12 (válido)</option></select></div>
+  <div class="ctl"><label for="c6l1-pr">Semilla del azar</label><input type="number" id="c6l1-pr" value="2026" min="0" max="999999" step="1"></div>
+  <div class="ctl"><label for="c6l1-px">Ejecuciones por paso</label><select id="c6l1-px"><option value="100">100</option><option value="1000" selected>1.000</option><option value="10000">10.000</option></select></div>
+  <div class="ctl"><label><input type="checkbox" id="c6l1-di"> Diccionario de fragmentos (CUP-, P, F, -, dígitos)</label></div>
+</div>
+<div class="btns" role="group" aria-label="Acciones">
+  <button type="button" class="primary" id="c6l1-paso">Paso</button>
+  <button type="button" id="c6l1-corre">Correr hasta que caiga (tope 300.000)</button>
+  <button type="button" id="c6l1-min">Minimizar la entrada que lo hizo caer</button>
+  <button type="button" id="c6l1-rs">Reiniciar</button>
+</div>
+<div class="c6l1-lienzo"><svg id="c6l1-svg" viewBox="0 0 760 210" role="img" aria-label="Las diez compuertas del analizador de cupones de la tienda, en dos filas; se iluminan las que el fuzzer ya logró atravesar"></svg></div>
+<div class="readout texto" id="c6l1-out" aria-live="polite"><span>Pulsa «Paso».</span></div>
+<pre class="c6l1-asan" id="c6l1-asan"></pre>
+<div class="c6l1-cols">
+  <div class="c6l1-caja"><h4>Corpus (entradas guardadas)</h4><ol id="c6l1-corp"></ol></div>
+  <div class="c6l1-caja"><h4>Ramas nuevas descubiertas</h4><ul id="c6l1-hist"></ul></div>
+  <div class="c6l1-caja"><h4>Última entrada probada</h4><p id="c6l1-ult" style="margin:0;font:500 .78rem var(--f-mono);overflow-wrap:anywhere"></p></div>
+</div>
+<p class="hint">El analizador es el de <code>cupon.c</code> de la práctica: <code>CUP-</code>, un tipo (<code>P</code> o <code>F</code>), un descuento de dos dígitos, el largo del lote en dos dígitos y el lote. Verifica que el lote cabe en la <em>entrada</em>, pero no que cabe en <code>lote[8]</code>: un largo de 9 o más con bytes de sobra desborda la pila. El simulador es un fuzzer de juguete (mutaciones de bits, bytes, inserciones, borrados y empalmes con el corpus, de a 1 a 3 por prueba, con un generador de números al azar de semilla fija): con los valores por omisión da siempre el mismo resultado. Nada de esto se ejecuta de verdad: el «informe» del final está escrito a mano.</p></div><div class="prose"><p>Los números del laboratorio, con el azar 2026 y un tope de 300.000 ejecuciones, para tener a mano:</p><div class="tbl"><table><thead><tr><th>Estrategia</th><th>Semilla</th><th>Ejecuciones hasta la caída</th><th>Ramas vistas (de 22)</th></tr></thead><tbody><tr><td>Guiada</td><td><code>AAAA</code></td><td>35.413</td><td>21</td></tr><tr><td>A ciegas</td><td><code>AAAA</code></td><td>no cae en 300.000</td><td>3</td></tr><tr><td>Guiada con diccionario</td><td><code>AAAA</code></td><td>11.483</td><td>22</td></tr><tr><td>A ciegas</td><td><code>CUP-P-15-04-AB12</code></td><td>15.940</td><td>22</td></tr><tr><td>Guiada</td><td><code>CUP-P-15-04-AB12</code></td><td>67.698</td><td>22</td></tr></tbody></table></div><p>La tabla trae una sorpresa honesta: con una semilla que ya es un cupón válido, las compuertas ya están abiertas, y el fuzzer a ciegas, que siempre muta esa semilla buena, llega antes que el guiado, que va repartiendo sus mutaciones entre un corpus que se llena de entradas rotas. Con otras semillas de azar el orden se mueve (con <code>AAAA</code>, el guiado cae entre unas 18.000 y 53.000 ejecuciones en 9 de 10 azares, y una vez no cae en 300.000; a ciegas, en ninguno). La lección es doble: <b>la semilla (el corpus inicial) importa</b>, y la cobertura rinde más cuanto <b>menos</b> sabes del formato. Los fuzzers de verdad añaden lo que a este de juguete le falta: elegir con prioridad las entradas más prometedoras, minimizar el corpus, y aprender las cadenas que el programa compara (libFuzzer intercepta <code>memcmp</code> y aprende <code>CUP-</code> solo).</p><p>Para que la herramienta sirva, el programa debe poder llamarse así: se escribe un <b>arnés</b> (<i>harness</i>), una función que recibe bytes y llama al código bajo prueba. En libFuzzer:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {</span>
+<span class="ln">    analizar_cupon(data, size);</span>
+<span class="ln">    return 0;</span>
+<span class="ln">}</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Compila <code>cupon.c</code> con libFuzzer y AddressSanitizer, déjalo correr un minuto y minimiza la entrada que lo hace caer</h3></div><p>Vas a compilar el analizador de cupones con <code>clang -fsanitize=fuzzer,address</code>, correr libFuzzer sobre una semilla y mirar el informe de ASan. Solo en tu computador. En Windows, hazlo dentro de WSL (<i>Windows Subsystem for Linux</i>, Linux dentro de Windows; <code>wsl --install</code> instala Ubuntu; ahí usa los comandos de Linux). En Debian y Ubuntu, <code>sudo apt install clang</code> instala el compilador; si el enlace falla por no encontrar el <i>runtime</i> de libFuzzer, instala el paquete de tu versión de clang (<code>libclang-rt-NN-dev</code> o <code>libfuzzer-NN-dev</code>, con NN el número de versión). En macOS, el <code>clang</code> de Apple no trae libFuzzer: instala LLVM con <code>brew install llvm</code> y usa su <code>clang</code>; pueden hacer falta ajustes de rutas. Guarda este código como <code>cupon.c</code>:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">#include &lt;stddef.h&gt;</span>
+<span class="ln">#include &lt;stdint.h&gt;</span>
+<span class="ln">#include &lt;string.h&gt;</span>
+<span class="ln"></span>
+<span class="ln">static int es_digito(uint8_t b) { return b &gt;= '0' &amp;&amp; b &lt;= '9'; }</span>
+<span class="ln"></span>
+<span class="ln">/* Formato: CUP-&lt;P|F&gt;-&lt;dd&gt;-&lt;ll&gt;-&lt;lote de ll bytes&gt;, por ejemplo CUP-P-15-04-AB12 */</span>
+<span class="ln">int analizar_cupon(const uint8_t *d, size_t n) {</span>
+<span class="ln">    char lote[8];</span>
+<span class="ln">    if (n &lt; 12) return -1;</span>
+<span class="ln">    if (memcmp(d, "CUP-", 4) != 0) return -1;</span>
+<span class="ln">    if (d[4] != 'P' &amp;&amp; d[4] != 'F') return -1;</span>
+<span class="ln">    if (d[5] != '-') return -1;</span>
+<span class="ln">    if (!es_digito(d[6]) || !es_digito(d[7])) return -1;</span>
+<span class="ln">    if (d[8] != '-') return -1;</span>
+<span class="ln">    if (!es_digito(d[9]) || !es_digito(d[10])) return -1;</span>
+<span class="ln">    if (d[11] != '-') return -1;</span>
+<span class="ln">    int descuento = (d[6] - '0') * 10 + (d[7] - '0');</span>
+<span class="ln">    size_t largo = (size_t)((d[9] - '0') * 10 + (d[10] - '0'));</span>
+<span class="ln">    if (n - 12 &lt; largo) return -1;      /* el lote cabe en la entrada... */</span>
+<span class="ln">    memcpy(lote, d + 12, largo);        /* ...pero no se mira si cabe en lote[8] */</span>
+<span class="ln">    return largo ? descuento + lote[0] : -1;</span>
+<span class="ln">}</span>
+<span class="ln"></span>
+<span class="ln">int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {</span>
+<span class="ln">    analizar_cupon(data, size);</span>
+<span class="ln">    return 0;</span>
+<span class="ln">}</span></code></pre><button type="button" class="ver-todo" aria-expanded="false">Ver las 28 líneas</button><button type="button" class="copiar copiar-todo">Copiar</button></div><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="mac">macOS</button><button type="button" role="tab" data-so="linux">Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="mac"><p class="cmd-nota">macOS (con LLVM de Homebrew)</p><div class="cmd-l"><code>mkdir -p seguridad</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>cd seguridad</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>$(brew --prefix llvm)/bin/clang -g -O1 -fsanitize=fuzzer,address cupon.c -o fuzz-cupon</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>mkdir -p corpus</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>printf 'CUP-P-15-04-AB12' &gt; corpus/semilla</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>./fuzz-cupon corpus -max_total_time=60</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>ls crash-*</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>od -c crash-*</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>./fuzz-cupon -minimize_crash=1 -runs=10000 crash-*</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>ls minimized-from-*</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="linux"><p class="cmd-nota">Linux (y WSL)</p><div class="cmd-l"><code>mkdir -p seguridad</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>cd seguridad</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>clang -g -O1 -fsanitize=fuzzer,address cupon.c -o fuzz-cupon</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>mkdir -p corpus</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>printf 'CUP-P-15-04-AB12' &gt; corpus/semilla</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>./fuzz-cupon corpus -max_total_time=60</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>ls crash-*</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>od -c crash-*</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>./fuzz-cupon -minimize_crash=1 -runs=10000 crash-*</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>ls minimized-from-*</code><button type="button" class="copiar">Copiar</button></div></div></div><p><b>Qué observar:</b> en la pantalla, líneas <code>NEW cov: …</code> cada vez que una entrada recorre una rama nueva (el mismo evento que el laboratorio ilumina), y en pocos segundos un bloque <code>ERROR: AddressSanitizer: stack-buffer-overflow</code> con <code>WRITE of size N</code> (N es el largo declarado, de 9 en adelante), el nombre de la función <code>analizar_cupon</code>, la línea del <code>memcpy</code> y la variable <code>lote</code> marcada como «overflows this variable». libFuzzer escribe la entrada culpable en <code>crash-&lt;sha1&gt;</code>: míralo con <code>od -c</code> y verás que empieza con <code>CUP-</code>, un tipo, guiones y dos dígitos de largo mayores o iguales a 9. El archivo <code>minimized-from-…</code> es la entrada más corta que sigue cayendo, de unos 21 a 30 bytes (12 de encabezado y al menos 9 del lote). Esa entrada es la que se guarda como prueba de regresión después de arreglar el código: <code>if (largo &gt; sizeof lote) return -1;</code>.</p></div><div class="ml"><b>En la práctica</b><p>Un <i>fuzzer</i> que se corre una vez no protege nada: las fallas vuelven con el código nuevo. Los proyectos que se toman en serio el <i>fuzzing</i> lo dejan en la integración continua: cada cambio corre el arnés unos minutos con el corpus acumulado (OSS-Fuzz lo llama CIFuzz, <i>continuous integration fuzzing</i>), y cualquier caída bloquea el cambio; y una máquina aparte lo corre horas o días sin parar y guarda el corpus entre corridas. Las caídas se agrupan por pila de llamadas para que mil entradas distintas que rompen el mismo <code>memcpy</code> sean un solo aviso. El arnés y el corpus son parte del código del proyecto: el arnés es una prueba más, y el corpus, el pasado acumulado de lo que ya probó.</p></div></section>
+<section><h2><i>Fuzzing</i> con gramáticas y de protocolos</h2><div class="prose"><p>El <i>fuzzing</i> por mutación tiene un punto débil: cuando la entrada tiene <b>estructura estricta</b>, casi todas las mutaciones la rompen. Un archivo comprimido con una suma de verificación, un mensaje con un campo de longitud que debe coincidir con el tamaño real, un documento JSON (<i>JavaScript Object Notation</i>, texto con claves y valores) o una consulta SQL: mutar un byte al azar produce basura rechazada en la primera compuerta, como las nueve primeras del analizador de cupones. Hay dos remedios:</p><ul><li><b>Con gramática</b> (<i>grammar-based fuzzing</i>): se describe el formato como una gramática (qué es un cupón, qué partes tiene) y se <b>generan</b> entradas válidas, que después se mutan solo en el nivel de la gramática: cambiar el largo declarado a 99, repetir un campo, poner un valor límite. Para los cupones basta una receta de tres líneas: <code>cupón := "CUP-" tipo "-" dd "-" ll "-" lote</code>, con <code>tipo := "P" | "F"</code>, <code>dd</code> y <code>ll</code> de dos dígitos, y <code>lote</code> de cualquier cantidad de bytes; con ella casi todas las entradas pasan las compuertas, y el fuzzer se dedica a los valores de <code>ll</code>. Herramientas del estilo: Nautilus, Grammarinator, y <code>libprotobuf-mutator</code> para entradas descritas con Protocol Buffers. Un diccionario de fragmentos (<code>CUP-</code>, <code>P</code>, <code>F</code>) es la versión más barata, y AFL++ y libFuzzer lo aceptan por una opción (<code>-dict=</code> en libFuzzer).</li><li><b>De protocolos</b> (<i>protocol fuzzing</i>): el objetivo es un servicio de red con <b>estado</b> (una conversación de varios mensajes, como FTP, <i>File Transfer Protocol</i>, o TLS, <i>Transport Layer Security</i>, el cifrado de la web): el fuzzer debe seguir el protocolo y mutar un mensaje a la vez, o nunca pasa del saludo. Herramientas: Boofuzz y AFLNet. El mismo razonamiento vale para el núcleo del sistema operativo: syzkaller genera programas de llamadas al sistema siguiendo una descripción de las llamadas, y es una de las herramientas que más fallas del núcleo de Linux ha encontrado.</li></ul><p>La regla general es la misma de todo el capítulo: el fuzzer es tan bueno como su conocimiento del formato (gramática, diccionario, semillas) y su detector (el sanitizador). Un arnés que no ejercita el código importante no encuentra nada en él.</p></div></section>
+<section><h2>Ejecución simbólica y solucionadores SMT (los solucionadores a fondo están en Lógica simbólica)</h2><div class="prose"><p>Un fuzzer <b>adivina</b> entradas y mira qué pasa. La <b>ejecución simbólica</b> (<i>symbolic execution</i>) las <b>despeja</b>. En vez de correr el programa con una entrada concreta, lo corre con una entrada <b>simbólica</b>: bytes que son incógnitas (<span class="math">d_0, d_1, \dots</span>), y cada <code>if</code> que depende de ellas <b>bifurca</b> la ejecución en dos caminos, cada uno con una condición agregada. Al llegar a una instrucción de interés (la copia a <code>lote[8]</code>) se tiene la <b>condición de ruta</b> (<i>path condition</i>): la conjunción de todo lo que tuvo que ser verdad para llegar. Para cada camino se le pide a un <b>solucionador SMT</b> (<i>satisfiability modulo theories</i>) como Z3 que la satisfaga, y devuelve una entrada concreta, o dice que el camino es imposible. La idea se remonta a James King (1976); KLEE (Cadar, Dunbar y Engler, 2008) la hizo práctica sobre programas en C, y SAGE (de Microsoft) la usó para encontrar fallas en analizadores de archivos.</p></div><figure class="fig fig-esquema" id="06-diagrama-5"><div class="lienzo"><svg viewBox="0 0 920 470" style="min-width:820px" role="img" aria-label="Ejecución simbólica del analizador de cupones. En lugar de valores concretos, la entrada son bytes simbólicos d0, d1 y así. Cada comparación del programa abre dos caminos con una condición cada uno: el camino que sigue (la compuerta se abre) y el que rechaza. El camino que llega a la copia en lote[8] acumula la condición de ruta: los cuatro primeros bytes son CUP-, d4 es P o F, d5, d8 y d11 son guiones, d6, d7, d9 y d10 son dígitos, el largo declarado es mayor que 8 y el lote cabe en la entrada. Un solucionador SMT entrega una entrada concreta que cumple todo: por ejemplo CUP-F-00-10- seguido de doce caracteres." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="s65-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="s65-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="s65-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="s65-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="s65-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">EJECUCIÓN SIMBÓLICA: CADA RAMA SUMA UNA CONDICIÓN</text>
+<rect x="20" y="44" width="330" height="40" rx="6" style="fill:var(--good-soft);stroke:var(--good);stroke-width:2"/>
+<text x="185" y="69" class="t t-s t-b" text-anchor="middle">d0..d3 = "CUP-"</text>
+<line x1="350" y1="64" x2="400" y2="64" style="stroke:var(--muted);stroke-width:2" marker-end="url(#s65-m)"/>
+<rect x="404" y="48" width="140" height="32" rx="6" style="fill:var(--paper);stroke:var(--line);stroke-width:1.5" stroke-dasharray="4 3"/>
+<text x="474" y="69" class="t t-s t-m" text-anchor="middle">rechaza si no</text>
+<line x1="185" y1="84" x2="185" y2="96" style="stroke:var(--good);stroke-width:2" marker-end="url(#s65-g)"/>
+<rect x="20" y="96" width="330" height="40" rx="6" style="fill:var(--good-soft);stroke:var(--good);stroke-width:2"/>
+<text x="185" y="121" class="t t-s t-b" text-anchor="middle">d4 es P o F</text>
+<line x1="350" y1="116" x2="400" y2="116" style="stroke:var(--muted);stroke-width:2" marker-end="url(#s65-m)"/>
+<rect x="404" y="100" width="140" height="32" rx="6" style="fill:var(--paper);stroke:var(--line);stroke-width:1.5" stroke-dasharray="4 3"/>
+<text x="474" y="121" class="t t-s t-m" text-anchor="middle">rechaza si no</text>
+<line x1="185" y1="136" x2="185" y2="148" style="stroke:var(--good);stroke-width:2" marker-end="url(#s65-g)"/>
+<rect x="20" y="148" width="330" height="40" rx="6" style="fill:var(--good-soft);stroke:var(--good);stroke-width:2"/>
+<text x="185" y="173" class="t t-s t-b" text-anchor="middle">d5, d8, d11 son «-»</text>
+<line x1="350" y1="168" x2="400" y2="168" style="stroke:var(--muted);stroke-width:2" marker-end="url(#s65-m)"/>
+<rect x="404" y="152" width="140" height="32" rx="6" style="fill:var(--paper);stroke:var(--line);stroke-width:1.5" stroke-dasharray="4 3"/>
+<text x="474" y="173" class="t t-s t-m" text-anchor="middle">rechaza si no</text>
+<line x1="185" y1="188" x2="185" y2="200" style="stroke:var(--good);stroke-width:2" marker-end="url(#s65-g)"/>
+<rect x="20" y="200" width="330" height="40" rx="6" style="fill:var(--good-soft);stroke:var(--good);stroke-width:2"/>
+<text x="185" y="225" class="t t-s t-b" text-anchor="middle">d6, d7, d9, d10 son dígitos</text>
+<line x1="350" y1="220" x2="400" y2="220" style="stroke:var(--muted);stroke-width:2" marker-end="url(#s65-m)"/>
+<rect x="404" y="204" width="140" height="32" rx="6" style="fill:var(--paper);stroke:var(--line);stroke-width:1.5" stroke-dasharray="4 3"/>
+<text x="474" y="225" class="t t-s t-m" text-anchor="middle">rechaza si no</text>
+<line x1="185" y1="240" x2="185" y2="252" style="stroke:var(--good);stroke-width:2" marker-end="url(#s65-g)"/>
+<rect x="20" y="252" width="330" height="40" rx="6" style="fill:var(--good-soft);stroke:var(--good);stroke-width:2"/>
+<text x="185" y="277" class="t t-s t-b" text-anchor="middle">lote cabe en la entrada: n − 12 ≥ largo</text>
+<line x1="350" y1="272" x2="400" y2="272" style="stroke:var(--muted);stroke-width:2" marker-end="url(#s65-m)"/>
+<rect x="404" y="256" width="140" height="32" rx="6" style="fill:var(--paper);stroke:var(--line);stroke-width:1.5" stroke-dasharray="4 3"/>
+<text x="474" y="277" class="t t-s t-m" text-anchor="middle">rechaza si no</text>
+<line x1="185" y1="292" x2="185" y2="304" style="stroke:var(--good);stroke-width:2" marker-end="url(#s65-g)"/>
+<rect x="20" y="304" width="330" height="40" rx="6" style="fill:var(--good-soft);stroke:var(--good);stroke-width:2"/>
+<text x="185" y="329" class="t t-s t-b" text-anchor="middle">largo &gt; 8</text>
+<line x1="350" y1="324" x2="400" y2="324" style="stroke:var(--muted);stroke-width:2" marker-end="url(#s65-m)"/>
+<rect x="404" y="308" width="140" height="32" rx="6" style="fill:var(--paper);stroke:var(--line);stroke-width:1.5" stroke-dasharray="4 3"/>
+<text x="474" y="329" class="t t-s t-m" text-anchor="middle">copia correcta si no</text>
+<rect x="20" y="360" width="330" height="48" rx="6" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:3"/>
+<text x="185" y="380" class="t t-s t-b" text-anchor="middle">copia 10 bytes en lote[8]</text>
+<text x="185" y="397" class="t t-s" text-anchor="middle">camino que desborda</text>
+<line x1="185" y1="344" x2="185" y2="358" style="stroke:var(--warm);stroke-width:2" marker-end="url(#s65-w)"/>
+<rect x="580" y="44" width="320" height="240" rx="6" style="fill:var(--card);stroke:var(--line);stroke-width:2"/>
+<text x="740" y="68" class="t t-b" text-anchor="middle">Condición de ruta (todas a la vez)</text>
+<text x="596" y="98" class="t t-s t-mono" text-anchor="start">d0 = C ∧ d1 = U ∧ d2 = P ∧ d3 = -</text>
+<text x="596" y="126" class="t t-s t-mono" text-anchor="start">(d4 = P ∨ d4 = F)</text>
+<text x="596" y="154" class="t t-s t-mono" text-anchor="start">d5 = - ∧ d8 = - ∧ d11 = -</text>
+<text x="596" y="182" class="t t-s t-mono" text-anchor="start">0 ≤ d6, d7, d9, d10 ≤ 9 (como caracteres)</text>
+<text x="596" y="210" class="t t-s t-mono" text-anchor="start">n − 12 ≥ 10·d9 + d10</text>
+<text x="596" y="238" class="t t-s t-mono" text-anchor="start">10·d9 + d10 &gt; 8</text>
+<line x1="740" y1="290" x2="740" y2="324" style="stroke:var(--accent);stroke-width:2" marker-end="url(#s65-a)"/>
+<rect x="580" y="326" width="320" height="84" rx="6" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:2"/>
+<text x="740" y="348" class="t t-s t-b" text-anchor="middle">Solucionador SMT (Z3)</text>
+<text x="740" y="368" class="t t-s" text-anchor="middle">entrega una entrada que cumple todo:</text>
+<text x="740" y="388" class="t t-s t-mono t-b" text-anchor="middle">CUP-F-00-10- + 12 caracteres</text>
+<text x="460" y="440" class="t t-s t-b" text-anchor="middle">Un fuzzer adivina; la ejecución simbólica resuelve. Pero los bucles y los caminos exponenciales la limitan: por eso se combinan.</text>
+</svg></div><figcaption><b>Ejecución simbólica del analizador de cupones.</b> Cada compuerta del programa abre un camino que sigue y otro que rechaza, y suma una condición. El camino que llega a la copia en <code>lote[8]</code> acumula: los cuatro primeros bytes son <code>CUP-</code>, el tipo es <code>P</code> o <code>F</code>, hay guiones y dígitos donde corresponde, el lote cabe en la entrada, y el largo declarado es mayor que 8. Un solucionador SMT entrega, sin probar millones de entradas, una que lo cumple: por ejemplo <code>CUP-F-00-10-</code> seguido de doce caracteres.</figcaption></figure><div class="prose"><p>Donde el fuzzer necesitó 35.413 ejecuciones, el solucionador responde en milisegundos, porque no tiene que adivinar <code>CUP-</code>: lo lee de la condición. Pero hay un precio, el de la <b>explosión de caminos</b> (<i>path explosion</i>): un bucle con <span class="math">n</span> vueltas produce <span class="math">n</span> caminos, dos bucles anidados producen muchos más, y las llamadas al sistema, la memoria dinámica y la matemática de coma flotante complican las condiciones. Por eso se combinan (la <b>ejecución concólica</b>, <i>concolic</i>, corre una entrada concreta y usa el solucionador solo para abrir la rama que el fuzzer no logra, por ejemplo una comparación con una suma de verificación). Cómo funciona por dentro un solucionador SMT está en <a href="https://aaramirez.github.io/logica-simbolica/10-smt.html" target="_blank" rel="noopener">Lógica simbólica</a>; aquí se usa como una caja negra.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Pídele a Z3 una entrada que haga caer el analizador de cupones, sin correr el programa</h3></div><p>Vas a escribir, como restricciones de Z3, lo que el analizador exige para llegar a la copia, y a pedirle una entrada de 24 bytes que lo cumpla. Z3 es el solucionador SMT de Microsoft Research, y se instala con <code>pip</code> en un entorno virtual. Todo corre en tu máquina.</p><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>New-Item -ItemType Directory -Force seguridad | Out-Null</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>Set-Location seguridad</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python -m venv .venv</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>.venv\Scripts\Activate.ps1</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>pip install z3-solver</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python cupon_z3.py</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>mkdir -p seguridad</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>cd seguridad</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python3 -m venv .venv</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>source .venv/bin/activate</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>pip install z3-solver</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python cupon_z3.py</code><button type="button" class="copiar">Copiar</button></div></div></div><p>Guarda este programa como <code>cupon_z3.py</code>:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">from z3 import BitVec, Solver, And, Or, sat</span>
+<span class="ln"></span>
+<span class="ln">N = 24                      # tamaño de la entrada que se busca</span>
+<span class="ln">d = [BitVec(f'd{i}', 8) for i in range(N)]</span>
+<span class="ln">dig = lambda b: And(b &gt;= ord('0'), b &lt;= ord('9'))</span>
+<span class="ln"></span>
+<span class="ln">s = Solver()</span>
+<span class="ln"># lo que el analizador exige para llegar a la copia (las compuertas del laboratorio)</span>
+<span class="ln">for i, c in enumerate('CUP-'):</span>
+<span class="ln">    s.add(d[i] == ord(c))</span>
+<span class="ln">s.add(Or(d[4] == ord('P'), d[4] == ord('F')))</span>
+<span class="ln">s.add(d[5] == ord('-'), d[8] == ord('-'), d[11] == ord('-'))</span>
+<span class="ln">for i in (6, 7, 9, 10):</span>
+<span class="ln">    s.add(dig(d[i]))</span>
+<span class="ln">largo = (d[9] - ord('0')) * 10 + (d[10] - ord('0'))</span>
+<span class="ln">s.add(N - 12 &gt;= largo)     # el lote cabe en la entrada</span>
+<span class="ln">s.add(largo &gt; 8)           # ... pero no cabe en lote[8]</span>
+<span class="ln">for i in range(12, N):     # bytes imprimibles para leerlos en pantalla</span>
+<span class="ln">    s.add(d[i] &gt;= 33, d[i] &lt; 127)</span>
+<span class="ln"></span>
+<span class="ln">if s.check() == sat:</span>
+<span class="ln">    m = s.model()</span>
+<span class="ln">    texto = ''.join(chr(m[b].as_long()) for b in d)</span>
+<span class="ln">    print(texto, len(texto))</span>
+<span class="ln">else:</span>
+<span class="ln">    print('sin solución')</span></code></pre><button type="button" class="ver-todo" aria-expanded="false">Ver las 26 líneas</button><button type="button" class="copiar copiar-todo">Copiar</button></div><p><b>Qué observar:</b> el programa imprime en un instante una entrada de 24 caracteres que empieza con <code>CUP-</code>, un tipo <code>P</code> o <code>F</code>, descuento de dos dígitos y un largo de dos dígitos mayor o igual a 9 (en la prueba salió <code>CUP-F-00-10-</code> seguido de doce caracteres imprimibles; tu versión de Z3 puede elegir otros valores). Cada línea <code>s.add(...)</code> es una compuerta del analizador. Cambia <code>s.add(largo &gt; 8)</code> por <code>s.add(largo &lt;= 8)</code> y el solucionador devuelve otra entrada (una que <b>no</b> desborda); cambia <code>N</code> a 20 y responde «sin solución»: con 20 bytes el lote cabe solo si el largo es 8 o menos. Si guardas la entrada que dio Z3 en un archivo y se la pasas a <code>./fuzz-cupon</code> (la práctica anterior), la caída se reproduce a la primera.</p></div></section>
+<section><h2>Análisis dinámico de aplicaciones (DAST) y sus límites</h2><div class="prose"><p>Todas las técnicas anteriores trabajan con el código. Pero un atacante real no lo tiene: tiene una <b>aplicación en marcha</b>. El <b>análisis dinámico de aplicaciones</b> (<i>dynamic application security testing</i>, DAST) hace lo mismo desde afuera: un programa (ZAP, <i>Zed Attack Proxy</i>, hoy «ZAP by Checkmarx», un proyecto de código abierto independiente que nació en OWASP, el <i>Open Worldwide Application Security Project</i>; o Burp Suite, de PortSwigger) recorre la aplicación como un navegador, descubre sus páginas y formularios, manda entradas de ataque a cada parámetro (comillas, <code>&lt;script&gt;</code>, <code>../</code>) y observa las respuestas: un mensaje de error de SQL, un script que vuelve reflejado, un encabezado de seguridad ausente. No necesita el código, funciona con cualquier lenguaje y no da casi falsos positivos en lo que sí detecta, porque ve el síntoma real.</p><p>Tiene límites claros:</p><ul><li><b>Cobertura</b>: solo prueba lo que su recorrido alcanza. Una ruta oculta o un formulario detrás de una secuencia de pasos queda sin probar.</li><li><b>Estado y sesión</b>: debe iniciar sesión y mantenerla, y distinguir qué cambios son dañinos.</li><li><b>Lógica de negocio y autorización</b>: no sabe que el pedido 59530 es de Martina García y que Renata Ortiz no debería verlo: la falla F6 no tiene un síntoma universal que un escáner reconozca. Lo mismo vale para el descuento que se acumula dos veces o una sesión falsificable como la de F8.</li><li><b>Daño</b>: probar sobre una aplicación con datos reales puede borrar o cambiar algo. Por eso <b>solo se prueba en un entorno propio</b>, como la tienda del curso o Juice Shop en tu computador.</li></ul></div><figure class="fig fig-comparacion" id="06-diagrama-6"><div class="lienzo"><svg viewBox="0 0 960 350" style="min-width:860px" role="img" aria-label="Comparación de las técnicas para encontrar fallas, de la más barata a la más profunda. Revisión de código y análisis estático (SAST): leen el código sin ejecutarlo, encuentran patrones y flujos y dan falsos positivos. Sanitizadores: instrumentan la compilación y detectan la corrupción de memoria en el acceso, pero solo en los caminos que se ejecutan. Fuzzing: genera entradas y ejecuta, con falsos positivos casi nulos, pero necesita un punto de entrada y un detector. Ejecución simbólica: razona sobre todos los caminos y entrega entradas, pero se limita por la explosión de caminos. Análisis dinámico de aplicaciones (DAST): ataca la aplicación en marcha desde afuera y no necesita el código. Ninguna encuentra todo." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="s66-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="s66-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="s66-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="s66-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="s66-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">CINCO FORMAS DE BUSCAR FALLAS Y LO QUE DEJA PASAR CADA UNA</text>
+<rect x="20" y="40" width="176" height="290" rx="6" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:2"/>
+<text x="108" y="64" class="t t-b" text-anchor="middle">Revisión y SAST</text>
+<text x="108" y="88" class="t t-s t-m" text-anchor="middle">cómo trabaja</text>
+<text x="108" y="104" class="t t-s" text-anchor="middle">lee el código, no lo ejecuta</text>
+<text x="108" y="140" class="t t-s t-m" text-anchor="middle" style="fill:var(--good);">encuentra</text>
+<text x="108" y="158" class="t t-s" text-anchor="middle">patrones y flujos</text>
+<text x="108" y="173" class="t t-s" text-anchor="middle">(bandit, Semgrep,</text>
+<text x="108" y="188" class="t t-s" text-anchor="middle">CodeQL)</text>
+<text x="108" y="240" class="t t-s t-m" text-anchor="middle" style="fill:var(--warm);">deja pasar</text>
+<text x="108" y="258" class="t t-s" text-anchor="middle">falsos positivos; no</text>
+<text x="108" y="273" class="t t-s" text-anchor="middle">ve la lógica ni la</text>
+<text x="108" y="288" class="t t-s" text-anchor="middle">autorización</text>
+<rect x="204" y="40" width="176" height="290" rx="6" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:2"/>
+<text x="292" y="64" class="t t-b" text-anchor="middle">Sanitizadores</text>
+<text x="292" y="88" class="t t-s t-m" text-anchor="middle">cómo trabaja</text>
+<text x="292" y="104" class="t t-s" text-anchor="middle">instrumentan la compilación</text>
+<text x="292" y="140" class="t t-s t-m" text-anchor="middle" style="fill:var(--good);">encuentra</text>
+<text x="292" y="158" class="t t-s" text-anchor="middle">memoria corrupta en el</text>
+<text x="292" y="173" class="t t-s" text-anchor="middle">acceso (ASan, UBSan)</text>
+<text x="292" y="240" class="t t-s t-m" text-anchor="middle" style="fill:var(--warm);">deja pasar</text>
+<text x="292" y="258" class="t t-s" text-anchor="middle">solo los caminos que</text>
+<text x="292" y="273" class="t t-s" text-anchor="middle">se ejecutan</text>
+<rect x="388" y="40" width="176" height="290" rx="6" style="fill:var(--good-soft);stroke:var(--good);stroke-width:2"/>
+<text x="476" y="64" class="t t-b" text-anchor="middle">Fuzzing</text>
+<text x="476" y="88" class="t t-s t-m" text-anchor="middle">cómo trabaja</text>
+<text x="476" y="104" class="t t-s" text-anchor="middle">genera entradas y ejecuta</text>
+<text x="476" y="140" class="t t-s t-m" text-anchor="middle" style="fill:var(--good);">encuentra</text>
+<text x="476" y="158" class="t t-s" text-anchor="middle">caídas reales, con</text>
+<text x="476" y="173" class="t t-s" text-anchor="middle">entrada que las</text>
+<text x="476" y="188" class="t t-s" text-anchor="middle">reproduce</text>
+<text x="476" y="240" class="t t-s t-m" text-anchor="middle" style="fill:var(--warm);">deja pasar</text>
+<text x="476" y="258" class="t t-s" text-anchor="middle">necesita punto de</text>
+<text x="476" y="273" class="t t-s" text-anchor="middle">entrada y un detector;</text>
+<text x="476" y="288" class="t t-s" text-anchor="middle">no halla fallas</text>
+<text x="476" y="303" class="t t-s" text-anchor="middle">lógicas</text>
+<rect x="572" y="40" width="176" height="290" rx="6" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:2"/>
+<text x="660" y="64" class="t t-b" text-anchor="middle">Ejecución simbólica</text>
+<text x="660" y="88" class="t t-s t-m" text-anchor="middle">cómo trabaja</text>
+<text x="660" y="104" class="t t-s" text-anchor="middle">razona sobre caminos</text>
+<text x="660" y="140" class="t t-s t-m" text-anchor="middle" style="fill:var(--good);">encuentra</text>
+<text x="660" y="158" class="t t-s" text-anchor="middle">entradas que alcanzan</text>
+<text x="660" y="173" class="t t-s" text-anchor="middle">una rama o un error</text>
+<text x="660" y="188" class="t t-s" text-anchor="middle">(KLEE, Z3)</text>
+<text x="660" y="240" class="t t-s t-m" text-anchor="middle" style="fill:var(--warm);">deja pasar</text>
+<text x="660" y="258" class="t t-s" text-anchor="middle">explosión de caminos;</text>
+<text x="660" y="273" class="t t-s" text-anchor="middle">bucles</text>
+<rect x="756" y="40" width="176" height="290" rx="6" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:2"/>
+<text x="844" y="64" class="t t-b" text-anchor="middle">DAST</text>
+<text x="844" y="88" class="t t-s t-m" text-anchor="middle">cómo trabaja</text>
+<text x="844" y="104" class="t t-s" text-anchor="middle">ataca desde afuera</text>
+<text x="844" y="140" class="t t-s t-m" text-anchor="middle" style="fill:var(--good);">encuentra</text>
+<text x="844" y="158" class="t t-s" text-anchor="middle">XSS, SQLi y mala</text>
+<text x="844" y="173" class="t t-s" text-anchor="middle">configuración en la</text>
+<text x="844" y="188" class="t t-s" text-anchor="middle">app en marcha (ZAP)</text>
+<text x="844" y="240" class="t t-s t-m" text-anchor="middle" style="fill:var(--warm);">deja pasar</text>
+<text x="844" y="258" class="t t-s" text-anchor="middle">solo lo que alcanza su</text>
+<text x="844" y="273" class="t t-s" text-anchor="middle">exploración; no ve</text>
+<text x="844" y="288" class="t t-s" text-anchor="middle">BOLA ni lógica</text>
+</svg></div><figcaption><b>Cinco formas de buscar fallas y lo que deja pasar cada una.</b> La revisión y el análisis estático leen el código y dan falsos positivos; los sanitizadores detectan la corrupción de memoria en el acceso, pero solo en los caminos que se ejecutan; el <i>fuzzing</i> genera entradas y ejecuta, con una entrada que reproduce cada caída, pero necesita un punto de entrada y un detector; la ejecución simbólica razona sobre los caminos y se limita por su explosión; el DAST ataca desde afuera y no ve lógica de negocio ni autorización.</figcaption></figure><div class="prose"><p>Ninguna técnica encuentra todo, y las que encuentran cosas distintas se <b>combinan</b>: SAST en cada cambio, un arnés de <i>fuzzing</i> con sanitizadores para lo que lee entradas de afuera, DAST contra un entorno de prueba antes de publicar, y la revisión humana para lo que ninguna herramienta ve (la autorización, la lógica, el diseño). El <a href="13-prompts-seguridad-produccion.html">capítulo 13</a> usa esa misma combinación para revisar lo que genera un asistente.</p></div></section>
+<section><h2>La idea clave</h2><div class="prose"><p>Las fallas se buscan con método. <b>Leer con ojo de atacante</b> parte de las fuentes (por donde entra el dato), los sumideros (donde hace daño) y las fronteras de confianza. El <b>análisis estático</b> y el de <b>contaminación</b> siguen el dato por el código a bajo costo, pero conocen las funciones de las bibliotecas y no la lógica de tu negocio: sobre la tienda, entre <code>bandit</code> y Semgrep se asoman tres de las ocho fallas. Los <b>sanitizadores</b> (ASan, UBSan) hacen que la memoria corrupta <b>grite en el acceso</b>, no al volver de la función; el <b>fuzzing guiado por cobertura</b> produce las entradas que los activan, abriendo las compuertas del programa una por una; las <b>gramáticas</b> y los diccionarios le dan al fuzzer el conocimiento del formato; la <b>ejecución simbólica</b> despeja las entradas con un solucionador en vez de adivinarlas; y el <b>DAST</b> prueba desde afuera lo que ve un atacante. Cada técnica deja pasar algo, y por eso se suman.</p></div></section>
+<section><h2>Pruébate</h2><div class="quiz"><h3>Pruébate</h3><details><summary>¿Por qué <code>html.escape</code> no protege la consulta SQL de <code>/buscar</code>, si el dato <code>q</code> ya pasó por él para el atributo <code>value</code>?</summary><p>Porque un sanitizador es de un contexto: <code>html.escape</code> codifica para HTML, y el mismo dato llega por otra rama a la consulta SQL, donde sigue contaminado. La defensa del SQL es la consulta parametrizada.</p></details><details><summary>Una herramienta SAST da cero avisos sobre <code>tienda_lab.py</code> en la función <code>api_pedido</code>. ¿Significa que no tiene fallas?</summary><p>No. La falla F6 (autorización rota por objeto) es la ausencia de una comprobación de dueño, no un patrón peligroso: las herramientas no conocen la regla de negocio. Es un falso negativo típico.</p></details><details><summary>¿Qué detecta AddressSanitizer que el canario de pila no?</summary><p>El acceso fuera de límites en el instante en que ocurre, esté o no cerca de la dirección de retorno, en la pila, el montículo y las globales, y el uso tras liberar. El canario solo detecta, al volver de la función, que se pisó su propio valor.</p></details><details><summary>¿Por qué un fuzzer guiado por cobertura acierta <code>CUP-</code> en unos cientos de intentos y uno a ciegas no lo logra en cientos de miles?</summary><p>A ciegas hay que acertar cuatro bytes de una vez (1 de <span class="math">256^4</span>). Guiado, cada byte acertado abre una rama nueva que se guarda, y el siguiente se busca sobre esa entrada: unos 256 intentos por byte.</p></details><details><summary>Un analizador de archivos comprimidos tiene una suma de verificación al principio. ¿Qué técnica combinas con el fuzzer para pasarla y por qué?</summary><p>Un arnés que calcule la suma antes de llamar al analizador (o un mutador personalizado), una gramática que la genere, o ejecución concólica: el solucionador puede resolver la igualdad que el fuzzer no adivina.</p></details></div></section>
+<section><h2>Para investigar</h2><div class="investiga"><h3>Para investigar</h3><p class="hint">Estas preguntas no se responden en el capítulo: búscalas por tu cuenta.</p><ol><li>¿Qué es el modo persistente (<i>persistent mode</i>) de AFL++ y por qué multiplica las ejecuciones por segundo?<small>Pista: busca «AFL++ persistent mode».</small></li><li>¿Qué es el <i>fuzzing</i> diferencial y qué fallas halla que un detector de caídas no ve?<small>Pista: busca «differential fuzzing cryptographic libraries Wycheproof».</small></li><li>¿Cómo funciona CodeQL, que trata el código como una base de datos que se consulta?<small>Pista: busca «CodeQL taint tracking queries».</small></li><li>¿Qué es el modo QEMU (un emulador de procesadores) de AFL++ y para qué sirve fuzzear un binario sin código fuente?<small>Pista: busca «AFL++ QEMU mode binary-only fuzzing».</small></li><li>¿Qué es una prueba basada en propiedades (<i>property-based testing</i>, como Hypothesis) y en qué se parece y se diferencia del <i>fuzzing</i>?<small>Pista: busca «Hypothesis property-based testing vs fuzzing».</small></li></ol></div></section>
+<section><h2>Para saber más</h2><div class="vids"><span>Para saber más</span><a class="vid" href="https://llvm.org/docs/LibFuzzer.html" target="_blank" rel="noopener">Documentación de libFuzzer (LLVM) <small>el arnés, las banderas y los artefactos de caída, en inglés</small></a><a class="vid" href="https://research.google/pubs/addresssanitizer-a-fast-address-sanity-checker/" target="_blank" rel="noopener">AddressSanitizer: A Fast Address Sanity Checker (Serebryany y otros, 2012) <small>el artículo original de ASan, en inglés</small></a><a class="vid" href="https://gcc.gnu.org/onlinedocs/gcc/Instrumentation-Options.html" target="_blank" rel="noopener">Documentación de GCC: opciones de instrumentación <small>los <code>-fsanitize</code>, en inglés</small></a><a class="vid" href="https://aflplus.plus/" target="_blank" rel="noopener">AFL++ <small>el fuzzer comunitario sucesor de AFL, en inglés</small></a><a class="vid" href="https://pages.cs.wisc.edu/~bart/fuzz/" target="_blank" rel="noopener">Fuzz Testing of Application Reliability (Universidad de Wisconsin) <small>el origen del fuzzing y los estudios de Miller, en inglés</small></a><a class="vid" href="https://klee-se.org/" target="_blank" rel="noopener">KLEE <small>ejecución simbólica sobre programas en C, en inglés</small></a><a class="vid" href="https://google.github.io/oss-fuzz/" target="_blank" rel="noopener">OSS-Fuzz <small>fuzzing continuo de proyectos de código abierto, en inglés</small></a><a class="vid" href="https://bandit.readthedocs.io/" target="_blank" rel="noopener">bandit <small>el analizador de seguridad para Python, en inglés</small></a><a class="vid" href="https://semgrep.dev/docs/" target="_blank" rel="noopener">Semgrep <small>motor de reglas de análisis estático, en inglés</small></a><a class="vid" href="https://www.zaproxy.org/" target="_blank" rel="noopener">ZAP <small>el escáner dinámico de código abierto que nació en OWASP, en inglés</small></a></div></section>
+<label class="got"><input type="checkbox" id="got"> Lo tengo claro</label>
+<nav class="pager" id="pager" aria-label="Capítulo anterior y siguiente"></nav>
+</main>
+</div>
+<footer><span>Generado, editado y curado por <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">Alexander A. Ramírez M.</a></span><span>El contenido se comparte bajo la licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0, Atribución/Reconocimiento-CompartirIgual 4.0 Internacional</a>.</span><span>© 2002–<span data-anio>2026</span> Alexander A. Ramírez M. · <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">LinkedIn</a> · <a href="https://github.com/aaramirez" target="_blank" rel="noopener">GitHub</a></span><script>document.querySelectorAll('[data-anio]').forEach(function (e) { e.textContent = new Date().getFullYear(); });</script></footer>
+</div>
+<script src="assets/lab.js"></script>
+<script>
+(function(){
+const raiz=document.querySelector('[id="06-lab-2"]');
+const $=s=>raiz.querySelector(s);
+const DEF=[['D1','Consulta parametrizada'],['D2','Codificar la salida (html.escape)'],['D3','Lista de lo permitido (URL y archivo)'],['D4','Sesión con token al azar']];
+// paso: l = línea; c = código; r = rol (fu fuente, pa paso, su sumidero); su = {def, que, falla}; def null = ya seguro en el código
+const FUENTES={
+ q:{n:'q en GET /buscar',pasos:[
+  {l:'do_GET',c:'q = dict(urllib.parse.parse_qsl(url.query))',r:'fu',e:'fuente: lo decide el navegador'},
+  {l:'do_GET',c:'return self.buscar(q.get("q", ""))',r:'pa',e:'sin validar'},
+  {l:'buscar',c:'def buscar(self, texto):',r:'pa',e:'texto contaminado'},
+  {l:'buscar',c:'filas = consultar(f"SELECT sku, nombre, precio FROM productos WHERE nombre LIKE \'%{texto}%\'")',r:'su',def:'D1',que:'SQL: la entrada es parte de la consulta (F1)',alt:'buscar: consultar("... LIKE ?", (f"%{texto}%",))'},
+  {l:'buscar',c:'f"<p>Resultados para: {esc(texto)}</p>"',r:'su',def:'D2',que:'HTML: se imprime sin codificar (XSS reflejado)',alt:'esc() usa html.escape'},
+  {l:'buscar',c:'f\'<input name="q" value="{html.escape(texto)}">\'',r:'su',def:null,que:'HTML (atributo): ya se codifica en el código'}]},
+ r:{n:'texto de una reseña (POST)',pasos:[
+  {l:'formulario',c:'return dict(urllib.parse.parse_qsl(self.rfile.read(largo).decode("utf-8")))',r:'fu',e:'fuente: el cuerpo de la petición'},
+  {l:'do_POST',c:'return self.agregar_resena(ruta.split("/")[2], datos.get("texto", ""))',r:'pa',e:'sin validar'},
+  {l:'agregar_resena',c:'escribir("INSERT INTO resenas (sku, autor, texto) VALUES (?,?,?)", (sku, self._usuario[1], texto))',r:'su',def:null,que:'SQL: ya parametrizado; el dato queda guardado en la base'},
+  {l:'producto',c:'resenas = consultar("SELECT autor, texto FROM resenas WHERE sku = ? ORDER BY id", (sku,))',r:'pa',e:'sale de la base: sigue contaminado'},
+  {l:'producto',c:'f"<li><b>{html.escape(a)}</b>: {esc(t)}</li>"',r:'su',def:'D2',que:'HTML: otra página, otro usuario (XSS almacenado, F2)',alt:'esc() usa html.escape'}]},
+ n:{n:'nueva en /cuenta/direccion',pasos:[
+  {l:'do_GET',c:'q = dict(urllib.parse.parse_qsl(url.query))',r:'fu',e:'fuente: la URL'},
+  {l:'do_GET',c:'return self.cambiar_direccion(q.get("nueva", ""))',r:'pa',e:'un GET que cambia el estado (F3)'},
+  {l:'cambiar_direccion',c:'escribir("UPDATE usuarios SET direccion = ? WHERE id = ?", (nueva, self._usuario[0]))',r:'su',def:null,que:'SQL: ya parametrizado; el dato queda guardado'},
+  {l:'cuenta',c:'f"<p>Rol: {u[2]} · Dirección de envío: {esc(u[3])}</p>"',r:'su',def:'D2',que:'HTML: la dirección guardada se imprime sin codificar',alt:'esc() usa html.escape'}]},
+ u:{n:'url en POST /importar-imagen',pasos:[
+  {l:'formulario',c:'return dict(urllib.parse.parse_qsl(self.rfile.read(largo).decode("utf-8")))',r:'fu',e:'fuente: el cuerpo de la petición'},
+  {l:'do_POST',c:'return self.importar_imagen(datos.get("url", ""))',r:'pa',e:'sin validar'},
+  {l:'importar_imagen',c:'if partes.scheme not in ("http", "https"):',r:'pa',e:'validación débil: no mira el destino'},
+  {l:'importar_imagen',c:'with urllib.request.urlopen(url, timeout=3) as r:',r:'su',def:'D3',que:'RED: el servidor pide la URL del atacante (SSRF, F4)',alt:'importar_imagen: solo https://imagenes.tienda.ejemplo.com'},
+  {l:'importar_imagen',c:'f"<pre>{html.escape(contenido)}</pre>"',r:'su',def:null,que:'HTML: la respuesta ya se codifica'}]},
+ a:{n:'archivo en GET /descargas',pasos:[
+  {l:'do_GET',c:'q = dict(urllib.parse.parse_qsl(url.query))',r:'fu',e:'fuente: la URL'},
+  {l:'do_GET',c:'contenido = leer_archivo_simulado(q.get("archivo", ""))',r:'pa',e:'sin validar'},
+  {l:'leer_archivo_simulado',c:'ruta = os.path.normpath("/srv/tienda/descargas/" + nombre).replace("\\\\", "/")',r:'su',def:'D3',que:'ARCHIVO: .. sube de carpeta (recorrido de rutas, F5)',alt:'leer_archivo_simulado: re.fullmatch(r"factura-\\d{5}\\.txt", nombre), y en do_GET, que la factura sea de tu pedido'}]},
+ s:{n:'la cookie sesion',pasos:[
+  {l:'usuario_actual',c:'m = re.search(r"sesion=([^;]+)", galleta)',r:'fu',e:'fuente: una cabecera que pone el navegador'},
+  {l:'usuario_actual',c:'uid = int(base64.b64decode(m.group(1)).decode())',r:'pa',e:'el dato decide quién eres'},
+  {l:'usuario_actual',c:'filas = consultar("SELECT id, usuario, rol, direccion FROM usuarios WHERE id = ?", (uid,))',r:'su',def:null,que:'SQL: ya parametrizado, no hay inyección'},
+  {l:'usuario_actual',c:'return filas[0] if filas else None',r:'su',def:'D4',que:'IDENTIDAD: el servidor da por buena una sesión inventada (F8)',alt:'usuario_actual: uid = SESIONES.get(token) (token al azar)'}]}
+};
+let fuente='q',def={D1:false,D2:false,D3:false,D4:false},k=0;
+function botones(){
+  const a=$('#c6l2-fu');a.textContent='';
+  Object.keys(FUENTES).forEach(id=>{const b=document.createElement('button');b.type='button';b.textContent=FUENTES[id].n;b.setAttribute('aria-pressed',fuente===id?'true':'false');
+    b.addEventListener('click',()=>{fuente=id;k=0;pinta();});a.appendChild(b);});
+  const d=$('#c6l2-de');d.textContent='';
+  DEF.forEach(([id,n])=>{const b=document.createElement('button');b.type='button';b.textContent=id+' · '+n;b.setAttribute('aria-pressed',def[id]?'true':'false');
+    b.addEventListener('click',()=>{def[id]=!def[id];pinta();});d.appendChild(b);});
+}
+function estado(p){
+  if(p.r==='su'){
+    if(p.def===null)return{c:'ok',e:'ya seguro: '+p.que};
+    if(def[p.def])return{c:'bl',e:'BLOQUEADO por '+p.def+' · '+p.que};
+    return{c:'su',e:'ALCANZADO · '+p.que};
+  }
+  return{c:p.r==='fu'?'fu':'co',e:p.e};
+}
+function pinta(){
+  botones();
+  const F=FUENTES[fuente],cod=$('#c6l2-cod');cod.textContent='';
+  F.pasos.forEach((p,i)=>{
+    const f=document.createElement('div');f.className='c6l2-lin';f.setAttribute('role','listitem');
+    const rev=i<k;
+    const es=rev?estado(p):{c:'of',e:rev?'':''};
+    f.classList.add(es.c);
+    const a=document.createElement('span');a.className='c6l2-n';a.textContent=p.l;
+    const b=document.createElement('span');b.textContent=p.c;
+    const c=document.createElement('span');c.className='c6l2-e';c.textContent=rev?es.e:'';
+    f.appendChild(a);f.appendChild(b);f.appendChild(c);cod.appendChild(f);
+  });
+  let su=0,al=0,bl=0,ya=0;
+  F.pasos.forEach((p,i)=>{if(p.r==='su'&&i<k){su++;const e=estado(p);if(e.c==='su')al++;else if(e.c==='bl')bl++;else ya++;}});
+  const tot=F.pasos.filter(p=>p.r==='su').length;
+  let t;
+  if(k===0)t='La fuente es '+F.n+'. Todavía no se siguió ningún paso: pulsa «Paso».';
+  else if(k<F.pasos.length)t='Paso '+k+' de '+F.pasos.length+': el dato viaja por la función «'+F.pasos[k-1].l+'».';
+  else t='Recorrido completo de «'+F.n+'»: llega a '+tot+' sumideros. '+al+' alcanzado'+(al===1?'':'s')+' (hay una falla), '+bl+' bloqueado'+(bl===1?'':'s')+' por tus defensas y '+ya+' que el código ya cierra.';
+  $('#c6l2-out').innerHTML='<span></span>';$('#c6l2-out').firstChild.textContent=t;
+  const ult=k>0?F.pasos[k-1]:null;
+  $('#c6l2-nota').textContent=(ult&&ult.alt&&def[ult.def])?'Así queda en el modo seguro: '+ult.alt:'';
+}
+$('#c6l2-paso').addEventListener('click',()=>{if(k<FUENTES[fuente].pasos.length)k++;pinta();});
+$('#c6l2-todo').addEventListener('click',()=>{k=FUENTES[fuente].pasos.length;pinta();});
+$('#c6l2-rs').addEventListener('click',()=>{k=0;def={D1:false,D2:false,D3:false,D4:false};fuente='q';pinta();});
+pinta();
+})();
+</script>
+<script>
+(function(){
+const raiz=document.querySelector('[id="06-lab-1"]');
+const $=s=>raiz.querySelector(s);
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+const PREF=[67,85,80,45]; // "CUP-"
+const ARISTAS=['corto','pref0','pref1','pref2','pref3','pref-ok','tipo-P','tipo-F','tipo-mal','g1-mal','g1-ok','desc-mal','desc-ok','g2-mal','g2-ok','largo-mal','largo-ok','g3-mal','g3-ok','lote-corto','lote-ok','DESBORDE'];
+const esDig=b=>b>=48&&b<=57;
+function analiza(d){
+  const e=[];let n=d.length;
+  if(n<12){e.push('corto');return{e,r:'rechazado: entrada demasiado corta'};}
+  for(let i=0;i<4;i++)if(d[i]!==PREF[i]){e.push('pref'+i);return{e,r:'rechazado: no empieza con CUP-'};}
+  e.push('pref-ok');
+  if(d[4]===80)e.push('tipo-P');else if(d[4]===70)e.push('tipo-F');else{e.push('tipo-mal');return{e,r:'rechazado: tipo distinto de P o F'};}
+  if(d[5]!==45){e.push('g1-mal');return{e,r:'rechazado: falta el guion tras el tipo'};}
+  e.push('g1-ok');
+  if(!(esDig(d[6])&&esDig(d[7]))){e.push('desc-mal');return{e,r:'rechazado: el descuento no son 2 dígitos'};}
+  e.push('desc-ok');
+  if(d[8]!==45){e.push('g2-mal');return{e,r:'rechazado: falta el guion tras el descuento'};}
+  e.push('g2-ok');
+  if(!(esDig(d[9])&&esDig(d[10]))){e.push('largo-mal');return{e,r:'rechazado: el largo del lote no son 2 dígitos'};}
+  e.push('largo-ok');
+  if(d[11]!==45){e.push('g3-mal');return{e,r:'rechazado: falta el guion tras el largo'};}
+  e.push('g3-ok');
+  const desc=(d[6]-48)*10+(d[7]-48),largo=(d[9]-48)*10+(d[10]-48);
+  if(n-12<largo){e.push('lote-corto');return{e,r:'rechazado: el lote es más corto que el largo declarado'};}
+  e.push('lote-ok');
+  if(largo>8){e.push('DESBORDE');return{e,crash:{largo,n},r:'stack-buffer-overflow: se copian '+largo+' bytes en lote[8]'};}
+  return{e,r:'cupón válido: '+(d[4]===80?desc+' % de descuento':desc+' USD de descuento')+', lote de '+largo+' bytes'};
+}
+const INTERES=[0,1,45,48,57,65,67,70,80,85,255,57,48];
+const DICC=[[67,85,80,45],[45],[80],[70],[48,57]];
+function muta(base,corp,rnd,dicc){
+  let d=base.slice();const k=1+Math.floor(rnd()*3);
+  for(let j=0;j<k;j++){
+    const t=Math.floor(rnd()*(dicc?9:8));
+    if(t===0&&d.length){const p=Math.floor(rnd()*d.length);d[p]^=1<<Math.floor(rnd()*8);}
+    else if(t===1&&d.length){d[Math.floor(rnd()*d.length)]=Math.floor(rnd()*256);}
+    else if(t===2&&d.length){d[Math.floor(rnd()*d.length)]=INTERES[Math.floor(rnd()*INTERES.length)];}
+    else if(t===3&&d.length<64){d.splice(Math.floor(rnd()*(d.length+1)),0,Math.floor(rnd()*256));}
+    else if(t===4&&d.length>1){d.splice(Math.floor(rnd()*d.length),1);}
+    else if(t===5&&d.length<64){const o=corp[Math.floor(rnd()*corp.length)].d;const a=Math.floor(rnd()*(o.length+1));d=d.slice(0,Math.floor(rnd()*(d.length+1))).concat(o.slice(a));}
+    else if(t===6&&d.length<56){const p=Math.floor(rnd()*(d.length+1)),m=1+Math.floor(rnd()*8);const x=INTERES[Math.floor(rnd()*INTERES.length)];for(let i=0;i<m;i++)d.splice(p,0,x);}
+    else if(t===7&&d.length){const p=Math.floor(rnd()*d.length);d[p]=(d[p]+(rnd()<.5?1:255)+(rnd()<.5?0:Math.floor(rnd()*35)))&255;}
+    else if(t===8&&d.length<60){const tk=DICC[Math.floor(rnd()*DICC.length)];const p=Math.floor(rnd()*(d.length+1));d.splice(p,0,...tk);}
+  }
+  if(d.length>64)d=d.slice(0,64);
+  return d;
+}
+function nuevo(cfg){
+  const rnd=mulberry32(cfg.semilla);
+  const sem=cfg.semillaTxt.split('').map(c=>c.charCodeAt(0));
+  const st={cfg,rnd,execs:0,vistas:new Set(),corp:[],crash:null,hist:[],ultimo:null};
+  const r=analiza(sem);r.e.forEach(x=>st.vistas.add(x));st.corp.push({d:sem,e:r.e.length});st.execs=1;
+  st.hist.push({exec:1,nuevo:r.e.slice(),d:sem.slice()});
+  return st;
+}
+function corre(st,m){
+  for(let i=0;i<m&&!st.crash;i++){
+    const base=st.cfg.guiado?st.corp[Math.floor(st.rnd()*st.corp.length)].d:st.corp[0].d;
+    const d=muta(base,st.corp,st.rnd,st.cfg.dicc);
+    const r=analiza(d);st.execs++;st.ultimo={d,r};
+    const nuevas=r.e.filter(x=>!st.vistas.has(x));
+    if(nuevas.length){nuevas.forEach(x=>st.vistas.add(x));
+      if(st.cfg.guiado)st.corp.push({d,e:r.e.length});
+      st.hist.push({exec:st.execs,nuevo:nuevas,d:d.slice()});}
+    if(r.crash){st.crash={d,exec:st.execs,r};}
+  }
+}
+
+const NOM={'corto':'entrada de menos de 12 bytes','pref0':'el primer byte no es C','pref1':'el segundo byte no es U','pref2':'el tercer byte no es P','pref3':'el cuarto byte no es -','pref-ok':'empieza con CUP-','tipo-P':'tipo P (porcentaje)','tipo-F':'tipo F (monto fijo)','tipo-mal':'tipo distinto de P y F','g1-mal':'falta el guion tras el tipo','g1-ok':'guion tras el tipo','desc-mal':'el descuento no son dos dígitos','desc-ok':'descuento de dos dígitos','g2-mal':'falta el guion tras el descuento','g2-ok':'guion tras el descuento','largo-mal':'el largo no son dos dígitos','largo-ok':'largo de dos dígitos','g3-mal':'falta el guion tras el largo','g3-ok':'guion tras el largo','lote-corto':'el lote es más corto que el largo','lote-ok':'el lote cabe en la entrada','DESBORDE':'LA COPIA DESBORDA lote[8]'};
+const PUERTAS=[['n ≥ 12',x=>x.some(e=>e!=='corto')],['CUP-',x=>x.includes('pref-ok')],['P o F',x=>x.includes('tipo-P')||x.includes('tipo-F')],['-',x=>x.includes('g1-ok')],['descuento|2 dígitos',x=>x.includes('desc-ok')],['-',x=>x.includes('g2-ok')],['largo|2 dígitos',x=>x.includes('largo-ok')],['-',x=>x.includes('g3-ok')],['lote cabe|en la entrada',x=>x.includes('lote-ok')],['copia a|lote[8]',x=>x.includes('DESBORDE')]];
+const T=d=>d.map(b=>b>=32&&b<127?String.fromCharCode(b):'\\x'+b.toString(16).padStart(2,'0')).join('');
+function fmt(n){return String(n).replace(/\B(?=(\d{3})+(?!\d))/g,'.');}
+let st,min=null,msg='';
+function cfg(){return{semilla:+$('#c6l1-pr').value||0,semillaTxt:$('#c6l1-se').value,guiado:$('#c6l1-mo').value==='g',dicc:$('#c6l1-di').checked};}
+function reinicia(){st=nuevo(cfg());min=null;msg='Semilla probada: '+JSON.stringify($('#c6l1-se').value)+'. Pulsa «Paso» para empezar.';pinta();}
+function minimiza(d){
+  let c=d.slice(),mejora=true;
+  while(mejora){mejora=false;
+    for(let tam=Math.max(1,c.length>>1);tam>=1;tam=tam>1?tam>>1:0){
+      for(let i=0;i+tam<=c.length;){const t=c.slice(0,i).concat(c.slice(i+tam));
+        if(t.length&&analiza(t).crash){c=t;mejora=true;}else i+=tam;}
+      if(tam===1)break;}
+  }
+  return c;
+}
+function svg(){
+  const s=$('#c6l1-svg'),ns='http://www.w3.org/2000/svg';s.textContent='';
+  function el(t,a,txt){const e=document.createElementNS(ns,t);for(const k in a)e.setAttribute(k,a[k]);if(txt!=null)e.textContent=txt;s.appendChild(e);return e;}
+  const v=[...st.vistas];
+  PUERTAS.forEach((p,i)=>{
+    const f=Math.floor(i/5),c=i%5,x=14+c*148,y=24+f*92,w=130,h=56;
+    const on=p[1](v),ult=i===9;
+    el('rect',{x:x,y:y,width:w,height:h,rx:8,fill:on?(ult?'var(--warm-soft)':'var(--good-soft)'):'var(--paper)',stroke:on?(ult?'var(--warm)':'var(--good)'):'var(--line)','stroke-width':on?3:1.5,'stroke-dasharray':on?'':'5 4'});
+    const ls=p[0].split('|');
+    ls.forEach((t,j)=>el('text',{x:x+w/2,y:y+(ls.length>1?20:28)+j*16,'text-anchor':'middle','font-size':13,'font-weight':700,fill:on?'var(--ink)':'var(--muted)','font-family':'var(--f-mono)'},t));
+    el('text',{x:x+w/2,y:y+50,'text-anchor':'middle','font-size':10,fill:'var(--muted)'},(i+1)+(on?(ult?' · alcanzada':' · superada'):' · cerrada'));
+    if(c<4)el('line',{x1:x+w,y1:y+h/2,x2:x+148,y2:y+h/2,stroke:on?'var(--good)':'var(--line)','stroke-width':2});
+  });
+  el('text',{x:14,y:16,'font-size':11,fill:'var(--muted)'},'Las compuertas del analizador, de la 1 a la 10 (la 6 sigue a la 5, y así)');
+  el('text',{x:14,y:204,'font-size':11,fill:'var(--ink)'},'Ramas distintas vistas: '+st.vistas.size+' de '+ARISTAS.length+' · ejecuciones: '+fmt(st.execs));
+}
+function pinta(){
+  svg();
+  const c=$('#c6l1-corp');c.textContent='';
+  st.corp.slice(-8).forEach(x=>{const li=document.createElement('li');li.textContent=T(x.d);c.appendChild(li);});
+  const h=$('#c6l1-hist');h.textContent='';
+  st.hist.slice(-10).forEach(x=>{const li=document.createElement('li');li.textContent='#'+fmt(x.exec)+': '+x.nuevo.map(n=>NOM[n]).join('; ');h.appendChild(li);});
+  $('#c6l1-ult').textContent=st.ultimo?T(st.ultimo.d)+'  →  '+st.ultimo.r.r:T(st.corp[0].d)+'  (la semilla)';
+  let t=msg;
+  if(st.crash){
+    t='El analizador cayó en la ejecución número '+fmt(st.crash.exec)+' con una entrada de '+st.crash.d.length+' bytes: '+T(st.crash.d)+'. '+st.crash.r.r+'.'+(min?' Minimizada: '+min.length+' bytes, '+T(min)+'.':' Pulsa «Minimizar».');
+  }
+  $('#c6l1-out').innerHTML='<span></span>';$('#c6l1-out').firstChild.textContent=t;
+  const a=$('#c6l1-asan');
+  if(st.crash){const e=min||st.crash.d;const r=analiza(e).crash;
+    a.style.display='block';
+    a.textContent='ERROR: AddressSanitizer: stack-buffer-overflow (informe escrito a mano para esta lección)\nWRITE of size '+r.largo+' en analizar_cupon, al copiar el lote\nLa variable «lote» mide 8 bytes y se intentó escribir '+r.largo+'\nEntrada que lo reproduce ('+e.length+' bytes): '+T(e)+'\nPara reproducir: ./fuzz-cupon crash-<sha1>';}
+  else a.style.display='none';
+}
+function paso(m){
+  if(st.crash){msg='Ya cayó. Pulsa «Reiniciar» para otra corrida.';pinta();return;}
+  const antes=st.vistas.size,e0=st.execs;corre(st,m);
+  if(!st.crash)msg='Se probaron '+fmt(st.execs-e0)+' entradas más ('+fmt(st.execs)+' en total): '+(st.vistas.size>antes?'se descubrieron '+(st.vistas.size-antes)+' ramas nuevas.':'ninguna rama nueva.')+' El corpus tiene '+st.corp.length+' entrada'+(st.corp.length>1?'s':'')+'.';
+  pinta();
+}
+$('#c6l1-paso').addEventListener('click',()=>paso(+$('#c6l1-px').value));
+$('#c6l1-corre').addEventListener('click',()=>{
+  if(st.crash){pinta();return;}
+  const e0=st.execs;corre(st,Math.max(0,300000-st.execs));
+  if(!st.crash)msg='Tope alcanzado: '+fmt(st.execs)+' ejecuciones sin que caiga el analizador. Ramas vistas: '+st.vistas.size+' de '+ARISTAS.length+'. Prueba la estrategia guiada o una semilla distinta.';
+  pinta();
+});
+$('#c6l1-min').addEventListener('click',()=>{if(st.crash){min=minimiza(st.crash.d);}else msg='Todavía no hay una caída que minimizar.';pinta();});
+$('#c6l1-rs').addEventListener('click',reinicia);
+['#c6l1-mo','#c6l1-se','#c6l1-pr','#c6l1-di'].forEach(k=>$(k).addEventListener('change',reinicia));
+reinicia();
+})();
+</script>
+</body>
+</html>

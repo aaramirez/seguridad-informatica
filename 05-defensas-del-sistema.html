@@ -1,0 +1,651 @@
+<!doctype html>
+<html lang="es">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-KX76XF8R');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Defensas del sistema · Seguridad informática · Seguridad informática</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Vulnerabilidades, ataques y defensas en el software, la web, las redes y los sistemas: modelo de amenazas, errores de memoria y su explotación, inyección, autenticación, privilegios, cadena de suministro, *fuzzing* y respuesta a incidentes.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400;1,8..60,600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous" referrerpolicy="no-referrer">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KX76XF8R"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<div class="wrap" data-page="defensas-del-sistema">
+<header class="topbar"><a class="brand" href="index.html">Seguridad <b>informática</b></a><span class="eyebrow">Curso visual e interactivo · Computación</span><a class="al-sitio" href="https://aaramirez.github.io/">← Todos los cursos</a></header>
+<div class="layout">
+<nav class="toc" id="toc" aria-label="Ruta de aprendizaje"></nav>
+<main>
+<header class="page-head"><span class="num">CAPÍTULO 05 DE 14</span><h1>Defensas del sistema: canarios, ASLR, NX y lenguajes seguros</h1><p class="lede">El capítulo 4 terminó con un binario de la tienda que se rendía a tres exploits. Este explica por qué un programa compilado hoy casi nunca se rinde así: el compilador, el sistema operativo y el procesador ponen, cada uno, un obstáculo distinto entre el error y el control. Recorres cada defensa por lo que le quita al atacante (el valor que necesitaba conocer, el permiso que necesitaba tener, el salto que necesitaba dar), mides con números cuánto cuesta vencerla, y terminas con la lección que más se repite en la seguridad: ninguna basta sola, y la más barata de todas es no tener el error.</p></header>
+<p class="aviso-curado" role="note">El material de Computación está en proceso de curado: puede tener errores.</p>
+<section><h2>Canarios de pila</h2><div class="prose"><p>En los capítulos <a href="03-errores-de-memoria.html">3</a> y <a href="04-explotacion.html">4</a> el atacante tenía una vía fácil: el búfer <code>nombre</code> de <code>etiqueta.c</code> está justo debajo de la dirección de retorno, y escribir de más la pisa. Las defensas de este capítulo no arreglan el error (copiar sin mirar el largo sigue estando mal), sino que <b>suben el costo de aprovecharlo</b>. Empiezan por la más antigua.</p></div><div class="analogia"><b>Imagínalo así</b><p>En las minas de carbón se llevaba un canario enjaulado: si el aire se volvía venenoso, el pájaro caía antes que los mineros y daba tiempo de salir. El <b>canario de pila</b> (<i>stack canary</i>, también <i>stack cookie</i>) es un valor secreto que el compilador deja entre el búfer y la dirección de retorno. Para llegar a la dirección de retorno, un desbordamiento contiguo tiene que pisar al canario; si al terminar la función el canario cambió, el programa sabe que algo escribió de más y se detiene <b>antes</b> de usar la dirección de retorno.</p></div><div class="prose"><p>La idea es de Crispin Cowan y sus colegas, con una herramienta llamada StackGuard (USENIX Security, 1998). Hoy la traen todos los compiladores: GCC (<i>GNU Compiler Collection</i>) y Clang con <code>-fstack-protector</code>, Visual C++ con <code>/GS</code>. El mecanismo tiene tres pasos, que el compilador agrega solo:</p><ol class="steps"><li><span><b>Prólogo</b> (<i>prologue</i>): al entrar en la función, copia el valor de referencia a la pila, entre las variables locales y el <code>rbp</code> guardado. En x86-64 con glibc ese valor vive en el almacenamiento local del hilo, en <code>fs:0x28</code>, y el sistema lo sortea al arrancar cada proceso.</span></li><li><span><b>Cuerpo</b>: la función corre. Si el error se dispara, la escritura de más cruza el canario.</span></li><li><span><b>Epílogo</b> (<i>epilogue</i>): antes de <code>ret</code>, compara el canario de la pila con el de referencia. Si difieren, llama a <code>__stack_chk_fail</code>, que imprime <code>*** stack smashing detected ***</code> y aborta el proceso.</span></li></ol></div><figure class="fig fig-esquema" id="05-diagrama-1"><div class="lienzo"><svg viewBox="0 0 860 430" style="min-width:760px" role="img" aria-label="El marco de pila de imprimir_etiqueta sin canario y con canario, con direcciones altas arriba. Sin canario, de arriba abajo: dirección de retorno en el byte 40, rbp guardado en el 32 y el búfer nombre en los bytes 0 a 31 en cuatro celdas de 8 bytes. Con canario hay una celda más, entre el búfer y el rbp guardado: el canario ocupa los bytes 32 a 39, el rbp guardado pasa al 40 y la dirección de retorno al 48. Un desbordamiento contiguo que llegue al retorno atraviesa el canario." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="s51-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="s51-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="s51-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="s51-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="s51-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">EL MARCO DE imprimir_etiqueta (x86-64, MODELO DEL CURSO)</text>
+<text x="20" y="40" class="t t-s t-m" text-anchor="start">direcciones altas arriba · desplazamientos en bytes desde el inicio de nombre</text>
+<text x="210" y="68" class="t t-b" text-anchor="middle">Sin canario</text>
+<rect x="60" y="80" width="300" height="34" rx="6" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:3"/>
+<text x="50" y="102" class="t t-s t-mono t-m" text-anchor="end">+40</text>
+<text x="210" y="102" class="t t-b" text-anchor="middle">dirección de retorno</text>
+<rect x="60" y="120" width="300" height="34" rx="6" style="fill:var(--paper);stroke:var(--line);stroke-width:2"/>
+<text x="50" y="142" class="t t-s t-mono t-m" text-anchor="end">+32</text>
+<text x="210" y="142" class="t" text-anchor="middle">rbp guardado</text>
+<rect x="60" y="160" width="300" height="34" rx="6" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.5"/>
+<text x="50" y="182" class="t t-s t-mono t-m" text-anchor="end">+24</text>
+<text x="210" y="182" class="t" text-anchor="middle">nombre [24..31]</text>
+<rect x="60" y="200" width="300" height="34" rx="6" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.5"/>
+<text x="50" y="222" class="t t-s t-mono t-m" text-anchor="end">+16</text>
+<text x="210" y="222" class="t" text-anchor="middle">nombre [16..23]</text>
+<rect x="60" y="240" width="300" height="34" rx="6" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.5"/>
+<text x="50" y="262" class="t t-s t-mono t-m" text-anchor="end">+8</text>
+<text x="210" y="262" class="t" text-anchor="middle">nombre [8..15]</text>
+<rect x="60" y="280" width="300" height="34" rx="6" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.5"/>
+<text x="50" y="302" class="t t-s t-mono t-m" text-anchor="end">+0</text>
+<text x="210" y="302" class="t" text-anchor="middle">nombre [0..7]</text>
+<text x="640" y="68" class="t t-b" text-anchor="middle">Con canario</text>
+<rect x="490" y="80" width="300" height="34" rx="6" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:3"/>
+<text x="480" y="102" class="t t-s t-mono t-m" text-anchor="end">+48</text>
+<text x="640" y="102" class="t t-b" text-anchor="middle">dirección de retorno</text>
+<rect x="490" y="120" width="300" height="34" rx="6" style="fill:var(--paper);stroke:var(--line);stroke-width:2"/>
+<text x="480" y="142" class="t t-s t-mono t-m" text-anchor="end">+40</text>
+<text x="640" y="142" class="t" text-anchor="middle">rbp guardado</text>
+<rect x="490" y="160" width="300" height="34" rx="6" style="fill:var(--good-soft);stroke:var(--good);stroke-width:3"/>
+<text x="480" y="182" class="t t-s t-mono t-m" text-anchor="end">+32</text>
+<text x="640" y="182" class="t t-b" text-anchor="middle">canario (byte bajo 0x00)</text>
+<rect x="490" y="200" width="300" height="34" rx="6" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.5"/>
+<text x="480" y="222" class="t t-s t-mono t-m" text-anchor="end">+24</text>
+<text x="640" y="222" class="t" text-anchor="middle">nombre [24..31]</text>
+<rect x="490" y="240" width="300" height="34" rx="6" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.5"/>
+<text x="480" y="262" class="t t-s t-mono t-m" text-anchor="end">+16</text>
+<text x="640" y="262" class="t" text-anchor="middle">nombre [16..23]</text>
+<rect x="490" y="280" width="300" height="34" rx="6" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.5"/>
+<text x="480" y="302" class="t t-s t-mono t-m" text-anchor="end">+8</text>
+<text x="640" y="302" class="t" text-anchor="middle">nombre [8..15]</text>
+<rect x="490" y="320" width="300" height="34" rx="6" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.5"/>
+<text x="480" y="342" class="t t-s t-mono t-m" text-anchor="end">+0</text>
+<text x="640" y="342" class="t" text-anchor="middle">nombre [0..7]</text>
+<line x1="375" y1="100" x2="375" y2="306" style="stroke:var(--warm);stroke-width:2" marker-end="url(#s51-w)"/>
+<text x="385" y="205" class="t t-s t-b" text-anchor="start" style="fill:var(--warm);">40 bytes</text>
+<text x="385" y="220" class="t t-s t-m" text-anchor="start">hasta el</text>
+<text x="385" y="234" class="t t-s t-m" text-anchor="start">retorno</text>
+<line x1="805" y1="100" x2="805" y2="346" style="stroke:var(--warm);stroke-width:2" marker-end="url(#s51-w)"/>
+<text x="815" y="225" class="t t-s t-b" text-anchor="start" style="fill:var(--warm);">48</text>
+<text x="815" y="239" class="t t-s t-m" text-anchor="start">bytes</text>
+<text x="430" y="400" class="t t-s t-m" text-anchor="middle">la pila crece hacia abajo; un desbordamiento escribe hacia arriba</text>
+<text x="430" y="418" class="t t-s t-b" text-anchor="middle" style="fill:var(--good);">con canario, llegar al retorno obliga a pisar la celda verde</text>
+</svg></div><figcaption><b>El marco de <code>imprimir_etiqueta</code> sin y con canario</b> (modelo del curso, x86-64, direcciones altas arriba). Sin canario, la dirección de retorno está 40 bytes por encima del inicio de <code>nombre</code>. Con canario, el compilador mete 8 bytes entre el búfer y el <code>rbp</code> guardado: el canario ocupa los bytes 32 a 39 y la dirección de retorno pasa a los bytes 48 a 55. Todo desbordamiento contiguo que llegue al retorno atraviesa el canario. Las cifras exactas cambian con el compilador y se miden con <code>gdb</code>.</figcaption></figure><figure class="fig fig-flujo" id="05-diagrama-2"><div class="lienzo"><svg viewBox="0 0 900 450" style="min-width:760px" role="img" aria-label="Secuencia del canario en el tiempo, con tres participantes: la función imprimir_etiqueta, la pila y el procedimiento __stack_chk_fail. Uno: el prólogo copia el valor de referencia fs:0x28 a la pila, entre el búfer y el rbp guardado. Dos: memcpy copia un nombre más largo que el búfer y pisa el canario. Tres: el epílogo compara el canario de la pila con el de referencia y son distintos. Cuatro: la función llama a __stack_chk_fail, que imprime stack smashing detected y aborta el proceso, y el ret nunca se ejecuta. Abajo, con un nombre que cabe, el canario queda intacto y la función vuelve con normalidad." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="s52-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="s52-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="s52-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="s52-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="s52-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">EL CANARIO, PASO A PASO</text>
+<rect x="40" y="36" width="220" height="46" rx="6" style="fill:var(--card);stroke:var(--line);stroke-width:2"/>
+<text x="150" y="56" class="t t-b t-mono" text-anchor="middle">imprimir_etiqueta</text>
+<text x="150" y="73" class="t t-s t-m" text-anchor="middle">la función</text>
+<line x1="150" y1="82" x2="150" y2="340" style="stroke:var(--muted);stroke-width:1" stroke-dasharray="4 4"/>
+<rect x="340" y="36" width="220" height="46" rx="6" style="fill:var(--card);stroke:var(--line);stroke-width:2"/>
+<text x="450" y="56" class="t t-b t-mono" text-anchor="middle">la pila</text>
+<text x="450" y="73" class="t t-s t-m" text-anchor="middle">canario entre búfer y rbp</text>
+<line x1="450" y1="82" x2="450" y2="340" style="stroke:var(--muted);stroke-width:1" stroke-dasharray="4 4"/>
+<rect x="640" y="36" width="220" height="46" rx="6" style="fill:var(--card);stroke:var(--line);stroke-width:2"/>
+<text x="750" y="56" class="t t-b t-mono" text-anchor="middle">__stack_chk_fail</text>
+<text x="750" y="73" class="t t-s t-m" text-anchor="middle">rutina de la biblioteca C</text>
+<line x1="750" y1="82" x2="750" y2="340" style="stroke:var(--muted);stroke-width:1" stroke-dasharray="4 4"/>
+<line x1="150" y1="112" x2="450" y2="112" style="stroke:var(--accent);stroke-width:2" marker-end="url(#s52-a)"/>
+<text x="300" y="104" class="t t-s" text-anchor="middle" style="fill:var(--accent);">① prólogo: copia fs:0x28 a la pila</text>
+<line x1="150" y1="160" x2="450" y2="160" style="stroke:var(--warm);stroke-width:2" marker-end="url(#s52-w)"/>
+<text x="300" y="152" class="t t-s" text-anchor="middle" style="fill:var(--warm);">② memcpy de 61 bytes en nombre[32]</text>
+<text x="300" y="176" class="t t-s t-m" text-anchor="middle">pisa el canario (y lo que sigue)</text>
+<line x1="450" y1="214" x2="150" y2="214" style="stroke:var(--accent);stroke-width:2" marker-end="url(#s52-a)"/>
+<text x="300" y="206" class="t t-s" text-anchor="middle" style="fill:var(--accent);">③ epílogo: lee el canario</text>
+<text x="300" y="230" class="t t-s t-b" text-anchor="middle" style="fill:var(--warm);">¿es igual a fs:0x28?  no</text>
+<line x1="150" y1="274" x2="750" y2="274" style="stroke:var(--warm);stroke-width:2" marker-end="url(#s52-w)"/>
+<text x="450" y="266" class="t t-s" text-anchor="middle" style="fill:var(--warm);">④ llama a __stack_chk_fail</text>
+<text x="750" y="296" class="t t-s t-b" text-anchor="middle" style="fill:var(--warm);">imprime «stack smashing detected»</text>
+<text x="750" y="312" class="t t-s t-b" text-anchor="middle" style="fill:var(--warm);">y aborta el proceso</text>
+<text x="150" y="296" class="t t-s t-b" text-anchor="middle" style="fill:var(--good);">el ret nunca se ejecuta</text>
+<rect x="20" y="360" width="860" height="70" rx="6" style="fill:var(--good-soft);stroke:var(--good);stroke-width:2"/>
+<text x="450" y="382" class="t t-b" text-anchor="middle">Con un nombre que cabe (por ejemplo «Renata Ortiz»)</text>
+<text x="450" y="402" class="t t-s" text-anchor="middle">② no llega al canario → ③ la comparación da «iguales» → el ret vuelve a main con normalidad</text>
+<text x="450" y="418" class="t t-s t-m" text-anchor="middle">costo: unas pocas instrucciones por llamada</text>
+</svg></div><figcaption><b>Qué pasa con el canario, en el tiempo.</b> El prólogo copia el valor de referencia a la pila. La función copia el nombre, con un largo que desborda el búfer y pisa el canario. En el epílogo la comparación falla y el programa llama a <code>__stack_chk_fail</code> en vez de ejecutar <code>ret</code>: el control del atacante no llega a ejecutarse. Abajo, el mismo recorrido con una entrada que cabe: el canario intacto y el retorno normal.</figcaption></figure><div class="prose"><p>En el modelo del curso, con el canario puesto los desplazamientos desde <code>nombre</code> son: búfer en los bytes 0 a 31, <b>canario en el 32 a 39</b>, <code>rbp</code> guardado en el 40 a 47 y dirección de retorno en el <b>48 a 55</b>. En la figura 1 se ve por qué las tres clases de ataque del capítulo anterior (volver a una función del programa, inyectar código, encadenar fragmentos) quedan igual de frenadas: las tres empiezan por el mismo desbordamiento, que ahora delata.</p><p>El canario trae dos detalles de diseño que merecen explicación:</p><ul><li><b>Su byte bajo es <code>0x00</code>.</b> Las funciones de cadenas de C (<code>strcpy</code>, <code>gets</code>) se detienen en el primer cero. Un canario que empieza en cero hace que un desbordamiento por cadena no pueda <i>reescribirlo</i> con su valor verdadero a la vez que sigue copiando. Los otros siete bytes son azar: 56 bits.</li><li><b>No protege todas las funciones.</b> <code>-fstack-protector</code> solo pone canario en funciones con arreglos de caracteres de 8 bytes o más (o que llaman a <code>alloca</code>); <code>-fstack-protector-strong</code> lo extiende a cualquier función con un arreglo local o que toma la dirección de una variable local; <code>-fstack-protector-all</code> protege todas; <code>-fstack-protector-explicit</code> solo las marcadas. Cuesta unas pocas instrucciones por llamada, por eso las distribuciones usan <code>strong</code> como compromiso. El compilador también <b>reordena</b> las variables locales para que los arreglos queden justo debajo del canario: un desbordamiento no alcanza a pisar un puntero o una bandera local sin pasar por él.</li></ul><p><b>Dónde falla un canario.</b> Detecta una escritura contigua que cruza el valor, y detecta tarde, al volver de la función. No ayuda cuando:</p><ul><li>el atacante <b>lee</b> el canario con otra falla (como la cadena de formato <code>printf(nombre)</code> del propio binario de la tienda, que permite leer la pila) y lo reescribe con su valor correcto;</li><li>la escritura <b>no es contigua</b> y salta el canario (por ejemplo, una escritura a una dirección que el atacante elige);</li><li>el error está en el montículo (<i>heap</i>, la memoria que el programa pide mientras corre) y no en la pila, o la función no tenía canario;</li><li>un servidor <b>bifurca procesos</b> (<code>fork</code>) para atender cada cliente y los hijos heredan el mismo canario: el atacante puede ir probando valores y mirando cuál no mata al hijo, byte por byte, con a lo sumo <span class="math">7 \times 256 = 1.792</span> intentos en vez de <span class="math">2^{56}</span>. La defensa es volver a ejecutar el programa (<code>exec</code>) en cada hijo, o vigilar las caídas repetidas.</li></ul></div></section>
+<section><h2>Memoria no ejecutable (NX, DEP y W^X)</h2><div class="prose"><p>El segundo obstáculo ataca otro supuesto: que lo que el atacante escribe en la pila se pueda <b>ejecutar</b>. Los procesadores x86 antiguos no distinguían entre «datos» y «código»; cualquier página legible era ejecutable. Un exploit solo tenía que copiar sus instrucciones en el búfer y saltar allí (el <i>shellcode</i> y el trineo de NOP del capítulo 4).</p><p>La regla que lo cierra se llama <b>W^X</b> («escribir o ejecutar», <i>write xor execute</i>): una página de memoria puede ser escribible o ejecutable, nunca ambas. El hardware la hace cumplir con un bit en cada entrada de la tabla de páginas: <b>NX</b> (<i>no-execute</i>, de AMD, con los Opteron y Athlon 64 de 2003) o <b>XD</b> (<i>execute disable</i>, el nombre de Intel desde 2004). Los sistemas lo adoptaron entre 2003 y 2004: OpenBSD con W^X, Linux con PaX y Exec Shield, Windows con DEP (<i>data execution prevention</i>, en XP SP2). La mecánica en el sistema operativo, el bit en la tabla de páginas y su papel en el arranque, está en <a href="https://aaramirez.github.io/sistemas-operativos/14-seguridad-del-sistema.html" target="_blank" rel="noopener">Sistemas operativos</a>; aquí interesa qué le quita al atacante.</p></div><figure class="fig fig-esquema" id="05-diagrama-3"><div class="lienzo"><svg viewBox="0 0 900 470" style="min-width:800px" role="img" aria-label="Permisos del mapa de memoria con NX, y dos ejecuciones con direcciones al azar. Izquierda: de arriba abajo, la pila (lectura y escritura, no ejecutable: saltar allí falla), las bibliotecas (lectura y ejecución para el código), el montículo y los datos (lectura y escritura, no ejecutables) y el código del programa (lectura y ejecución). Derecha: dos ejecuciones del mismo programa en las que la pila, las bibliotecas, el montículo y, si es de posición independiente, el programa aparecen en posiciones distintas; la entrada de las bibliotecas es de 28 bits en x86-64 y de 8 en 32 bits." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="s53-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="s53-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="s53-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="s53-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="s53-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">NX: QUÉ SE PUEDE EJECUTAR · DIRECCIONES AL AZAR: DÓNDE ESTÁ CADA COSA</text>
+<text x="20" y="44" class="t t-b" text-anchor="start">Permisos (con NX)</text>
+<rect x="20" y="56" width="300" height="50" rx="6" style="fill:var(--good-soft);stroke:var(--good);stroke-width:2"/>
+<text x="170" y="78" class="t t-b" text-anchor="middle">pila</text>
+<text x="170" y="96" class="t t-s t-mono" text-anchor="middle">rw-  no ejecutable</text>
+<rect x="20" y="114" width="300" height="50" rx="6" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:2"/>
+<text x="170" y="136" class="t t-b" text-anchor="middle">bibliotecas (libc)</text>
+<text x="170" y="154" class="t t-s t-mono" text-anchor="middle">código r-x · datos rw-</text>
+<rect x="20" y="172" width="300" height="50" rx="6" style="fill:var(--good-soft);stroke:var(--good);stroke-width:2"/>
+<text x="170" y="194" class="t t-b" text-anchor="middle">montículo</text>
+<text x="170" y="212" class="t t-s t-mono" text-anchor="middle">rw-  no ejecutable</text>
+<rect x="20" y="230" width="300" height="50" rx="6" style="fill:var(--good-soft);stroke:var(--good);stroke-width:2"/>
+<text x="170" y="252" class="t t-b" text-anchor="middle">datos del programa</text>
+<text x="170" y="270" class="t t-s t-mono" text-anchor="middle">rw-  no ejecutable</text>
+<rect x="20" y="288" width="300" height="50" rx="6" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:2"/>
+<text x="170" y="310" class="t t-b" text-anchor="middle">código del programa</text>
+<text x="170" y="328" class="t t-s t-mono" text-anchor="middle">r-x  no escribible</text>
+<path d="M326 82 C 350 82, 350 130, 326 130" fill="none" style="stroke:var(--warm);stroke-width:2"/>
+<text x="345" y="78" class="t t-s t-b" text-anchor="start" style="fill:var(--warm);">saltar aquí:</text>
+<text x="345" y="92" class="t t-s t-b" text-anchor="start" style="fill:var(--warm);">segfault</text>
+<text x="430" y="44" class="t t-b" text-anchor="start">Con direcciones al azar: dos ejecuciones del mismo programa</text>
+<text x="560" y="66" class="t t-s t-b" text-anchor="middle">ejecución 1</text>
+<text x="710" y="66" class="t t-s t-b" text-anchor="middle">ejecución 2</text>
+<text x="840" y="66" class="t t-s t-b" text-anchor="end">azar</text>
+<rect x="480" y="74" width="300" height="340" rx="6" style="fill:var(--card);stroke:var(--line);stroke-width:1"/>
+<line x1="635" y1="74" x2="635" y2="414" style="stroke:var(--muted);stroke-width:1" stroke-dasharray="3 4"/>
+<rect x="487" y="90" width="140" height="34" rx="6" style="fill:var(--good-soft);stroke:var(--good);stroke-width:2"/>
+<text x="557" y="112" class="t t-s t-b" text-anchor="middle">pila</text>
+<rect x="642" y="160" width="140" height="34" rx="6" style="fill:var(--good-soft);stroke:var(--good);stroke-width:2"/>
+<text x="712" y="182" class="t t-s t-b" text-anchor="middle">pila</text>
+<rect x="487" y="170" width="140" height="34" rx="6" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:2"/>
+<text x="557" y="192" class="t t-s t-b" text-anchor="middle">bibliotecas</text>
+<rect x="642" y="100" width="140" height="34" rx="6" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:2"/>
+<text x="712" y="122" class="t t-s t-b" text-anchor="middle">bibliotecas</text>
+<rect x="487" y="250" width="140" height="34" rx="6" style="fill:var(--good-soft);stroke:var(--good);stroke-width:2"/>
+<text x="557" y="272" class="t t-s t-b" text-anchor="middle">montículo</text>
+<rect x="642" y="250" width="140" height="34" rx="6" style="fill:var(--good-soft);stroke:var(--good);stroke-width:2"/>
+<text x="712" y="272" class="t t-s t-b" text-anchor="middle">montículo</text>
+<rect x="487" y="340" width="140" height="34" rx="6" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:2"/>
+<text x="557" y="362" class="t t-s t-b" text-anchor="middle">programa</text>
+<rect x="642" y="365" width="140" height="34" rx="6" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:2"/>
+<text x="712" y="387" class="t t-s t-b" text-anchor="middle">programa</text>
+<text x="790" y="108" class="t t-s t-m" text-anchor="start">pila: su propio</text>
+<text x="790" y="122" class="t t-s t-m" text-anchor="start">azar</text>
+<text x="790" y="188" class="t t-s t-m" text-anchor="start">bibliotecas:</text>
+<text x="790" y="202" class="t t-s t-m" text-anchor="start">28 bits (x86-64)</text>
+<text x="790" y="216" class="t t-s t-m" text-anchor="start">8 bits (32 bits)</text>
+<text x="790" y="268" class="t t-s t-m" text-anchor="start">montículo:</text>
+<text x="790" y="282" class="t t-s t-m" text-anchor="start">otro azar</text>
+<text x="790" y="358" class="t t-s t-m" text-anchor="start">programa: solo si</text>
+<text x="790" y="372" class="t t-s t-m" text-anchor="start">es independiente</text>
+<text x="790" y="386" class="t t-s t-m" text-anchor="start">de la posición</text>
+<text x="630" y="440" class="t t-s t-b" text-anchor="middle" style="fill:var(--warm);">si no lo es, el programa no se mueve: abrir_bodega siempre en el mismo sitio</text>
+<text x="630" y="458" class="t t-s t-m" text-anchor="middle">las regiones se mueven en bloque: una dirección filtrada revela todas las de su región</text>
+</svg></div><figcaption><b>Permisos del mapa de memoria con NX, y dos ejecuciones con direcciones al azar.</b> Arriba: el código del programa es de lectura y ejecución (<code>r-x</code>); los datos, el montículo y la pila son de lectura y escritura (<code>rw-</code>) y <b>no ejecutables</b>; las bibliotecas traen su propio código <code>r-x</code>. Saltar a la pila provoca una falla de segmentación. Abajo: dos ejecuciones del mismo programa con las direcciones aleatorizadas. Las regiones cambian de sitio entre una y otra (pila, bibliotecas, montículo y, si el programa se compiló como ejecutable independiente de la posición, también el programa), y cada una tiene su propia cantidad de bits de azar.</figcaption></figure><div class="prose"><p>Con NX activo, saltar a código inyectado en la pila produce una <b>falla de segmentación</b> (<i>segmentation fault</i>): el procesador se niega a ejecutar. En un binario ELF (<i>Executable and Linkable Format</i>, el formato de ejecutables de Linux) el permiso de la pila está escrito en el encabezado <code>GNU_STACK</code> (<code>RW</code> normal, <code>RWE</code> si se compiló con <code>-z execstack</code>, que es la bandera con que el curso construyó el binario vulnerable). <code>checksec</code> y <code>readelf -lW</code> lo muestran.</p><p>NX <b>no</b> impide el desvío del flujo de control: el atacante puede seguir cambiando la dirección de retorno para volver a una función que ya existe (la <code>abrir_bodega</code> de la tienda) o encadenar fragmentos de código legítimo, que es justamente por qué nacieron <code>return-to-libc</code> y la programación orientada al retorno (<i>return-oriented programming</i>, ROP). La figura del <a href="04-explotacion.html">capítulo 4</a> lo mostraba: el atacante no necesita código nuevo si el que ya está alcanza. NX cierra una clase, la de inyección, y empuja a las demás hacia ataques más trabajosos.</p><p>Hay un costo legítimo: los compiladores <b>justo a tiempo</b> (<i>JIT</i>, como el de JavaScript de un navegador o el de la máquina virtual de Java) generan código en tiempo de ejecución y necesitan memoria que primero se escribe y luego se ejecuta. Lo resuelven pidiendo al sistema que cambie el permiso entre una fase y otra (<code>mprotect</code>) y no dejando ninguna página en las dos a la vez; si se les permite lo contrario, la defensa se pierde. Por eso los entornos más duros (iOS, algunos modos de Windows) restringen quién puede producir código ejecutable.</p></div></section>
+<section><h2>Aleatorización del espacio de direcciones (ASLR) y PIE</h2><div class="prose"><p>Hasta aquí el atacante conocía las direcciones: en el modelo del curso, <code>abrir_bodega</code> está siempre en <code>0x401176</code> y la biblioteca <code>libc</code> siempre en la misma base. La <b>aleatorización del espacio de direcciones</b> (<i>address space layout randomization</i>, ASLR) le quita ese conocimiento: el sistema coloca la pila, el montículo y las bibliotecas en posiciones al azar, distintas en cada ejecución, y el atacante que no conoce el destino no sabe a dónde saltar.</p><p>La idea viene de PaX (2001); Linux la incluyó desde la versión 2.6.12 (2005) y Windows desde Vista (2007). En Linux se controla con <code>/proc/sys/kernel/randomize_va_space</code> (0 apagada, 1 pila, bibliotecas y <i>vdso</i> (una página de código del núcleo que se mapea en cada proceso), 2 además el montículo; es el valor por omisión). Hay una limitación que el nombre esconde: ASLR mueve lo que <b>el sistema carga</b>; el código del propio programa solo se mueve si fue compilado como <b>PIE</b> (<i>position-independent executable</i>, ejecutable independiente de la posición, con <code>-fPIE -pie</code>). Sin PIE, el binario siempre se carga en la misma dirección base, así que <code>abrir_bodega</code> y los fragmentos de código del programa quedan fijos aunque las bibliotecas se muevan. Con PIE, todo se mueve; cuesta un poco de rendimiento, y por eso casi todas las distribuciones lo activan por omisión.</p><h3>Cuánto azar es suficiente</h3><p>La seguridad de ASLR es el número de <b>bits de entropía</b> (<i>entropy</i>): si la base de una región puede caer en <span class="math">N = 2^b</span> posiciones equiprobables, un atacante que adivina a ciegas acierta con probabilidad <span class="math">1/2^b</span>. Lo que importa es cuántos intentos le cuesta. Hay dos situaciones, y el laboratorio las distingue:</p><ul><li><b>La disposición se conserva entre intentos</b> (un servidor que bifurca procesos y cada hijo hereda el mismo mapa): los intentos fallidos eliminan candidatos, y en promedio hacen falta</li></ul><div class="math-display">E[\text{intentos}] = \frac{2^b + 1}{2}</div><p>y como máximo <span class="math">2^b</span>. - <b>La disposición cambia en cada intento</b> (el programa se reinicia entero): cada intento es una moneda nueva, la probabilidad tras <span class="math">k</span> intentos es <span class="math">1-(1-2^{-b})^k</span> y el promedio es <span class="math">2^b</span>.</p><p>Los números reales, de la documentación del núcleo de Linux (opción <code>ARCH_MMAP_RND_BITS</code> en el código del núcleo, y <code>vm.mmap_rnd_bits</code> en <code>sysctl</code>): en <b>x86-64 el valor mínimo y por omisión es de 28 bits</b> para las asignaciones con <code>mmap</code> (el máximo configurable es 32), y en <b>32 bits</b> y en los procesos de 32 bits sobre un núcleo de 64 el valor por omisión es de <b>8 bits</b> (el máximo, 16). Son bits de la dirección de la página: ASLR mueve en múltiplos de 4 KiB.</p><p>La cifra clásica de que <b>poco azar no sirve</b> es el artículo de Hovav Shacham y otros (ACM CCS, 2004): sobre PaX ASLR en 32 bits, la base de las bibliotecas tenía 16 bits de entropía, o sea <span class="math">2^{16} = 65.536</span> posiciones y 32.768 intentos en promedio. Su ataque contra un servidor Apache que bifurcaba procesos tardó <b>216 segundos en promedio</b> para abrir una sesión remota; con 32.768 intentos, equivale a unos 150 intentos por segundo (32.768 / 216 ≈ 152). Además mostraron que volver a aleatorizar con más frecuencia agrega a lo sumo 1 bit. Concluyeron que en 32 bits ASLR de ese estilo solo frenaba la propagación de los gusanos.</p></div><div class="lab" id="05-lab-2"><div class="lab-title"><span class="tag">Laboratorio</span><h3>ASLR en números: mueve los bits de entropía y mira cuántos intentos necesita el atacante en promedio</h3></div><p class="hint">Parte de 28 bits (el valor por omisión de x86-64) y 1.000 intentos por segundo: en promedio unos 134 millones de intentos, 37 horas, y una probabilidad de 0,0004 % con 1.000 intentos. Pulsa «16 bits: PaX en 32 bits», elige 150 intentos por segundo y mira el promedio de unos 218 segundos, cerca de los 216 que midieron Shacham y otros. Baja a 8 bits: en menos de un segundo el atacante gana. Cambia a «cada intento arranca con una disposición nueva» y compara las dos curvas. Marca la fuga de información: los bits dejan de importar, porque el atacante ya conoce la dirección.</p><style>
+[id="05-lab-2"] .c5l2-rot{font:700 .7rem var(--f-display);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);display:block;margin:6px 0 4px}
+[id="05-lab-2"] .c5l2-lienzo{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:10px;margin-top:8px}
+[id="05-lab-2"] .c5l2-lienzo svg{display:block;width:100%;min-width:560px;height:auto;font-family:var(--f-display)}
+[id="05-lab-2"] .c5l2-tg{display:flex;flex-wrap:wrap;gap:6px}
+[id="05-lab-2"] .c5l2-tg button[aria-pressed="true"]{background:var(--accent-soft);border-color:var(--accent);color:var(--ink)}
+[id="05-lab-2"] select{font:500 .85rem var(--f-display);padding:4px 6px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+</style>
+<div class="ctls">
+  <div class="ctl"><label for="c5l2-b">Bits de entropía</label><output id="c5l2-b-o"></output><input type="range" id="c5l2-b" min="0" max="40" step="1" value="28"></div>
+  <div class="ctl"><label for="c5l2-k">Intentos que puede hacer el atacante (potencia de 10)</label><output id="c5l2-k-o"></output><input type="range" id="c5l2-k" min="0" max="12" step="1" value="3"></div>
+</div>
+<span class="c5l2-rot">Casos del capítulo</span>
+<div class="c5l2-tg" id="c5l2-pre" role="group" aria-label="Valores de entropía de ejemplo"></div>
+<span class="c5l2-rot">Cómo se comporta el sistema entre intento e intento</span>
+<div class="c5l2-tg" id="c5l2-mo" role="group" aria-label="Modo de aleatorización"></div>
+<div class="ctls">
+  <div class="ctl"><label for="c5l2-r">Intentos por segundo</label><select id="c5l2-r"><option value="10">10</option><option value="150">150</option><option value="1000" selected>1.000</option><option value="10000">10.000</option><option value="1000000">1.000.000</option></select></div>
+  <div class="ctl"><label><input type="checkbox" id="c5l2-f"> El atacante tiene una fuga de información (conoce una dirección)</label></div>
+</div>
+<div class="c5l2-lienzo"><svg id="c5l2-svg" viewBox="0 0 760 300" role="img" aria-label="Probabilidad de que el atacante acierte la dirección en función del número de intentos, con dos curvas: la disposición fija entre intentos y la que se re-aleatoriza en cada intento"></svg></div>
+<div class="readout texto" id="c5l2-out" aria-live="polite"><span>Mueve los bits.</span></div>
+<p class="hint">Con N = 2<sup>b</sup> posiciones equiprobables. Disposición <b>fija</b> (el proceso hijo hereda la misma, como en el ataque de Shacham y otros de 2004): los intentos no se repiten, la probabilidad tras k intentos es k/N y el promedio es (N+1)/2. Disposición <b>nueva</b> en cada intento: la probabilidad tras k intentos es 1 − (1 − 1/N)<sup>k</sup> y el promedio es N. La velocidad es un dato que el atacante controla (y que tu registro delata): en cada fallo del atacante cae un proceso. Las firmas de PAC y las etiquetas de MTE (ARM) siguen la misma cuenta: con b bits, quien adivina a ciegas acierta con probabilidad 1/2<sup>b</sup>.</p></div><div class="prose"><p>Una cuenta con 28 bits parece tranquilizadora: 134 millones de intentos son más de un día a mil por segundo, y cada intento fallido es un proceso caído y una línea en el registro (la detección de <a href="12-deteccion-y-respuesta.html">Detección y respuesta</a> los vería). Pero ASLR tiene otro talón de Aquiles, más barato que la fuerza bruta: la <b>fuga de información</b> (<i>information leak</i>). Basta una falla que revele <b>una sola dirección</b> (una cadena de formato, una lectura fuera de los límites como la de Heartbleed, un puntero impreso en un mensaje de error) para que el atacante calcule todas las demás, porque ASLR mueve las regiones <b>en bloque</b>: las distancias entre dos funciones de la misma biblioteca no cambian. Con una fuga, los 28 bits valen cero. Por eso ASLR solo vale lo que valga la ausencia de fugas, y por eso el <a href="04-explotacion.html">capítulo 4</a> dedicó una sección a «Filtrar direcciones para vencer la aleatorización».</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Compila el binario de la tienda con y sin defensas y mide la diferencia con <code>checksec</code></h3></div><p>En una carpeta tuya, <code>seguridad</code>, vas a compilar <code>etiqueta.c</code> dos veces: sin ninguna defensa (como el binario vulnerable de los capítulos 3 y 4) y con las defensas de este capítulo. Compara el resultado con <code>checksec</code> (Linux) o con las propiedades del ejecutable (macOS y Windows). Solo en tu máquina. En Windows, la compilación en C se hace dentro de WSL (<i>Windows Subsystem for Linux</i>, Linux dentro de Windows: <code>wsl --install</code> instala una distribución de Ubuntu), con los comandos de la pestaña Linux; la pestaña Windows revisa las banderas de seguridad de cualquier <code>.exe</code> que tengas. En macOS, <code>clang</code> no acepta las opciones <code>-z</code> ni trae <code>checksec</code>, y el compilador del Mac con Apple Silicon produce ARM de 64 bits, no x86-64: los desplazamientos del modelo no se reproducen allí, pero sí se ve el canario y PIE.</p><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac">macOS</button><button type="button" role="tab" data-so="linux">Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>New-Item -ItemType Directory -Force seguridad | Out-Null</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>Set-Location seguridad</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python -m venv .venv</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>.venv\Scripts\Activate.ps1</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>pip install pefile</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python banderas.py C:\Windows\System32\notepad.exe</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python banderas.py C:\Windows\System32\cmd.exe</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac"><div class="cmd-l"><code>mkdir -p seguridad</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>cd seguridad</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>curl -O https://aaramirez.github.io/seguridad-informatica/codigo/etiqueta.c</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>clang -O0 -g -fno-stack-protector etiqueta.c -o etiqueta-sin</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>clang -O0 -g -fstack-protector-strong etiqueta.c -o etiqueta-con</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>otool -hv etiqueta-con</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>otool -tV etiqueta-con | grep -c stack_chk</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>echo "Renata Ortiz" | ./etiqueta-con</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python3 -c "print('A' * 60)" | ./etiqueta-con</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="linux"><p class="cmd-nota">Linux (y WSL)</p><div class="cmd-l"><code>mkdir -p seguridad</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>cd seguridad</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>curl -O https://aaramirez.github.io/seguridad-informatica/codigo/etiqueta.c</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>gcc -O0 -g -fno-stack-protector -z execstack -no-pie etiqueta.c -o etiqueta-sin</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>gcc -O0 -g -fstack-protector-strong -z noexecstack -fPIE -pie etiqueta.c -o etiqueta-con</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>checksec --file=./etiqueta-sin</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>checksec --file=./etiqueta-con</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>readelf -lW etiqueta-sin | grep GNU_STACK</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>readelf -lW etiqueta-con | grep GNU_STACK</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>objdump -d --no-show-raw-insn etiqueta-con | grep -c -E "fs:0x28|__stack_chk_fail"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>echo "Renata Ortiz" | ./etiqueta-con</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python3 -c "print('A' * 60)" | ./etiqueta-con</code><button type="button" class="copiar">Copiar</button></div></div></div><p>En Debian y Ubuntu, <code>checksec</code> se instala con <code>sudo apt install checksec</code> (versión 2.x del script, que acepta <code>--file=</code>); si prefieres Python, <code>pip install checksec.py</code> instala una versión con otra sintaxis (<code>checksec etiqueta-sin</code>). Guarda este programa como <code>banderas.py</code> en la carpeta (solo para Windows): lee del encabezado del ejecutable (formato PE, <i>Portable Executable</i>) las banderas de seguridad que activó el compilador.</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">import sys</span>
+<span class="ln">import pefile</span>
+<span class="ln"></span>
+<span class="ln">BANDERAS = {</span>
+<span class="ln">    0x0020: 'HIGH_ENTROPY_VA (ASLR de 64 bits con más azar)',</span>
+<span class="ln">    0x0040: 'DYNAMIC_BASE (ASLR)',</span>
+<span class="ln">    0x0100: 'NX_COMPAT (DEP, memoria no ejecutable)',</span>
+<span class="ln">    0x4000: 'GUARD_CF (Control Flow Guard)',</span>
+<span class="ln">}</span>
+<span class="ln">pe = pefile.PE(sys.argv[1], fast_load=True)</span>
+<span class="ln">car = pe.OPTIONAL_HEADER.DllCharacteristics</span>
+<span class="ln">print(sys.argv[1])</span>
+<span class="ln">for valor, nombre in BANDERAS.items():</span>
+<span class="ln">    print('  ' + ('si ' if car &amp; valor else 'no ') + nombre)</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p><b>Qué observar:</b> en Linux, <code>etiqueta-sin</code> aparece con «No canary found», «NX disabled» y «No PIE» (y <code>GNU_STACK</code> con <code>RWE</code>), mientras <code>etiqueta-con</code> muestra «Canary found», «NX enabled» y «PIE enabled» (y <code>GNU_STACK</code> con <code>RW</code>); la redacción y las mayúsculas cambian entre versiones de <code>checksec</code>. En el desensamblado de <code>etiqueta-con</code> aparecen la lectura de <code>fs:0x28</code> y la llamada a <code>__stack_chk_fail</code>, las dos mitades del canario; en <code>etiqueta-sin</code> no hay ninguna. Con la entrada corta, los dos binarios imprimen la etiqueta; con 60 caracteres, <code>etiqueta-con</code> aborta con «stack smashing detected» antes de volver de la función. En Windows, <code>notepad.exe</code> y <code>cmd.exe</code> activan <code>DYNAMIC_BASE</code>, <code>HIGH_ENTROPY_VA</code>, <code>NX_COMPAT</code> y <code>GUARD_CF</code> (se verificó con Windows 10): las defensas de los programas de Microsoft vienen de fábrica, pero comprueba el tuyo, porque un <code>.exe</code> compilado sin ellas aparece con «no».</p></div></section>
+<section><h2>Integridad del flujo de control (CFI), pilas sombra y su versión en hardware</h2><div class="prose"><p>Con canario, NX y ASLR combinados queda una brecha: si el atacante consigue una fuga y una escritura precisa, puede alterar <b>a dónde salta el programa</b> sin tocar la pila de forma contigua y sin ejecutar nada nuevo. Las defensas siguientes dejan de proteger la memoria y empiezan a proteger <b>el flujo de control</b>: que cada salto vaya donde el programa, tal como lo compiló el autor, podía ir.</p><p>La <b>integridad del flujo de control</b> (<i>control-flow integrity</i>, CFI) es una idea de Martín Abadi y colegas (<i>Association for Computing Machinery</i>, ACM, conferencia CCS, 2005): antes de cada salto o llamada indirecta, comprobar que el destino es uno de los permitidos por el grafo de llamadas del programa. Se divide en dos mitades:</p><ul><li><b>Salto hacia adelante</b> (<i>forward edge</i>): llamadas por puntero a función y saltos indirectos. Windows lo ofrece como <i>Control Flow Guard</i>, CFG (el <code>GUARD_CF</code> de la práctica), y Clang tiene <code>-fsanitize=cfi</code>.</li><li><b>Salto hacia atrás</b> (<i>backward edge</i>): el <code>ret</code>. Es el blanco del ROP: un <code>ret</code> que vuelve a un lugar que no fue de donde se llamó.</li></ul><p>El canario protege el retorno por inferencia (¿se pisó esto?); la <b>pila sombra</b> (<i>shadow stack</i>) lo protege por comparación. Es una segunda pila, escondida, que guarda <b>solo</b> copias de las direcciones de retorno. En cada <code>call</code>, el procesador mete la dirección de retorno en las dos pilas; en cada <code>ret</code>, saca las dos y compara. Si el atacante cambió la de la pila normal, la sombra no coincide y el procesador lanza una excepción.</p></div><figure class="fig fig-flujo" id="05-diagrama-4"><div class="lienzo"><svg viewBox="0 0 900 420" style="min-width:800px" role="img" aria-label="La pila sombra de hardware en tres momentos. Primero, tras el call: la dirección de retorno está guardada en la pila de datos y en la pila sombra, y son iguales. Segundo, tras un desbordamiento: la pila de datos tiene una dirección de retorno alterada, pero la pila sombra, que las escrituras normales no alcanzan, conserva la original. Tercero, al ejecutar ret: el procesador saca las dos direcciones, ve que son distintas y lanza la excepción de protección de control, sin saltar." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="s54-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="s54-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="s54-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="s54-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="s54-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">LA PILA SOMBRA DE HARDWARE: UNA COPIA QUE EL DESBORDAMIENTO NO ALCANZA</text>
+<rect x="20" y="38" width="260" height="270" rx="6" style="fill:var(--card);stroke:var(--line);stroke-width:1.5"/>
+<text x="150" y="62" class="t t-b" text-anchor="middle">① tras el call</text>
+<text x="150" y="78" class="t t-s t-m" text-anchor="middle">dos copias iguales</text>
+<text x="90" y="108" class="t t-s t-b" text-anchor="middle">pila de datos</text>
+<text x="210" y="108" class="t t-s t-b" text-anchor="middle">pila sombra</text>
+<rect x="34" y="120" width="112" height="44" rx="6" style="fill:var(--good-soft);stroke:var(--good);stroke-width:2"/>
+<text x="90" y="147" class="t t-s" text-anchor="middle">retorno original</text>
+<rect x="154" y="120" width="112" height="44" rx="6" style="fill:var(--good-soft);stroke:var(--good);stroke-width:2"/>
+<text x="210" y="147" class="t t-s" text-anchor="middle">retorno original</text>
+<rect x="34" y="170" width="112" height="30" rx="6" style="fill:var(--paper);stroke:var(--line);stroke-width:1.5"/>
+<text x="90" y="190" class="t t-s t-m" text-anchor="middle">rbp guardado</text>
+<rect x="34" y="204" width="112" height="30" rx="6" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.5"/>
+<text x="90" y="224" class="t t-s t-m" text-anchor="middle">búfer nombre</text>
+<rect x="154" y="170" width="112" height="64" rx="6" style="fill:var(--paper);stroke:var(--line);stroke-width:1.5" stroke-dasharray="4 4"/>
+<text x="210" y="196" class="t t-s t-m" text-anchor="middle">páginas</text>
+<text x="210" y="212" class="t t-s t-m" text-anchor="middle">protegidas</text>
+<rect x="320" y="38" width="260" height="270" rx="6" style="fill:var(--card);stroke:var(--line);stroke-width:1.5"/>
+<text x="450" y="62" class="t t-b" text-anchor="middle">② tras el desbordamiento</text>
+<text x="450" y="78" class="t t-s t-m" text-anchor="middle">solo cambia la de datos</text>
+<text x="390" y="108" class="t t-s t-b" text-anchor="middle">pila de datos</text>
+<text x="510" y="108" class="t t-s t-b" text-anchor="middle">pila sombra</text>
+<rect x="334" y="120" width="112" height="44" rx="6" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:3"/>
+<text x="390" y="147" class="t t-s" text-anchor="middle">retorno ALTERADO</text>
+<rect x="454" y="120" width="112" height="44" rx="6" style="fill:var(--good-soft);stroke:var(--good);stroke-width:2"/>
+<text x="510" y="147" class="t t-s" text-anchor="middle">retorno original</text>
+<rect x="334" y="170" width="112" height="30" rx="6" style="fill:var(--paper);stroke:var(--line);stroke-width:1.5"/>
+<text x="390" y="190" class="t t-s t-m" text-anchor="middle">rbp guardado</text>
+<rect x="334" y="204" width="112" height="30" rx="6" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.5"/>
+<text x="390" y="224" class="t t-s t-m" text-anchor="middle">búfer nombre</text>
+<rect x="454" y="170" width="112" height="64" rx="6" style="fill:var(--paper);stroke:var(--line);stroke-width:1.5" stroke-dasharray="4 4"/>
+<text x="510" y="196" class="t t-s t-m" text-anchor="middle">páginas</text>
+<text x="510" y="212" class="t t-s t-m" text-anchor="middle">protegidas</text>
+<rect x="620" y="38" width="260" height="270" rx="6" style="fill:var(--card);stroke:var(--line);stroke-width:1.5"/>
+<text x="750" y="62" class="t t-b" text-anchor="middle">③ al ejecutar ret</text>
+<text x="750" y="78" class="t t-s t-m" text-anchor="middle">el procesador las compara</text>
+<text x="690" y="108" class="t t-s t-b" text-anchor="middle">pila de datos</text>
+<text x="810" y="108" class="t t-s t-b" text-anchor="middle">pila sombra</text>
+<rect x="634" y="120" width="112" height="44" rx="6" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:3"/>
+<text x="690" y="147" class="t t-s" text-anchor="middle">retorno ALTERADO</text>
+<rect x="754" y="120" width="112" height="44" rx="6" style="fill:var(--good-soft);stroke:var(--good);stroke-width:2"/>
+<text x="810" y="147" class="t t-s" text-anchor="middle">retorno original</text>
+<rect x="634" y="170" width="112" height="30" rx="6" style="fill:var(--paper);stroke:var(--line);stroke-width:1.5"/>
+<text x="690" y="190" class="t t-s t-m" text-anchor="middle">rbp guardado</text>
+<rect x="634" y="204" width="112" height="30" rx="6" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.5"/>
+<text x="690" y="224" class="t t-s t-m" text-anchor="middle">búfer nombre</text>
+<rect x="754" y="170" width="112" height="64" rx="6" style="fill:var(--paper);stroke:var(--line);stroke-width:1.5" stroke-dasharray="4 4"/>
+<text x="810" y="196" class="t t-s t-m" text-anchor="middle">páginas</text>
+<text x="810" y="212" class="t t-s t-m" text-anchor="middle">protegidas</text>
+<line x1="282" y1="170" x2="318" y2="170" style="stroke:var(--muted);stroke-width:2" marker-end="url(#s54-m)"/>
+<line x1="582" y1="170" x2="618" y2="170" style="stroke:var(--muted);stroke-width:2" marker-end="url(#s54-m)"/>
+<text x="450" y="262" class="t t-s t-m" text-anchor="middle">el desbordamiento escribe en la de datos</text>
+<text x="750" y="262" class="t t-s t-b" text-anchor="middle" style="fill:var(--warm);">datos ≠ sombra</text>
+<text x="750" y="280" class="t t-s t-b" text-anchor="middle" style="fill:var(--warm);">excepción #CP: no se salta</text>
+<text x="150" y="262" class="t t-s t-m" text-anchor="middle">call guarda en las dos</text>
+<rect x="20" y="330" width="860" height="76" rx="6" style="fill:var(--paper);stroke:var(--line);stroke-width:1.5"/>
+<text x="450" y="352" class="t t-s t-b" text-anchor="middle">Frena todo desvío por ret: volver a una función o encadenar fragmentos (ROP).</text>
+<text x="450" y="370" class="t t-s" text-anchor="middle">No frena lo que no usa ret (llamadas indirectas) ni los ataques que solo cambian datos.</text>
+<text x="450" y="388" class="t t-s t-m" text-anchor="middle">La pareja de la pila sombra, IBT, exige que toda llamada indirecta caiga en una instrucción endbr64.</text>
+</svg></div><figcaption><b>La pila sombra de hardware.</b> <code>call imprimir_etiqueta</code> guarda la dirección de retorno en la pila de datos y, a la vez, en la pila sombra, que las páginas del sistema protegen contra escrituras normales. El desbordamiento cambia la copia de la pila de datos, pero no puede tocar la sombra. Al ejecutar <code>ret</code>, el procesador compara las dos: son distintas, y levanta la excepción de protección de control (<code>#CP</code>) en vez de saltar. Cada salto legítimo (la copia sin alterar) pasa sin que el programa note nada.</figcaption></figure><div class="prose"><p>La <b>tecnología de cumplimiento del flujo de control</b> (<i>Control-flow Enforcement Technology</i>, CET) de Intel lleva esa idea al hardware, con dos piezas: la pila sombra, que el procesador mantiene por sí mismo en páginas que solo pueden escribir las instrucciones <code>call</code> y unas pocas más, y el <b>seguimiento de ramas indirectas</b> (<i>indirect branch tracking</i>, IBT): cada destino legítimo de una llamada indirecta empieza con una instrucción <code>endbr64</code> y cualquier otro destino lanza una excepción. Hay procesadores con CET desde 2020 (Intel; AMD ofrece la pila sombra desde Zen 3). En Linux, el soporte de pila sombra para programas de espacio de usuario en x86-64 llegó con el núcleo <b>6.6</b> (octubre de 2023), y se activa por proceso: el cargador del programa lo pide con <code>arch_prctl</code>, y el ejecutable lo anuncia con una nota <code>SHSTK</code> (<i>shadow stack</i>, pila sombra) que se ve con <code>readelf -n</code>. Se compila con <code>-fcf-protection=full</code> (varias distribuciones, como Ubuntu, ya lo usan por omisión). Windows lo llama <i>Hardware-enforced Stack Protection</i>.</p><p>CET frena por completo el desvío por <code>ret</code>: tanto el retorno a una función como una cadena ROP deben cambiar una dirección de retorno, y la pila sombra no se puede escribir con un desbordamiento. Lo que no frena es todo lo que no use <code>ret</code>: ataques que reutilizan llamadas indirectas (programación orientada a saltos, <i>jump-oriented programming</i>, JOP, y a clases, <i>counterfeit object-oriented programming</i>, COOP), que solo cambian datos (alterar una bandera <code>es_admin</code> no desvía ningún flujo) y los que encuentran la forma de escribir en la pila sombra. La defensa es fuerte, pero tiene su propio perímetro.</p></div></section>
+<section><h2>Etiquetas de memoria y punteros autenticados en ARM</h2><div class="prose"><p>Los procesadores ARM (<i>Advanced RISC Machines</i>) de 64 bits (los de casi todos los teléfonos, los Mac con Apple Silicon y muchos servidores) ofrecen dos defensas distintas, que <b>no necesitan una segunda pila</b> (el curso trabaja sobre x86-64; <a href="https://aaramirez.github.io/arquitectura-del-computador/07-funciones-y-pila.html" target="_blank" rel="noopener">Arquitectura del computador</a> usa RISC-V, una arquitectura abierta de procesadores, y no ARM, pero la pila y la convención de llamada son los mismos conceptos).</p><p><b>Autenticación de punteros</b> (<i>pointer authentication</i>, PAC, en la extensión ARMv8.3). Un puntero de 64 bits casi nunca usa todos sus bits: con direcciones virtuales de 48 bits quedan libres los de arriba. PAC los aprovecha para guardar una <b>firma criptográfica</b> corta, un código de autenticación calculado con una clave secreta del proceso, el propio puntero y un contexto (por ejemplo, el valor de <code>sp</code>). Antes de guardar la dirección de retorno, <code>paciasp</code> la firma; antes de usarla, <code>autiasp</code> verifica la firma y, si no coincide, deja el puntero inservible. Un atacante que cambia la dirección de retorno no sabe calcular la firma de la nueva. El ancho de la firma es <span class="math">55 - (\text{bits de la dirección virtual})</span> según la documentación del núcleo: <b>7 bits con direcciones de 48 bits</b> (probabilidad de acertar a ciegas: <span class="math">1/128</span>). Es poco, y por eso PAC se complementa con otros controles; Linux lo usa para proteger los retornos del propio núcleo, y los iPhone lo activan desde el procesador A12 (2018).</p><p><b>Etiquetas de memoria</b> (<i>Memory Tagging Extension</i>, MTE, ARMv8.5). Cada bloque de <b>16 bytes</b> de memoria lleva una etiqueta de <b>4 bits</b>, guardada fuera del alcance del programa; cada puntero lleva una etiqueta de 4 bits en sus bits más altos (59 a 56 de la dirección, según la documentación de Linux). En cada acceso, el procesador compara las dos: si no coinciden, es un error. El asignador de memoria pone una etiqueta nueva a cada bloque que entrega y la cambia al liberarlo. El resultado es que atrapa <b>dos clases a la vez</b>: el desbordamiento (el puntero apunta al bloque de al lado, que tiene otra etiqueta) y el uso tras liberar (el bloque se re-etiquetó al liberarlo). El precio: con 4 bits, una etiqueta al azar coincide con probabilidad <span class="math">1/16</span>, así que la detección es probabilística para un atacante persistente; en modo <b>síncrono</b> (<i>synchronous</i>) el error se reporta en la misma instrucción y el acceso no se hace, en modo <b>asíncrono</b> (<i>asynchronous</i>) se reporta después, con una ventana de carrera. En septiembre de 2025 Apple anunció <i>Memory Integrity Enforcement</i> para los iPhone 17 (chip A19), que combina etiquetado síncrono, un asignador propio y protección de las etiquetas contra fugas.</p><p>La lección común de PAC y MTE: <b>son defensas de hardware probabilísticas</b>. Dependen de pocos bits, y por eso no sustituyen a las anteriores; las suman.</p></div></section>
+<section><h2>Lenguajes seguros en memoria: Rust, Go y los lenguajes con recolector (el modelo de propiedad está en Rust)</h2><div class="prose"><p>Todas las defensas anteriores asumen que el error existe y tratan de contenerlo. La alternativa es un lenguaje donde esa clase de error <b>no se puede escribir</b>. Un lenguaje <b>seguro en memoria</b> (<i>memory-safe</i>) garantiza que un programa sin trampas no lee ni escribe fuera de los objetos que le corresponden, ni usa memoria liberada. Cómo lo logra cada familia:</p><ul><li><b>Lenguajes con recolector de basura</b> (<i>garbage collector</i>): Java, C#, Python, JavaScript, Go. No hay aritmética de punteros; el índice de un arreglo se comprueba en cada acceso (si es inválido, hay una excepción y no una escritura), y la memoria solo se libera cuando nadie la apunta, así que no hay «uso tras liberar». El precio es el recolector y la pausa que puede traer.</li><li><b>Rust</b>: logra lo mismo <b>sin recolector</b>, con un sistema de propiedad (<i>ownership</i>) y préstamos (<i>borrowing</i>) que el compilador comprueba: cada valor tiene un dueño, y las referencias no pueden sobrevivir al dueño ni mutar mientras otros leen. El modelo se explica en <a href="https://aaramirez.github.io/rust/temario.html" target="_blank" rel="noopener">Rust</a>. Los índices fuera de rango se comprueban en tiempo de ejecución y el programa aborta con un <i>panic</i>: una caída (un problema de disponibilidad), no una toma de control.</li></ul><p>Ninguno es absoluto. Rust permite bloques <code>unsafe</code> para lo que el compilador no puede verificar (hablar con C, escribir un asignador), y un error ahí puede corromper memoria como en C. Go no tiene punteros aritméticos, pero un <b>dato compartido modificado sin sincronizar entre hilos</b> (una carrera de datos sobre una referencia de varias palabras, como un segmento o una interfaz) puede romper la seguridad de memoria, según su propio modelo de memoria. Y todo lenguaje con recolector corre sobre un intérprete o una máquina virtual escrita en C o C++, con sus propios errores. Pero el espacio de ataque se reduce a un perímetro pequeño y vigilado (el <code>unsafe</code>, el motor de ejecución) en vez de cada línea del programa.</p><p>Por qué importa: Microsoft midió que cerca del <b>70 %</b> de las vulnerabilidades a las que asignaba un CVE (<i>Common Vulnerabilities and Exposures</i>, identificador público de vulnerabilidad) cada año eran problemas de seguridad de memoria (según su centro de respuesta, el <i>Microsoft Security Response Center</i>, MSRC, en 2019), y el proyecto Chromium encontró lo mismo, también alrededor del 70 % de sus errores graves (912 casos entre 2015 y la fecha de su análisis). Las defensas de este capítulo existen <i>porque</i> gran parte del software del mundo sigue escrito en C y C++. La respuesta de fondo, la que varias agencias de gobierno recomiendan, es escribir lo nuevo en un lenguaje seguro y envolver lo viejo con las defensas del capítulo mientras se reemplaza.</p></div></section>
+<section><h2>Defensa en profundidad: ninguna mitigación basta sola</h2><div class="prose"><p>Ninguna de las defensas anteriores es infalible, y cada una tiene un ataque que la esquiva. Lo que importa es que <b>se multiplican</b>. Un atacante que quería un desbordamiento y un destino ahora necesita: una falla de lectura para filtrar el canario, otra para filtrar una dirección y vencer ASLR, una forma de usar solo código que ya está (por NX), y un camino que no pase por <code>ret</code> (por CET). La figura resume cómo cada capa le agrega una exigencia.</p></div><figure class="fig fig-esquema" id="05-diagrama-5"><div class="lienzo"><svg viewBox="0 0 900 450" style="min-width:800px" role="img" aria-label="Dos defensas de ARM. Izquierda, autenticación de punteros (PAC): un puntero de 64 bits lleva en sus bits altos una firma de 7 bits cuando las direcciones son de 48 bits; paciasp calcula la firma con una clave secreta, el puntero y un contexto, y autiasp la recalcula al usar el puntero: si no coincide, el puntero queda inservible. Derecha, etiquetas de memoria (MTE): cada bloque de 16 bytes tiene una etiqueta de 4 bits y el puntero lleva otra en los bits 59 a 56; en cada acceso el procesador las compara, y un puntero con la etiqueta 3 puede leer un bloque con etiqueta 3 pero falla en uno con etiqueta 7." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="s55-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="s55-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="s55-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="s55-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="s55-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">PAC: FIRMAR PUNTEROS · MTE: ETIQUETAR LA MEMORIA</text>
+<text x="20" y="48" class="t t-b" text-anchor="start">PAC (ARMv8.3)</text>
+<rect x="20" y="60" width="100" height="40" rx="6" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:2"/>
+<text x="70" y="85" class="t t-s t-b" text-anchor="middle">firma PAC</text>
+<rect x="120" y="60" width="60" height="40" rx="6" style="fill:var(--paper);stroke:var(--line);stroke-width:1.5" stroke-dasharray="4 4"/>
+<text x="150" y="85" class="t t-s t-m" text-anchor="middle">libres</text>
+<rect x="180" y="60" width="220" height="40" rx="6" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:2"/>
+<text x="290" y="85" class="t t-s t-b" text-anchor="middle">dirección virtual (48 bits)</text>
+<text x="210" y="118" class="t t-s t-m" text-anchor="middle">un puntero de 64 bits: ancho de la firma = 55 − bits de la dirección</text>
+<text x="210" y="134" class="t t-s t-m" text-anchor="middle">(7 bits con direcciones de 48 bits: acertar a ciegas es 1 de 128)</text>
+<rect x="20" y="160" width="180" height="56" rx="6" style="fill:var(--card);stroke:var(--line);stroke-width:2"/>
+<text x="110" y="182" class="t t-s" text-anchor="middle">paciasp (al guardar)</text>
+<text x="110" y="196" class="t t-s" text-anchor="middle">firma = MAC(clave,</text>
+<text x="110" y="210" class="t t-s" text-anchor="middle">dirección, contexto sp)</text>
+<line x1="200" y1="188" x2="250" y2="188" style="stroke:var(--accent);stroke-width:2" marker-end="url(#s55-a)"/>
+<rect x="252" y="160" width="150" height="56" rx="6" style="fill:var(--card);stroke:var(--line);stroke-width:2"/>
+<text x="327" y="182" class="t t-s t-b" text-anchor="middle">puntero firmado</text>
+<text x="327" y="198" class="t t-s t-m" text-anchor="middle">se guarda en la pila</text>
+<line x1="327" y1="218" x2="327" y2="250" style="stroke:var(--accent);stroke-width:2" marker-end="url(#s55-a)"/>
+<rect x="220" y="252" width="182" height="56" rx="6" style="fill:var(--card);stroke:var(--line);stroke-width:2"/>
+<text x="311" y="274" class="t t-s t-b" text-anchor="middle">autiasp (al usar)</text>
+<text x="311" y="290" class="t t-s t-m" text-anchor="middle">recalcula y compara</text>
+<line x1="222" y1="280" x2="150" y2="280" style="stroke:var(--good);stroke-width:2" marker-end="url(#s55-g)"/>
+<line x1="222" y1="296" x2="150" y2="330" style="stroke:var(--warm);stroke-width:2" marker-end="url(#s55-w)"/>
+<rect x="20" y="262" width="130" height="36" rx="6" style="fill:var(--good-soft);stroke:var(--good);stroke-width:2"/>
+<text x="85" y="285" class="t t-s" text-anchor="middle">firma válida: sigue</text>
+<rect x="20" y="320" width="130" height="44" rx="6" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:3"/>
+<text x="85" y="340" class="t t-s" text-anchor="middle">firma falsa: puntero</text>
+<text x="85" y="353" class="t t-s" text-anchor="middle">inservible, falla</text>
+<text x="450" y="48" class="t t-b" text-anchor="start">MTE (ARMv8.5)</text>
+<text x="450" y="66" class="t t-s t-m" text-anchor="start">etiqueta de 4 bits por cada bloque de 16 bytes</text>
+<rect x="450" y="90" width="80" height="40" rx="6" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:2"/>
+<text x="490" y="107" class="t t-s t-m" text-anchor="middle">bloque</text>
+<text x="490" y="122" class="t t-s t-b" text-anchor="middle">etiqueta 3</text>
+<rect x="534" y="90" width="80" height="40" rx="6" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:2"/>
+<text x="574" y="107" class="t t-s t-m" text-anchor="middle">bloque</text>
+<text x="574" y="122" class="t t-s t-b" text-anchor="middle">etiqueta 3</text>
+<rect x="618" y="90" width="80" height="40" rx="6" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:2"/>
+<text x="658" y="107" class="t t-s t-m" text-anchor="middle">bloque</text>
+<text x="658" y="122" class="t t-s t-b" text-anchor="middle">etiqueta 7</text>
+<rect x="702" y="90" width="80" height="40" rx="6" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:2"/>
+<text x="742" y="107" class="t t-s t-m" text-anchor="middle">bloque</text>
+<text x="742" y="122" class="t t-s t-b" text-anchor="middle">etiqueta 7</text>
+<rect x="786" y="90" width="80" height="40" rx="6" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:2"/>
+<text x="826" y="107" class="t t-s t-m" text-anchor="middle">bloque</text>
+<text x="826" y="122" class="t t-s t-b" text-anchor="middle">etiqueta 3</text>
+<rect x="450" y="170" width="150" height="44" rx="6" style="fill:var(--card);stroke:var(--line);stroke-width:2"/>
+<text x="525" y="190" class="t t-s t-b" text-anchor="middle">puntero con etiqueta 3</text>
+<text x="525" y="206" class="t t-s t-m" text-anchor="middle">(bits 59 a 56)</text>
+<line x1="500" y1="170" x2="490" y2="132" style="stroke:var(--good);stroke-width:2" marker-end="url(#s55-g)"/>
+<text x="468" y="155" class="t t-s t-b" text-anchor="middle" style="fill:var(--good);">coincide</text>
+<line x1="590" y1="170" x2="700" y2="132" style="stroke:var(--warm);stroke-width:2" marker-end="url(#s55-w)"/>
+<text x="690" y="160" class="t t-s t-b" text-anchor="middle" style="fill:var(--warm);">no coincide</text>
+<rect x="450" y="250" width="420" height="112" rx="6" style="fill:var(--paper);stroke:var(--line);stroke-width:1.5"/>
+<text x="660" y="272" class="t t-s t-b" text-anchor="middle">En cada acceso el procesador compara las dos etiquetas</text>
+<text x="660" y="290" class="t t-s" text-anchor="middle">desbordamiento: el puntero llega al bloque vecino (otra etiqueta)</text>
+<text x="660" y="306" class="t t-s" text-anchor="middle">uso tras liberar: el asignador cambió la etiqueta al liberar</text>
+<text x="660" y="322" class="t t-s t-m" text-anchor="middle">síncrono: falla en la misma instrucción · asíncrono: después</text>
+<text x="660" y="342" class="t t-s t-m" text-anchor="middle">etiqueta al azar de 4 bits: 1 de 16 coincide por casualidad</text>
+<rect x="20" y="390" width="860" height="44" rx="6" style="fill:var(--paper);stroke:var(--line);stroke-width:1.5"/>
+<text x="450" y="417" class="t t-s t-b" text-anchor="middle">Las dos son probabilísticas (pocos bits): complementan a las otras defensas, no las reemplazan.</text>
+</svg></div><figcaption><b>Punteros autenticados y etiquetas de memoria en ARM.</b> Izquierda: PAC. El puntero guarda en sus bits altos una firma calculada con una clave secreta, el propio puntero y un contexto; antes de usarlo, el procesador la recalcula y la compara, y un puntero alterado deja de ser utilizable. Derecha: MTE. Cada bloque de 16 bytes tiene una etiqueta de 4 bits; el puntero lleva una etiqueta en sus bits altos y el procesador compara las dos en cada acceso. Un desbordamiento llega a un bloque con otra etiqueta y falla; un uso tras liberar encuentra la etiqueta cambiada.</figcaption></figure><figure class="fig fig-esquema" id="05-diagrama-6"><div class="lienzo"><svg viewBox="0 0 940 430" style="min-width:820px" role="img" aria-label="Defensa en profundidad como una carrera de obstáculos. El atacante parte de un error de memoria y debe pasar seis puertas: el canario, que exige conocer su valor; ASLR con PIE, que exige conocer las direcciones; NX, que impide ejecutar lo inyectado; la pila sombra, que impide alterar los retornos; y las etiquetas y firmas de ARM, que atrapan el acceso. Debajo de cada puerta, la técnica con que se esquiva: una lectura que filtre el canario, una fuga de dirección, reutilizar código que ya existe, saltos que no usan ret o solo cambiar datos, y adivinar con pocos bits. Un lenguaje seguro en memoria quita el error del principio." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="s56-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="s56-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="s56-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="s56-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="s56-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">CADA DEFENSA ES UNA PUERTA CON SU PROPIA LLAVE</text>
+<rect x="20" y="120" width="120" height="80" rx="6" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:3"/>
+<text x="80" y="150" class="t t-b" text-anchor="middle">error de</text>
+<text x="80" y="166" class="t t-b" text-anchor="middle">memoria</text>
+<rect x="20" y="40" width="120" height="46" rx="6" style="fill:var(--good-soft);stroke:var(--good);stroke-width:2"/>
+<text x="80" y="60" class="t t-s t-b" text-anchor="middle">lenguaje seguro:</text>
+<text x="80" y="74" class="t t-s t-b" text-anchor="middle">no hay error</text>
+<line x1="80" y1="86" x2="80" y2="118" style="stroke:var(--good);stroke-width:2" stroke-dasharray="4 3" marker-end="url(#s56-g)"/>
+<line x1="142" y1="160" x2="166" y2="160" style="stroke:var(--muted);stroke-width:2" marker-end="url(#s56-m)"/>
+<rect x="166" y="110" width="124" height="100" rx="6" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:2"/>
+<text x="228" y="134" class="t t-b" text-anchor="middle">Canario</text>
+<text x="228" y="154" class="t t-s t-m" text-anchor="middle">exige:</text>
+<text x="228" y="170" class="t t-s" text-anchor="middle">conocer su valor</text>
+<rect x="166" y="228" width="124" height="76" rx="6" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.5" stroke-dasharray="4 3"/>
+<text x="228" y="248" class="t t-s t-m" text-anchor="middle">se esquiva con:</text>
+<text x="228" y="266" class="t t-s" text-anchor="middle">filtrar el canario</text>
+<text x="228" y="282" class="t t-s" text-anchor="middle">con una lectura</text>
+<line x1="292" y1="160" x2="316" y2="160" style="stroke:var(--muted);stroke-width:2" marker-end="url(#s56-m)"/>
+<rect x="316" y="110" width="124" height="100" rx="6" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:2"/>
+<text x="378" y="134" class="t t-b" text-anchor="middle">ASLR + PIE</text>
+<text x="378" y="154" class="t t-s t-m" text-anchor="middle">exige:</text>
+<text x="378" y="170" class="t t-s" text-anchor="middle">conocer las direcciones</text>
+<rect x="316" y="228" width="124" height="76" rx="6" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.5" stroke-dasharray="4 3"/>
+<text x="378" y="248" class="t t-s t-m" text-anchor="middle">se esquiva con:</text>
+<text x="378" y="266" class="t t-s" text-anchor="middle">una fuga</text>
+<text x="378" y="282" class="t t-s" text-anchor="middle">de una dirección</text>
+<line x1="442" y1="160" x2="466" y2="160" style="stroke:var(--muted);stroke-width:2" marker-end="url(#s56-m)"/>
+<rect x="466" y="110" width="124" height="100" rx="6" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:2"/>
+<text x="528" y="134" class="t t-b" text-anchor="middle">NX (W^X)</text>
+<text x="528" y="154" class="t t-s t-m" text-anchor="middle">exige:</text>
+<text x="528" y="170" class="t t-s" text-anchor="middle">no ejecutar lo inyectado</text>
+<rect x="466" y="228" width="124" height="76" rx="6" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.5" stroke-dasharray="4 3"/>
+<text x="528" y="248" class="t t-s t-m" text-anchor="middle">se esquiva con:</text>
+<text x="528" y="266" class="t t-s" text-anchor="middle">reutilizar código</text>
+<text x="528" y="282" class="t t-s" text-anchor="middle">que ya existe</text>
+<line x1="592" y1="160" x2="616" y2="160" style="stroke:var(--muted);stroke-width:2" marker-end="url(#s56-m)"/>
+<rect x="616" y="110" width="124" height="100" rx="6" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:2"/>
+<text x="678" y="134" class="t t-b" text-anchor="middle">Pila sombra</text>
+<text x="678" y="154" class="t t-s t-m" text-anchor="middle">exige:</text>
+<text x="678" y="170" class="t t-s" text-anchor="middle">no alterar los retornos</text>
+<rect x="616" y="228" width="124" height="76" rx="6" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.5" stroke-dasharray="4 3"/>
+<text x="678" y="248" class="t t-s t-m" text-anchor="middle">se esquiva con:</text>
+<text x="678" y="266" class="t t-s" text-anchor="middle">saltos sin ret;</text>
+<text x="678" y="282" class="t t-s" text-anchor="middle">solo cambiar datos</text>
+<line x1="742" y1="160" x2="766" y2="160" style="stroke:var(--muted);stroke-width:2" marker-end="url(#s56-m)"/>
+<rect x="766" y="110" width="124" height="100" rx="6" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:2"/>
+<text x="828" y="134" class="t t-b" text-anchor="middle">MTE y PAC</text>
+<text x="828" y="154" class="t t-s t-m" text-anchor="middle">exige:</text>
+<text x="828" y="170" class="t t-s" text-anchor="middle">acertar firma o etiqueta</text>
+<rect x="766" y="228" width="124" height="76" rx="6" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.5" stroke-dasharray="4 3"/>
+<text x="828" y="248" class="t t-s t-m" text-anchor="middle">se esquiva con:</text>
+<text x="828" y="266" class="t t-s" text-anchor="middle">suerte: 1 de 16</text>
+<text x="828" y="282" class="t t-s" text-anchor="middle">o 1 de 128</text>
+<line x1="890" y1="160" x2="928" y2="160" style="stroke:var(--warm);stroke-width:2" marker-end="url(#s56-w)"/>
+<text x="928" y="100" class="t t-s t-m" text-anchor="end">si cruza todas:</text>
+<text x="928" y="116" class="t t-s t-b" text-anchor="end" style="fill:var(--warm);">control del programa</text>
+<rect x="20" y="330" width="900" height="80" rx="6" style="fill:var(--paper);stroke:var(--line);stroke-width:1.5"/>
+<text x="470" y="354" class="t t-s t-b" text-anchor="middle">Una cadena real necesita cruzar varias puertas, y cada una exige una falla distinta (una fuga, una escritura, una forma de saltar).</text>
+<text x="470" y="374" class="t t-s" text-anchor="middle">Costo para el atacante: tiempo, fallas adicionales y fiabilidad; cada caída fallida es una línea en el registro.</text>
+<text x="470" y="394" class="t t-s t-m" text-anchor="middle">La puerta más barata sigue siendo quitar el error: lenguaje seguro en lo nuevo, defensas en lo viejo.</text>
+</svg></div><figcaption><b>Defensa en profundidad.</b> El atacante parte de la izquierda con un error de memoria. Cada defensa es una puerta con su exigencia: el canario pide conocer su valor, ASLR pide conocer las direcciones, NX pide no inyectar código, la pila sombra pide no tocar los retornos, y la etiqueta de memoria atrapa el error en el acceso mismo. Más a la derecha, el lenguaje seguro quita el error del camino. Una cadena de ataque real tiene que cruzar varias puertas, cada una con su falla propia.</figcaption></figure><div class="lab" id="05-lab-1"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Activa y desactiva canario, NX y ASLR sobre el binario de la tienda y mira qué clase de ataque del capítulo anterior sigue en pie</h3></div><p class="hint">Una matriz con tres clases de ataque (volver a una función del programa, inyectar código en la pila, reutilizar código con ROP) y seis defensas. Parte sin defensas: las tres funcionan. Pulsa «Compilación de distribución» (canario, NX, ASLR y PIE): ninguna sigue en pie, y la pila dibujada muestra por dónde pasa el desbordamiento y quién lo frena. Prueba cada defensa sola y fíjate en la tabla de abajo: el canario frena las tres, NX solo la inyección, ASLR sin PIE frena la inyección y el ROP pero no el retorno a una función del programa. Después activa la fuga de información y mira qué defensas deja sin efecto, y la pila sombra, que frena las tres aun con la fuga.</p><style>
+[id="05-lab-1"] .c5l1-rot{font:700 .7rem var(--f-display);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);display:block;margin:6px 0 4px}
+[id="05-lab-1"] .c5l1-tg{display:flex;flex-wrap:wrap;gap:6px}
+[id="05-lab-1"] .c5l1-tg button[aria-pressed="true"]{background:var(--good-soft);border-color:var(--good);color:var(--ink)}
+[id="05-lab-1"] .c5l1-tg button[aria-pressed="false"]{background:var(--paper);color:var(--muted)}
+[id="05-lab-1"] .c5l1-lienzo{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:10px;margin-top:8px}
+[id="05-lab-1"] .c5l1-lienzo svg{display:block;width:100%;min-width:600px;height:auto;font-family:var(--f-display)}
+[id="05-lab-1"] table.c5l1-tb{border-collapse:collapse;width:100%;font-size:.8rem;margin-top:8px;display:block;overflow-x:auto}
+[id="05-lab-1"] .c5l1-tb th,[id="05-lab-1"] .c5l1-tb td{border:1px solid var(--line);padding:3px 7px;text-align:center;white-space:nowrap}
+[id="05-lab-1"] .c5l1-tb th{background:var(--accent-soft);color:var(--ink)}
+[id="05-lab-1"] .c5l1-tb td.si{background:var(--warm-soft);color:var(--ink);font-weight:700}
+[id="05-lab-1"] .c5l1-tb td.no{background:var(--good-soft);color:var(--ink)}
+[id="05-lab-1"] .c5l1-tb tr.act td,[id="05-lab-1"] .c5l1-tb tr.act th{outline:2px solid var(--accent);outline-offset:-2px}
+[id="05-lab-1"] .c5l1-pasos{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:4px}
+[id="05-lab-1"] .c5l1-pasos li{font:500 .82rem var(--f-display);padding:4px 8px;border-radius:6px;border:1px solid var(--line);background:var(--paper);color:var(--muted)}
+[id="05-lab-1"] .c5l1-pasos li.ok{border-color:var(--warm);background:var(--warm-soft);color:var(--ink)}
+[id="05-lab-1"] .c5l1-pasos li.stop{border-color:var(--good);background:var(--good-soft);color:var(--ink);font-weight:700}
+</style>
+<span class="c5l1-rot">Defensas activas (el atacante parte de un desbordamiento como el del capítulo 3)</span>
+<div class="c5l1-tg" id="c5l1-tg" role="group" aria-label="Defensas"></div>
+<div class="btns" role="group" aria-label="Combinaciones predefinidas">
+  <button type="button" id="c5l1-p0">Sin defensas (el modelo del capítulo 4)</button>
+  <button type="button" id="c5l1-p1">Compilación de distribución (canario, NX, ASLR y PIE)</button>
+  <button type="button" id="c5l1-p2">Todo y además pila sombra</button>
+</div>
+<span class="c5l1-rot">Clase de ataque a seguir paso a paso</span>
+<div class="c5l1-tg" id="c5l1-at" role="group" aria-label="Clase de ataque"></div>
+<div class="c5l1-lienzo"><svg id="c5l1-svg" viewBox="0 0 760 270" role="img" aria-label="La pila del binario de la tienda con sus regiones: búfer nombre, canario si está activo, rbp guardado y dirección de retorno; las regiones que pisa el ataque elegido aparecen resaltadas"></svg></div>
+<ol class="c5l1-pasos" id="c5l1-pasos" aria-label="Los pasos del ataque elegido"></ol>
+<div class="readout texto" id="c5l1-out" aria-live="polite"><span>Elige defensas.</span></div>
+<table class="c5l1-tb" id="c5l1-tb"></table>
+<p class="hint">Es un modelo, no un exploit: no hay bytes ni direcciones, solo la lógica de qué necesita cada clase de ataque y qué defensa se lo quita. «Fuga» es una segunda falla que revela el canario y las direcciones (como el <code>printf(nombre)</code> del binario). Sin PIE, ASLR mueve la pila y las bibliotecas pero no el código del programa. La tabla de abajo repasa las ocho combinaciones de canario, NX y ASLR con las demás opciones tal como las dejaste; la fila de tu combinación va enmarcada.</p></div><div class="prose"><p>La tabla de ocho combinaciones sale del laboratorio con una pila sin PIE, sin fuga y sin pila sombra, el binario del curso:</p><div class="tbl"><table><thead><tr><th>Canario</th><th>NX</th><th>ASLR</th><th>Retorno a una función</th><th>Inyectar código</th><th>ROP</th></tr></thead><tbody><tr><td>no</td><td>no</td><td>no</td><td>funciona</td><td>funciona</td><td>funciona</td></tr><tr><td>no</td><td>sí</td><td>no</td><td>funciona</td><td>frenado</td><td>funciona</td></tr><tr><td>no</td><td>no</td><td>sí</td><td>funciona (el programa no se mueve)</td><td>frenado</td><td>frenado</td></tr><tr><td>no</td><td>sí</td><td>sí</td><td>funciona</td><td>frenado</td><td>frenado</td></tr><tr><td>sí</td><td>no</td><td>no</td><td>frenado</td><td>frenado</td><td>frenado</td></tr><tr><td>sí</td><td>sí</td><td>no</td><td>frenado</td><td>frenado</td><td>frenado</td></tr><tr><td>sí</td><td>no</td><td>sí</td><td>frenado</td><td>frenado</td><td>frenado</td></tr><tr><td>sí</td><td>sí</td><td>sí</td><td>frenado</td><td>frenado</td><td>frenado</td></tr></tbody></table></div><p>Hay tres lecciones en esa tabla. <b>Una:</b> el canario es la defensa que más cubre contra el desbordamiento contiguo, pero es la primera en caer ante una fuga. <b>Dos:</b> NX y ASLR sin PIE dejan viva la más simple de las tres clases: es el ejemplo de por qué un binario sin PIE es una puerta abierta aunque el sistema tenga ASLR. <b>Tres:</b> en cuanto el atacante tiene una fuga, ASLR y el canario dejan de contar, y lo que queda en pie es lo que está atado al hardware: NX para la inyección y la pila sombra para todo desvío por <code>ret</code>.</p></div><div class="ml"><b>En la práctica</b><p>Un paquete compilado en Debian o Ubuntu ya trae casi todo lo de este capítulo sin que nadie lo pida: <code>dpkg-buildflags --get CFLAGS</code> muestra las banderas de compilación que la distribución agrega por omisión (según la versión, <code>-fstack-protector-strong</code>, <code>-D_FORTIFY_SOURCE</code> para que las funciones como <code>memcpy</code> comprueben el tamaño del destino cuando el compilador lo conoce, <code>-fstack-clash-protection</code> y <code>-fcf-protection</code>), y los ejecutables salen como PIE con <code>RELRO</code> (<i>relocation read-only</i>: la tabla de funciones importadas, la GOT (<i>global offset table</i>), pasa a solo lectura tras el arranque). Por eso un binario del sistema parece «blindado» y el de tu proyecto, compilado a mano con <code>gcc programa.c</code>, depende de lo que tu versión de GCC active por omisión: nunca lo des por hecho, mide con <code>checksec</code>.</p></div></section>
+<section><h2>La idea clave</h2><div class="prose"><p>Las defensas de memoria no arreglan el error, <b>encarecen el exploit</b>. El <b>canario</b> detecta una escritura contigua que cruza la pila antes de usar la dirección de retorno; <b>NX</b> (W^X) impide ejecutar lo que se escribió; <b>ASLR con PIE</b> quita el conocimiento de las direcciones, y vale tantos bits como tenga: 28 en x86-64 y 8 o 16 en 32 bits, nada si hay una fuga; <b>CFI</b>, la <b>pila sombra</b> y <b>CET</b> impiden que un <code>ret</code> o una llamada vaya donde el programa no iba; <b>PAC</b> y <b>MTE</b>, en ARM, firman los punteros y etiquetan la memoria. Ninguna basta: cada una cubre una clase de ataque y cada una tiene un rodeo, y por eso se suman. Pero la defensa más barata sigue siendo no tener el error, con un <b>lenguaje seguro en memoria</b>: Rust, Go y los lenguajes con recolector quitan de raíz el desbordamiento y el uso tras liberar, y dejan un perímetro pequeño (<code>unsafe</code>, el motor de ejecución) que sí se puede vigilar.</p></div></section>
+<section><h2>Pruébate</h2><div class="quiz"><h3>Pruébate</h3><details><summary>Un programa tiene canario y NX, pero un <code>printf(nombre)</code> le permite al atacante leer la pila. ¿Se salva el canario?</summary><p>No. Con una lectura de la pila el atacante conoce el valor del canario y puede reescribirlo igual al pisar la zona; la comprobación del epílogo pasa. NX sigue frenando la inyección de código, pero no el retorno a una función existente ni el ROP.</p></details><details><summary>¿Por qué el byte bajo del canario es <code>0x00</code>?</summary><p>Porque las funciones de cadenas de C se detienen en el primer cero: un desbordamiento por cadena no puede, a la vez, copiar bytes de más y reescribir el canario con su valor verdadero. Los otros siete bytes (56 bits) son azar.</p></details><details><summary>Un servidor con ASLR de 16 bits que se reinicia por completo después de cada intento fallido, con una disposición nueva en cada reinicio, ¿cuántos intentos necesita un atacante en promedio, y cuántos si el proceso hijo hereda la misma disposición?</summary><p>Con disposición nueva en cada intento, en promedio <span class="math">2^{16} = 65.536</span>; con la disposición heredada (los intentos fallidos eliminan candidatos), <span class="math">(2^{16}+1)/2 \approx 32.768</span>.</p></details><details><summary>¿Por qué ASLR no protege un binario compilado sin PIE, aunque el sistema la tenga activada?</summary><p>Porque ASLR mueve las bibliotecas, la pila y el montículo, pero el código del programa se carga siempre en la misma dirección base; el retorno a una función del programa y los fragmentos del propio binario quedan en direcciones conocidas.</p></details><details><summary>¿Qué puede hacer un atacante contra una pila sombra y qué no?</summary><p>No puede alterar un retorno con un desbordamiento (la sombra está en páginas protegidas y se compara en cada <code>ret</code>). Sí puede atacar lo que no pasa por un <code>ret</code> (llamadas indirectas) o solo cambiar datos, como una bandera de permisos.</p></details></div></section>
+<section><h2>Para investigar</h2><div class="investiga"><h3>Para investigar</h3><p class="hint">Estas preguntas no se responden en el capítulo: búscalas por tu cuenta.</p><ol><li>¿Qué es un «canario por llamada» o cookie de retorno del núcleo, y en qué se parece y se diferencia del canario de usuario?<small>Pista: busca «Linux kernel stack protector per-task canary».</small></li><li>¿Cómo logra un atacante, según la literatura, derrotar ASLR sin una fuga de software, usando la caché del procesador (por ejemplo, el ataque «ASLR on the Line» o los ataques de canal lateral)?<small>Pista: busca «ASLR on the Line AnC NDSS 2017».</small></li><li>¿Qué es PACMAN y por qué importa que la firma PAC sea tan corta (16 bits en el M1 de Apple, con su configuración de direcciones; 7 con direcciones de 48 bits)?<small>Pista: busca «PACMAN attack Apple M1 MIT 2022».</small></li><li>¿Qué es <i>Branch Target Identification</i> (BTI) en ARM y qué parte de CET de Intel hace por el lado de ARM?<small>Pista: busca «ARM BTI ARMv8.5 indirect branch».</small></li><li>¿Qué es un <i>stack clash</i> y por qué las distribuciones compilan con <code>-fstack-clash-protection</code>?<small>Pista: busca «Qualys stack clash».</small></li></ol></div></section>
+<section><h2>Para saber más</h2><div class="vids"><span>Para saber más</span><a class="vid" href="https://www.usenix.org/legacy/publications/library/proceedings/sec98/full_papers/cowan/cowan.pdf" target="_blank" rel="noopener">StackGuard: Automatic Adaptive Detection and Prevention of Buffer-Overflow Attacks (Cowan y otros, 1998) <small>el origen del canario, en inglés</small></a><a class="vid" href="https://hovav.net/ucsd/dist/asrandom.pdf" target="_blank" rel="noopener">On the Effectiveness of Address-Space Randomization (Shacham y otros, 2004) <small>el ataque contra 16 bits de entropía, en inglés</small></a><a class="vid" href="https://gcc.gnu.org/onlinedocs/gcc/Instrumentation-Options.html" target="_blank" rel="noopener">Documentación de GCC: opciones de instrumentación <small><code>-fstack-protector</code> y sus variantes, en inglés</small></a><a class="vid" href="https://docs.kernel.org/arch/x86/shstk.html" target="_blank" rel="noopener">Pila sombra de usuario en x86 (documentación del núcleo de Linux) <small>cómo se activa CET en Linux, en inglés</small></a><a class="vid" href="https://www.kernel.org/doc/html/latest/arch/arm64/pointer-authentication.html" target="_blank" rel="noopener">Autenticación de punteros en arm64 (núcleo de Linux) <small>claves, firma y ancho de la firma, en inglés</small></a><a class="vid" href="https://www.kernel.org/doc/html/latest/arch/arm64/memory-tagging-extension.html" target="_blank" rel="noopener">Extensión de etiquetado de memoria en arm64 (núcleo de Linux) <small>etiquetas de 4 bits y modos síncrono y asíncrono, en inglés</small></a><a class="vid" href="https://security.apple.com/blog/memory-integrity-enforcement/" target="_blank" rel="noopener">Memory Integrity Enforcement (Apple, 2025) <small>MTE mejorado en el iPhone 17, en inglés</small></a><a class="vid" href="https://www.chromium.org/Home/chromium-security/memory-safety/" target="_blank" rel="noopener">Memory safety (proyecto Chromium) <small>el 70 % de los errores graves de Chromium, en inglés</small></a><a class="vid" href="https://github.com/microsoft/MSRC-Security-Research" target="_blank" rel="noopener">Investigación de seguridad de Microsoft (MSRC) <small>presentaciones, entre ellas la que mide la proporción de CVE de seguridad de memoria, en inglés</small></a></div></section>
+<label class="got"><input type="checkbox" id="got"> Lo tengo claro</label>
+<nav class="pager" id="pager" aria-label="Capítulo anterior y siguiente"></nav>
+</main>
+</div>
+<footer><span>Generado, editado y curado por <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">Alexander A. Ramírez M.</a></span><span>El contenido se comparte bajo la licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0, Atribución/Reconocimiento-CompartirIgual 4.0 Internacional</a>.</span><span>© 2002–<span data-anio>2026</span> Alexander A. Ramírez M. · <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">LinkedIn</a> · <a href="https://github.com/aaramirez" target="_blank" rel="noopener">GitHub</a></span><script>document.querySelectorAll('[data-anio]').forEach(function (e) { e.textContent = new Date().getFullYear(); });</script></footer>
+</div>
+<script src="assets/lab.js"></script>
+<script>
+(function(){
+const raiz=document.querySelector('[id="05-lab-2"]');
+const $=s=>raiz.querySelector(s);
+const PRE=[['8 bits: mmap en 32 bits (Linux)',8],['16 bits: PaX en 32 bits (Shacham y otros, 2004)',16],['28 bits: mmap en x86-64 (valor por omisión de Linux)',28],['32 bits: el máximo de mmap en x86-64',32],['7 bits: firma PAC con direcciones de 48 bits (ARM)',7],['4 bits: etiqueta de MTE (ARM)',4]];
+const MOD=[['fijo','La disposición se mantiene (procesos hijo con la misma)'],['nuevo','Cada intento arranca con una disposición nueva']];
+let bits=28,exp=3,modo='fijo',tasa=1000,fuga=false;
+function fmt(n){
+  if(!isFinite(n))return '∞';
+  if(n>=1e15)return (n/Math.pow(10,Math.floor(Math.log10(n)))).toFixed(1).replace('.',',')+' × 10^'+Math.floor(Math.log10(n));
+  if(n<1000&&n!==Math.floor(n))return n.toFixed(n<10?2:1).replace('.',',');
+  return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g,'.');
+}
+function tiempo(s){
+  if(s<1)return 'menos de 1 s';
+  if(s<120)return fmt(s)+' s';
+  if(s<7200)return fmt(s/60)+' min';
+  if(s<172800)return fmt(s/3600)+' h';
+  if(s<86400*730)return fmt(s/86400)+' días';
+  return fmt(s/86400/365.25)+' años';
+}
+function pExito(k,N,m){
+  if(fuga)return 1;
+  if(m==='fijo')return Math.min(1,k/N);
+  return -Math.expm1(k*Math.log1p(-1/N));
+}
+function botones(){
+  const a=$('#c5l2-pre');a.textContent='';
+  PRE.forEach(([n,b])=>{const e=document.createElement('button');e.type='button';e.textContent=n;e.setAttribute('aria-pressed',bits===b?'true':'false');
+    e.addEventListener('click',()=>{bits=b;pinta();});a.appendChild(e);});
+  const m=$('#c5l2-mo');m.textContent='';
+  MOD.forEach(([k,n])=>{const e=document.createElement('button');e.type='button';e.textContent=n;e.setAttribute('aria-pressed',modo===k?'true':'false');
+    e.addEventListener('click',()=>{modo=k;pinta();});m.appendChild(e);});
+}
+function svg(N,k){
+  const s=$('#c5l2-svg'),ns='http://www.w3.org/2000/svg';s.textContent='';
+  function el(t,a,txt){const e=document.createElementNS(ns,t);for(const q in a)e.setAttribute(q,a[q]);if(txt!=null)e.textContent=txt;s.appendChild(e);return e;}
+  const L=60,R=740,T=20,B=250;
+  const xmax=Math.max(Math.ceil(Math.log10(N*4)),2);
+  const X=v=>L+(R-L)*Math.log10(Math.max(v,1))/xmax;
+  const Y=p=>B-(B-T)*p;
+  [0,.25,.5,.75,1].forEach(p=>{el('line',{x1:L,y1:Y(p),x2:R,y2:Y(p),stroke:'var(--line)','stroke-width':1});el('text',{x:L-6,y:Y(p)+4,'text-anchor':'end','font-size':11,fill:'var(--muted)'},Math.round(p*100)+' %');});
+  for(let e=0;e<=xmax;e+=Math.max(1,Math.ceil(xmax/8))){el('line',{x1:X(Math.pow(10,e)),y1:B,x2:X(Math.pow(10,e)),y2:B+5,stroke:'var(--muted)'});el('text',{x:X(Math.pow(10,e)),y:B+19,'text-anchor':'middle','font-size':11,fill:'var(--muted)'},'10^'+e);}
+  el('text',{x:(L+R)/2,y:B+40,'text-anchor':'middle','font-size':12,fill:'var(--muted)'},'intentos (escala logarítmica)');
+  ['fijo','nuevo'].forEach(m=>{
+    let d='';
+    for(let i=0;i<=120;i++){const v=Math.pow(10,xmax*i/120);const p=(fuga?1:(m==='fijo'?Math.min(1,v/N):-Math.expm1(v*Math.log1p(-1/N))));d+=(i?'L':'M')+X(v).toFixed(1)+' '+Y(p).toFixed(1);}
+    el('path',{d:d,fill:'none',stroke:m==='fijo'?'var(--accent)':'var(--warm)','stroke-width':m===modo?3.2:1.6,opacity:m===modo?1:.55,'stroke-dasharray':m===modo?'':'5 4'});
+  });
+  const xk=X(k);
+  el('line',{x1:xk,y1:T,x2:xk,y2:B,stroke:'var(--ink)','stroke-width':1.5,'stroke-dasharray':'3 3'});
+  el('text',{x:Math.min(xk+6,R-130),y:T+12,'font-size':11,fill:'var(--ink)'},'k = '+fmt(k)+' intentos');
+  el('text',{x:L+8,y:T+14,'font-size':11,fill:'var(--accent)'},'— disposición fija');
+  el('text',{x:L+8,y:T+30,'font-size':11,fill:'var(--warm)'},'— disposición nueva en cada intento');
+}
+function pinta(){dibuja();}
+function dibuja(){
+  $('#c5l2-b').value=bits;$('#c5l2-b-o').textContent=bits+' bits';
+  $('#c5l2-k-o').textContent='10^'+exp+' = '+fmt(Math.pow(10,exp));
+  botones();
+  const N=Math.pow(2,bits),k=Math.pow(10,exp);
+  svg(N,k);
+  const prom=fuga?1:(modo==='fijo'?(N+1)/2:N),peor=fuga?1:(modo==='fijo'?N:Infinity);
+  const p=pExito(k,N,modo);
+  const tp=prom/tasa;
+  let t='Con '+bits+' bits hay N = 2^'+bits+' = '+fmt(N)+' posiciones posibles. ';
+  if(fuga)t+='Con una fuga de información el atacante conoce la dirección: acierta al primer intento (0 bits efectivos) y la aleatorización no estorba. ';
+  else{
+    t+='En promedio necesita '+fmt(prom)+' intentos'+(peor===Infinity?' (sin tope: cada intento es una moneda nueva)':', como máximo '+fmt(peor))+'. A '+fmt(tasa)+' intentos por segundo son '+tiempo(tp)+' en promedio. ';
+  }
+  t+='Con '+fmt(k)+' intentos acierta con probabilidad '+(p>=.9999?'más del 99,99':(p*100).toFixed(p<.01?4:2).replace('.',','))+' %.';
+  if(!fuga&&prom>1)t+=' Cada intento fallido es un proceso caído: en promedio, unas '+fmt(prom-1)+' caídas en el registro antes del acierto.';
+  $('#c5l2-out').innerHTML='<span></span>';$('#c5l2-out').firstChild.textContent=t;
+}
+$('#c5l2-b').addEventListener('input',e=>{bits=+e.target.value;dibuja();});
+$('#c5l2-k').addEventListener('input',e=>{exp=+e.target.value;dibuja();});
+$('#c5l2-r').addEventListener('change',e=>{tasa=+e.target.value;dibuja();});
+$('#c5l2-f').addEventListener('change',e=>{fuga=e.target.checked;dibuja();});
+dibuja();
+})();
+</script>
+<script>
+(function(){
+const raiz=document.querySelector('[id="05-lab-1"]');
+const $=s=>raiz.querySelector(s);
+const DEF=[['can','Canario'],['nx','NX (W^X)'],['aslr','ASLR'],['pie','PIE'],['cet','Pila sombra (CET)'],['fuga','Fuga de información']];
+const AT=[['A','Retorno a una función del programa'],['B','Inyectar código en la pila'],['C','Reutilizar código (ROP)']];
+let cfg={can:false,nx:false,aslr:false,pie:false,cet:false,fuga:false},at='A';
+// Cada ataque es una lista de pasos; cada paso dice si la configuración lo frena.
+function pasos(a,c){
+  const p=[];
+  p.push({t:'Desbordar el búfer nombre y alcanzar lo que hay encima',alto:null});
+  if(c.can&&!c.fuga)p.push({t:'Pisar el canario sin saber su valor: la comprobación del epílogo falla',alto:'el canario (__stack_chk_fail aborta antes del ret)'});
+  else if(c.can)p.push({t:'Reescribir el canario con su mismo valor, que la fuga reveló: la comprobación pasa',alto:null,nota:true});
+  else p.push({t:'No hay canario que pisar',alto:null,nota:true});
+  if(a==='A'){
+    p.push({t:'Conocer la dirección de la función del programa',alto:(c.aslr&&c.pie&&!c.fuga)?'ASLR con PIE (el código del programa también se mueve)':null});
+  }else if(a==='B'){
+    p.push({t:'Conocer la dirección de la pila donde quedó el código inyectado',alto:(c.aslr&&!c.fuga)?'ASLR (la pila cambia en cada ejecución)':null});
+  }else{
+    p.push({t:'Conocer las direcciones de los fragmentos de código (gadgets) y de la biblioteca',alto:(c.aslr&&!c.fuga)?'ASLR (la biblioteca cambia en cada ejecución)':null});
+  }
+  p.push({t:'Ejecutar el ret con la dirección de retorno cambiada',alto:c.cet?'la pila sombra (la copia protegida no coincide)':null});
+  if(a==='B')p.push({t:'Ejecutar código que está en la pila',alto:c.nx?'NX (la pila es escribible pero no ejecutable)':null});
+  else p.push({t:a==='A'?'Ejecutar la función elegida del programa':'Ejecutar la cadena de fragmentos hasta la llamada final',alto:null});
+  return p;
+}
+function evalua(a,c){
+  const p=pasos(a,c);
+  for(let i=0;i<p.length;i++){if(p[i].alto)return{ok:false,en:i,por:p[i].alto,p:p};}
+  return{ok:true,en:p.length,por:'',p:p};
+}
+function botones(){
+  const tg=$('#c5l1-tg');tg.textContent='';
+  DEF.forEach(([k,n])=>{const b=document.createElement('button');b.type='button';b.textContent=n;b.setAttribute('aria-pressed',cfg[k]?'true':'false');
+    b.addEventListener('click',()=>{cfg[k]=!cfg[k];pinta();});tg.appendChild(b);});
+  const ta=$('#c5l1-at');ta.textContent='';
+  AT.forEach(([k,n])=>{const b=document.createElement('button');b.type='button';b.textContent=n;b.setAttribute('aria-pressed',at===k?'true':'false');
+    b.addEventListener('click',()=>{at=k;pinta();});ta.appendChild(b);});
+}
+function svg(r){
+  const s=$('#c5l1-svg'),ns='http://www.w3.org/2000/svg';s.textContent='';
+  function el(t,a,txt){const e=document.createElementNS(ns,t);for(const k in a)e.setAttribute(k,a[k]);if(txt!=null)e.textContent=txt;s.appendChild(e);return e;}
+  const celdas=[];
+  celdas.push({n:'dirección de retorno',off:cfg.can?48:40,tipo:'ret'});
+  celdas.push({n:'rbp guardado',off:cfg.can?40:32,tipo:'rbp'});
+  if(cfg.can)celdas.push({n:'canario (su byte bajo es 0x00)',off:32,tipo:'can'});
+  [24,16,8,0].forEach(o=>celdas.push({n:'nombre['+o+'..'+(o+7)+']',off:o,tipo:'buf'}));
+  el('text',{x:10,y:18,'font-size':11,fill:'var(--muted)'},'direcciones altas');
+  el('text',{x:10,y:262,'font-size':11,fill:'var(--muted)'},'direcciones bajas (la pila crece hacia abajo)');
+  const h=26,y0=26,x0=150,w=300;
+  const alcanza=(r.en>=1);          // el desbordamiento llegó al menos a pisar
+  celdas.forEach((c,i)=>{
+    const y=y0+i*(h+3);
+    let fill='var(--paper)',st='var(--line)',sw=1.5,da='';
+    if(c.tipo==='buf'){fill='var(--accent-soft)';st='var(--accent)';}
+    if(c.tipo==='rbp'){fill='var(--paper)';st='var(--line)';sw=2;}
+    if(c.tipo==='ret'){st='var(--warm)';sw=3;}
+    if(c.tipo==='can'){fill='var(--good-soft)';st='var(--good)';sw=2.5;}
+    el('rect',{x:x0,y:y,width:w,height:h,rx:4,fill:fill,stroke:st,'stroke-width':sw,'stroke-dasharray':da});
+    el('text',{x:x0+w/2,y:y+17,'text-anchor':'middle','font-size':12,fill:'var(--ink)','font-weight':c.tipo==='ret'?700:500},c.n);
+    el('text',{x:x0-8,y:y+17,'text-anchor':'end','font-size':11,fill:'var(--muted)','font-family':'var(--f-mono)'},'+'+c.off);
+    // lo que escribe el atacante
+    let pisa=false;
+    if(c.tipo==='buf')pisa=true;
+    if(c.tipo==='can'||c.tipo==='rbp'||c.tipo==='ret')pisa=true;
+    if(pisa){
+      let col='var(--warm)',marca='escrito por el atacante';
+      if(c.tipo==='can'){marca=cfg.fuga?'reescrito con su mismo valor':'pisado: valor distinto del canario';}
+      if(c.tipo==='ret'){marca=r.ok?'cambiado: ahora apunta a donde el atacante quiere':(r.en>=2?'cambiado, pero el ataque se frena antes de usarlo':'nunca se usa: el programa aborta antes');}
+      if(c.tipo==='ret'&&!r.ok&&r.por.indexOf('canario')>=0)marca='alcanzado, pero el programa aborta antes del ret';
+      el('rect',{x:x0+w+14,y:y+4,width:12,height:h-8,rx:3,fill:col,opacity:c.tipo==='buf'?.55:.9});
+      el('text',{x:x0+w+32,y:y+17,'font-size':11,fill:'var(--ink)'},marca);
+    }
+  });
+  const yb=y0+celdas.length*(h+3)+2;
+  if(r.ok)el('text',{x:x0,y:yb+16,'font-size':12,'font-weight':700,fill:'var(--warm)'},'El ataque llega hasta el final con esta combinación.');
+  else el('text',{x:x0,y:yb+16,'font-size':12,'font-weight':700,fill:'var(--good)'},'Frenado por: '+r.por+'.');
+}
+function pintaPasos(r){
+  const ol=$('#c5l1-pasos');ol.textContent='';
+  r.p.forEach((x,i)=>{
+    const li=document.createElement('li');
+    let cl='',pref='';
+    if(i<r.en){cl=x.nota?'':'ok';pref=x.nota?'· ':'✔ ';}
+    else if(i===r.en&&!r.ok){cl='stop';pref='✘ ';}
+    else{pref='– ';}
+    li.className=cl;li.textContent=(i+1)+'. '+pref+x.t+((i===r.en&&!r.ok)?'  →  lo frena '+x.alto:'');
+    ol.appendChild(li);
+  });
+}
+function tabla(){
+  const t=$('#c5l1-tb');t.textContent='';
+  const th=document.createElement('tr');
+  ['Canario','NX','ASLR'].concat(AT.map(a=>a[1])).forEach(x=>{const e=document.createElement('th');e.textContent=x;th.appendChild(e);});
+  t.appendChild(th);
+  for(let m=0;m<8;m++){
+    const c=Object.assign({},cfg,{can:!!(m&4),nx:!!(m&2),aslr:!!(m&1)});
+    const tr=document.createElement('tr');
+    if(c.can===cfg.can&&c.nx===cfg.nx&&c.aslr===cfg.aslr)tr.className='act';
+    [c.can,c.nx,c.aslr].forEach(v=>{const e=document.createElement('td');e.textContent=v?'sí':'no';tr.appendChild(e);});
+    AT.forEach(([k])=>{const r=evalua(k,c);const e=document.createElement('td');e.className=r.ok?'si':'no';e.textContent=r.ok?'funciona':'frenado';tr.appendChild(e);});
+    t.appendChild(tr);
+  }
+}
+function pinta(){
+  botones();
+  const r=evalua(at,cfg);
+  svg(r);pintaPasos(r);tabla();
+  const res=AT.map(([k,n])=>({n:n,ok:evalua(k,cfg).ok}));
+  const vivos=res.filter(x=>x.ok).map(x=>x.n.toLowerCase());
+  const act=DEF.filter(([k])=>cfg[k]).map(([k,n])=>n).join(', ')||'ninguna defensa';
+  const msg='Con '+act+': '+(vivos.length?'siguen en pie '+vivos.length+' de 3 clases ('+vivos.join('; ')+').':'las 3 clases quedan frenadas.');
+  $('#c5l1-out').innerHTML='<span></span>';
+  $('#c5l1-out').firstChild.textContent=msg;
+}
+function preset(o){cfg=Object.assign({can:false,nx:false,aslr:false,pie:false,cet:false,fuga:false},o);pinta();}
+$('#c5l1-p0').addEventListener('click',()=>preset({}));
+$('#c5l1-p1').addEventListener('click',()=>preset({can:true,nx:true,aslr:true,pie:true}));
+$('#c5l1-p2').addEventListener('click',()=>preset({can:true,nx:true,aslr:true,pie:true,cet:true}));
+pinta();
+})();
+</script>
+</body>
+</html>

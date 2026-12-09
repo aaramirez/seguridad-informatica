@@ -39,7 +39,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 <section>
   <h2>Cómo usar este curso</h2>
   <div class="prose">
-    <p><b>Estado.</b> El curso está en preparación. La <a href="temario.html">tabla de contenido</a> ya tiene los 14 capítulos con sus secciones y sus laboratorios, y está en revisión.</p>
+    <p><b>Estado.</b> Curso completo: los 14 capítulos tienen sus laboratorios, diagramas y prácticas. Empieza por la <a href="temario.html">tabla de contenido</a> o por el primer capítulo.</p>
     <p><b>Para quién es.</b> Estudiantes de computación y desarrolladores que ya programan y conocen lo básico de redes y de sistemas operativos. C se lee, no hace falta escribirlo con soltura. La pila y el montículo están en Arquitectura del computador; TCP/IP, en Redes de computadoras; la matemática del cifrado, en Criptografía.</p>
     <p><b>Cómo está hecho.</b> Una tienda en línea vulnerable a propósito recorre el curso: corre entera en el navegador o en tu computador, con su servidor, su base de datos y un binario en C para los errores de memoria. Cada capítulo abre una falla, la explota en el laboratorio y la cierra. Las prácticas se hacen solo sobre esa tienda, sobre aplicaciones vulnerables que corren en tu máquina (OWASP Juice Shop, DVWA) y sobre retos públicos hechos para practicar (picoCTF, OverTheWire, PortSwigger Web Security Academy, pwn.college). Nunca sobre sistemas de terceros.</p>
   </div>
@@ -53,40 +53,40 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 
 <details class="stage" id="parte-1" open><summary><h2><span class="pn">Parte 1</span> Pensar como atacante</h2><span class="cuenta" data-etapa-cuenta="1"></span></summary>
   <div class="mods">
-    <div class="mod soon" data-id="que-es-la-seguridad"><span class="n">01</span><b>Qué es la seguridad informática y las reglas del juego</b><p>Confidencialidad, integridad y disponibilidad, la diferencia entre falla, amenaza y riesgo, y por qué solo se ataca lo que es tuyo.</p></div>
-    <div class="mod soon" data-id="modelo-de-amenazas"><span class="n">02</span><b>Modelo de amenazas: qué proteger y de quién</b><p>Diagramas de flujo de datos, fronteras de confianza, STRIDE y árboles de ataque aplicados a la tienda.</p></div>
+    <a class="mod" data-id="que-es-la-seguridad" href="01-que-es-la-seguridad.html"><span class="n">01</span><b>Qué es la seguridad informática y las reglas del juego</b><p>Confidencialidad, integridad y disponibilidad, la diferencia entre falla, amenaza y riesgo, y por qué solo se ataca lo que es tuyo.</p></a>
+    <a class="mod" data-id="modelo-de-amenazas" href="02-modelo-de-amenazas.html"><span class="n">02</span><b>Modelo de amenazas: qué proteger y de quién</b><p>Diagramas de flujo de datos, fronteras de confianza, STRIDE y árboles de ataque aplicados a la tienda.</p></a>
   </div>
 </details>
 
 <details class="stage" id="parte-2" open><summary><h2><span class="pn">Parte 2</span> El software por dentro</h2><span class="cuenta" data-etapa-cuenta="2"></span></summary>
   <div class="mods">
-    <div class="mod soon" data-id="errores-de-memoria"><span class="n">03</span><b>Errores de memoria: desbordamientos, uso tras liberar y compañía</b><p>Por qué C y C++ dejan escribir donde no se debe y las clases de error que eso produce.</p></div>
-    <div class="mod soon" data-id="explotacion"><span class="n">04</span><b>De la falla al control: explotación</b><p>Shellcode, *return-to-libc* y programación orientada al retorno (ROP), paso a paso sobre la pila.</p></div>
-    <div class="mod soon" data-id="defensas-del-sistema"><span class="n">05</span><b>Defensas del sistema: canarios, ASLR, NX y lenguajes seguros</b><p>Las mitigaciones que el compilador, el sistema operativo y el procesador ponen entre la falla y el exploit.</p></div>
-    <div class="mod soon" data-id="analisis-y-fuzzing"><span class="n">06</span><b>Encontrar fallas: análisis de código, sanitizadores y *fuzzing*</b><p>Cómo se encuentran las vulnerabilidades antes que el atacante, de la revisión manual al *fuzzing* guiado por cobertura.</p></div>
+    <a class="mod" data-id="errores-de-memoria" href="03-errores-de-memoria.html"><span class="n">03</span><b>Errores de memoria: desbordamientos, uso tras liberar y compañía</b><p>Por qué C y C++ dejan escribir donde no se debe y las clases de error que eso produce: la pila, el montículo, los enteros, las cadenas de formato y Heartbleed.</p></a>
+    <a class="mod" data-id="explotacion" href="04-explotacion.html"><span class="n">04</span><b>De la falla al control: explotación</b><p>Shellcode, trineo de NOP, *return-to-libc* y programación orientada al retorno (ROP), paso a paso sobre la pila de `etiqueta.c`.</p></a>
+    <a class="mod" data-id="defensas-del-sistema" href="05-defensas-del-sistema.html"><span class="n">05</span><b>Defensas del sistema: canarios, ASLR, NX y lenguajes seguros</b><p>Canarios, memoria no ejecutable, ASLR y PIE, pilas sombra y CET, etiquetas de memoria y punteros autenticados en ARM, lenguajes seguros y por qué se combinan.</p></a>
+    <a class="mod" data-id="analisis-y-fuzzing" href="06-analisis-y-fuzzing.html"><span class="n">06</span><b>Encontrar fallas: análisis de código, sanitizadores y *fuzzing*</b><p>Revisión con fuentes y sumideros, análisis estático y de contaminación, AddressSanitizer, fuzzing a ciegas y guiado por cobertura, gramáticas, ejecución simbólica y DAST.</p></a>
   </div>
 </details>
 
 <details class="stage" id="parte-3" open><summary><h2><span class="pn">Parte 3</span> La web y la identidad</h2><span class="cuenta" data-etapa-cuenta="3"></span></summary>
   <div class="mods">
-    <div class="mod soon" data-id="inyeccion-y-web"><span class="n">07</span><b>Ataques web: inyección, XSS, CSRF y SSRF desde el lado del atacante</b><p>La raíz común de los ataques web, explotada en la tienda: mezclar datos con código.</p></div>
-    <div class="mod soon" data-id="autenticacion-y-sesiones"><span class="n">08</span><b>Atacar la autenticación y las sesiones</b><p>Contraseñas robadas, sesiones secuestradas, *phishing* y lo que de verdad los frena.</p></div>
+    <a class="mod" data-id="inyeccion-y-web" href="07-inyeccion-y-web.html"><span class="n">07</span><b>Ataques web: inyección, XSS, CSRF y SSRF desde el lado del atacante</b><p>La raíz común de los ataques web, explotada en la tienda: mezclar datos con código.</p></a>
+    <a class="mod" data-id="autenticacion-y-sesiones" href="08-autenticacion-y-sesiones.html"><span class="n">08</span><b>Atacar la autenticación y las sesiones</b><p>Contraseñas robadas, sesiones secuestradas, *phishing* y lo que de verdad los frena.</p></a>
   </div>
 </details>
 
 <details class="stage" id="parte-4" open><summary><h2><span class="pn">Parte 4</span> Redes y sistemas</h2><span class="cuenta" data-etapa-cuenta="4"></span></summary>
   <div class="mods">
-    <div class="mod soon" data-id="seguridad-de-redes"><span class="n">09</span><b>Seguridad de redes: escuchar, suplantar y filtrar</b><p>Ataques en la red local y en Internet, y las defensas por capas: segmentación, cortafuegos, detección y túneles cifrados.</p></div>
-    <div class="mod soon" data-id="privilegios-y-aislamiento"><span class="n">10</span><b>Privilegios y aislamiento: control de acceso, escalada y *sandbox*</b><p>Quién puede hacer qué en un sistema, cómo el atacante consigue más y cómo se encierra lo que puede fallar.</p></div>
-    <div class="mod soon" data-id="cadena-de-suministro"><span class="n">11</span><b>Ataques a la cadena de suministro</b><p>Cuando el atacante no entra por tu código sino por el de alguien en quien confías.</p></div>
+    <a class="mod" data-id="seguridad-de-redes" href="09-seguridad-de-redes.html"><span class="n">09</span><b>Seguridad de redes: escuchar, suplantar y filtrar</b><p>Ataques en la red local y en Internet, y las defensas por capas: segmentación, cortafuegos, detección y túneles cifrados.</p></a>
+    <a class="mod" data-id="privilegios-y-aislamiento" href="10-privilegios-y-aislamiento.html"><span class="n">10</span><b>Privilegios y aislamiento: control de acceso, escalada y *sandbox*</b><p>Quién puede hacer qué en un sistema, cómo el atacante consigue más y cómo se encierra lo que puede fallar.</p></a>
+    <a class="mod" data-id="cadena-de-suministro" href="11-cadena-de-suministro.html"><span class="n">11</span><b>Ataques a la cadena de suministro</b><p>Del compilador de Thompson (1984) a la puerta trasera de xz (2024): paquetes falsos, mantenedores comprometidos, compilaciones manipuladas y la idea de compilar dos veces para comparar.</p></a>
   </div>
 </details>
 
 <details class="stage" id="parte-5" open><summary><h2><span class="pn">Parte 5</span> Operar y construir seguro</h2><span class="cuenta" data-etapa-cuenta="5"></span></summary>
   <div class="mods">
-    <div class="mod soon" data-id="deteccion-y-respuesta"><span class="n">12</span><b>Detección y respuesta a incidentes</b><p>Registros que sirven, detecciones que no ahogan en alertas y el ciclo de respuesta cuando el ataque ya ocurrió.</p></div>
-    <div class="mod soon" data-id="prompts-seguridad-produccion"><span class="n">13</span><b>Prompts para generar código seguro en producción</b><p>Qué pedirle a un asistente de IA para que el código que genera valide, autorice, registre y aguante un ataque, y no sea una demo.</p></div>
-    <div class="mod soon" data-id="proyecto-auditar-la-tienda"><span class="n">14</span><b>Proyecto final: auditar y blindar la tienda</b><p>Una prueba de penetración completa sobre la tienda, con su informe y las correcciones.</p></div>
+    <a class="mod" data-id="deteccion-y-respuesta" href="12-deteccion-y-respuesta.html"><span class="n">12</span><b>Detección y respuesta a incidentes</b><p>Registros que sirven, SIEM, MITRE ATT&CK, reglas Sigma, el ciclo de respuesta del NIST, forense básica, ransomware y el informe sin culpables, sobre el incidente del 12 de diciembre.</p></a>
+    <a class="mod" data-id="prompts-seguridad-produccion" href="13-prompts-seguridad-produccion.html"><span class="n">13</span><b>Prompts para generar código seguro en producción</b><p>Qué pedirle a un asistente de IA para que el código que genera valide, autorice por objeto, no filtre detalles y deje registros, y cómo comprobarlo con ataques en lugar de creerle.</p></a>
+    <a class="mod" data-id="proyecto-auditar-la-tienda" href="14-proyecto-auditar-la-tienda.html"><span class="n">14</span><b>Proyecto final: auditar y blindar la tienda</b><p>Una prueba de penetración completa sobre la tienda del curso: alcance, reconocimiento, cadena del atacante, priorización con CVSS, informe con una plantilla de hallazgo y reprueba de las correcciones.</p></a>
   </div>
 </details>
 

@@ -1,0 +1,796 @@
+<!doctype html>
+<html lang="es">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-KX76XF8R');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Modelo de amenazas · Seguridad informática · Seguridad informática</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Vulnerabilidades, ataques y defensas en el software, la web, las redes y los sistemas: modelo de amenazas, errores de memoria y su explotación, inyección, autenticación, privilegios, cadena de suministro, *fuzzing* y respuesta a incidentes.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400;1,8..60,600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous" referrerpolicy="no-referrer">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KX76XF8R"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<div class="wrap" data-page="modelo-de-amenazas">
+<header class="topbar"><a class="brand" href="index.html">Seguridad <b>informática</b></a><span class="eyebrow">Curso visual e interactivo · Computación</span><a class="al-sitio" href="https://aaramirez.github.io/">← Todos los cursos</a></header>
+<div class="layout">
+<nav class="toc" id="toc" aria-label="Ruta de aprendizaje"></nav>
+<main>
+<header class="page-head"><span class="num">CAPÍTULO 02 DE 14</span><h1>Modelo de amenazas: qué proteger y de quién</h1><p class="lede">El capítulo anterior presentó las ocho fallas de la tienda del curso. Un auditor que solo va tropezando con fallas encuentra las que tiene suerte de ver; uno que primero dibuja el sistema, marca dónde cambia la confianza y recorre cada cruce con una lista de preguntas encuentra las que importan y sabe en qué orden arreglarlas. Este capítulo enseña ese método: las cuatro preguntas del modelado de amenazas, el diagrama de flujo de datos, STRIDE, los árboles de ataque, la superficie de ataque, los principios de diseño de Saltzer y Schroeder y una forma de priorizar con la cadena del atacante.</p></header>
+<p class="aviso-curado" role="note">El material de Computación está en proceso de curado: puede tener errores.</p>
+<section><h2>Las cuatro preguntas: qué construimos, qué puede salir mal, qué haremos, lo hicimos bien</h2><div class="analogia"><b>Imagínalo así</b><p>Antes de levantar un edificio, un arquitecto revisa los planos con una lista de preguntas: dónde están las puertas, quién entra por cada una, qué pasa si se rompe una tubería, por dónde se sale en un incendio. Corregir un plano cuesta una goma de borrar; corregir una pared ya construida cuesta una demolición. El <b>modelo de amenazas</b> (<i>threat modeling</i>) es esa revisión de planos aplicada al software: se hace sobre un dibujo, con lápiz, antes (o a la vez) que el código, y busca los defectos de diseño que ninguna prueba de código encontrará porque el código hace exactamente lo que el diseño pidió.</p></div><div class="prose"><p>Adam Shostack, en su libro <i>Threat Modeling: Designing for Security</i>, resume todo el oficio en cuatro preguntas, y es el marco que usan casi todas las guías (también el Manifiesto del Modelado de Amenazas, de 2020, y la guía de OWASP):</p><ol class="steps"><li><span><b>¿En qué estamos trabajando?</b> (<i>What are we working on?</i>) Un modelo del sistema: qué partes tiene, qué datos se mueven y entre quiénes. Se responde con un diagrama.</span></li><li><span><b>¿Qué puede salir mal?</b> (<i>What can go wrong?</i>) Una lista disciplinada de amenazas. Se responde con STRIDE, con árboles de ataque y con la experiencia de ataques anteriores. Las ocho fallas de la tienda son, en el fondo, respuestas a esta pregunta que nadie se hizo a tiempo.</span></li><li><span><b>¿Qué vamos a hacer al respecto?</b> (<i>What are we going to do about it?</i>) Por cada amenaza, una de las cuatro respuestas del capítulo 1: <b>mitigarla</b> con un control, <b>eliminarla</b> quitando la función o el dato, <b>transferirla</b> o <b>aceptarla</b> por escrito.</span></li><li><span><b>¿Lo hicimos bien?</b> (<i>Did we do a good job?</i>) Comprobar el modelo y las defensas: ¿el diagrama refleja lo que se construyó?, ¿cada control hace lo que se dijo? Aquí entran las pruebas, la revisión de código y la auditoría (los capítulos 6 y 14).</span></li></ol></div><figure class="fig fig-flujo" id="02-diagrama-1"><div class="lienzo"><svg viewBox="0 0 960 330" style="min-width:780px" role="img" aria-label="Las cuatro preguntas del modelado de amenazas, en ciclo. Uno: qué estamos construyendo, con un diagrama de flujo de datos. Dos: qué puede salir mal, con STRIDE y árboles de ataque; las ocho fallas de la tienda son respuestas a esta pregunta. Tres: qué vamos a hacer al respecto, mitigar, eliminar, transferir o aceptar. Cuatro: lo hicimos bien, con pruebas y auditoría. Una flecha lleva de la cuarta a la primera porque el modelo se repite cada vez que el sistema cambia." xmlns="http://www.w3.org/2000/svg"><defs><marker id="c02d1-m1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<text x="20" y="20" class="t t-xs t-b t-m" text-anchor="start">LAS CUATRO PREGUNTAS (SHOSTACK), APLICADAS A LA TIENDA</text>
+<rect x="20" y="40" width="210" height="220" rx="10" class="caja" style="fill:var(--accent-soft);stroke:var(--accent)"/>
+<text x="32" y="66" class="t t-b" text-anchor="start">1 · ¿Qué estamos</text>
+<text x="32" y="84" class="t t-b" text-anchor="start">construyendo?</text>
+<text x="32" y="104" class="t-s t-m" text-anchor="start">What are we working on?</text>
+<text x="32" y="134" class="t-s" text-anchor="start">Herramienta: diagrama de</text>
+<text x="32" y="150" class="t-s" text-anchor="start">flujo de datos</text>
+<text x="32" y="174" class="t-s t-b" text-anchor="start">Tienda: navegador, servidor,</text>
+<text x="32" y="190" class="t-s t-b" text-anchor="start">base, metadatos, pasarela,</text>
+<text x="32" y="206" class="t-s t-b" text-anchor="start">panel de admin y registro</text>
+<line x1="232" y1="150" x2="253" y2="150" class="ln" marker-end="url(#c02d1-m1)"/>
+<rect x="255" y="40" width="210" height="220" rx="10" class="caja" style="fill:var(--card);stroke:var(--line)"/>
+<text x="267" y="66" class="t t-b" text-anchor="start">2 · ¿Qué puede</text>
+<text x="267" y="84" class="t t-b" text-anchor="start">salir mal?</text>
+<text x="267" y="104" class="t-s t-m" text-anchor="start">What can go wrong?</text>
+<text x="267" y="134" class="t-s" text-anchor="start">Herramienta: STRIDE y</text>
+<text x="267" y="150" class="t-s" text-anchor="start">árboles de ataque</text>
+<text x="267" y="174" class="t-s t-b" text-anchor="start">Tienda: las ocho fallas F1 a F8</text>
+<text x="267" y="190" class="t-s t-b" text-anchor="start">son respuestas a esta</text>
+<text x="267" y="206" class="t-s t-b" text-anchor="start">pregunta</text>
+<line x1="467" y1="150" x2="488" y2="150" class="ln" marker-end="url(#c02d1-m1)"/>
+<rect x="490" y="40" width="210" height="220" rx="10" class="caja" style="fill:var(--accent-soft);stroke:var(--accent)"/>
+<text x="502" y="66" class="t t-b" text-anchor="start">3 · ¿Qué vamos a</text>
+<text x="502" y="84" class="t t-b" text-anchor="start">hacer al respecto?</text>
+<text x="502" y="104" class="t-s t-m" text-anchor="start">What are we going to do about it?</text>
+<text x="502" y="134" class="t-s" text-anchor="start">Mitigar, eliminar, transferir</text>
+<text x="502" y="150" class="t-s" text-anchor="start">o aceptar el riesgo</text>
+<text x="502" y="174" class="t-s t-b" text-anchor="start">Tienda: consultas parametrizadas;</text>
+<text x="502" y="190" class="t-s t-b" text-anchor="start">no guardar la tarjeta completa</text>
+<line x1="702" y1="150" x2="723" y2="150" class="ln" marker-end="url(#c02d1-m1)"/>
+<rect x="725" y="40" width="210" height="220" rx="10" class="caja" style="fill:var(--card);stroke:var(--line)"/>
+<text x="737" y="66" class="t t-b" text-anchor="start">4 · ¿Lo hicimos</text>
+<text x="737" y="84" class="t t-b" text-anchor="start">bien?</text>
+<text x="737" y="104" class="t-s t-m" text-anchor="start">Did we do a good job?</text>
+<text x="737" y="134" class="t-s" text-anchor="start">Herramienta: pruebas,</text>
+<text x="737" y="150" class="t-s" text-anchor="start">revisión y auditoría</text>
+<text x="737" y="174" class="t-s t-b" text-anchor="start">Tienda: el capítulo 14 audita</text>
+<text x="737" y="190" class="t-s t-b" text-anchor="start">la tienda de punta a punta</text>
+<path d="M830 262 L830 290 L125 290 L125 262" class="ln" marker-end="url(#c02d1-m1)"/>
+<text x="478" y="314" class="t-s t-m" text-anchor="middle">se repite cada vez que el sistema cambia: un modelo que no se actualiza se vuelve un dibujo viejo</text>
+</svg></div><figcaption><b>Las cuatro preguntas, en ciclo.</b> Cuatro recuadros de izquierda a derecha, con una flecha que vuelve de la cuarta a la primera. Uno, qué estamos construyendo: el diagrama de flujo de datos de la tienda. Dos, qué puede salir mal: STRIDE y árboles de ataque, y las fallas F1 a F8 son respuestas. Tres, qué vamos a hacer: mitigar, eliminar, transferir o aceptar, por ejemplo consultas parametrizadas y no guardar la tarjeta completa. Cuatro, lo hicimos bien: pruebas, revisión y auditoría, que el capítulo 14 hace sobre la tienda.</figcaption></figure></section>
+<section><h2>Diagrama de flujo de datos y fronteras de confianza</h2><div class="prose"><p>Para la primera pregunta se usa un <b>diagrama de flujo de datos</b> (<i>data flow diagram</i>, DFD), una notación de los años setenta que cabe en cualquier pizarra. Tiene solo cuatro elementos y una línea especial:</p><ul><li><b>Entidad externa</b> (<i>external entity</i>): alguien o algo que está fuera de tu control y habla con el sistema. Se dibuja como un rectángulo (el navegador de un cliente, la pasarela de pagos de un tercero).</li><li><b>Proceso</b> (<i>process</i>): código que transforma datos. Se dibuja como un óvalo o un recuadro redondeado (el servidor de la tienda).</li><li><b>Almacén de datos</b> (<i>data store</i>): donde los datos descansan. Se dibuja como dos líneas paralelas (la base, el registro).</li><li><b>Flujo de datos</b> (<i>data flow</i>): una flecha, con nombre, que dice qué se mueve y en qué dirección.</li><li><b>Frontera de confianza</b> (<i>trust boundary</i>): una línea punteada que se dibuja donde cambia quién controla qué.</li></ul></div><div class="enunciado enunciado-definicion" id="c2-frontera"><p class="enunciado-t"><b>Definición 2.1</b> <span class="nombre">(frontera de confianza)</span></p><p>Una <b>frontera de confianza</b> (<i>trust boundary</i>) es el lugar donde los datos pasan de una zona a otra con distinto nivel de control o de privilegio: de lo que no controlas a lo que sí, de un usuario común a un administrador, de tu servidor al de un tercero. Todo dato que cruza una frontera debe tratarse como no confiable hasta que se valide, porque quien está del lado menos controlado puede haberlo fabricado a su gusto.</p></div><div class="prose"><p>La frontera es la idea más útil de todo el capítulo, y la que más se olvida. Casi toda vulnerabilidad es <b>un dato que cruzó una frontera sin que nadie lo revisara</b>: el texto de un buscador que llegó a una consulta, una URL que llegó a un cliente HTTP del servidor, una cookie que llegó a una decisión de permisos. Cada frontera es, entonces, una lista de amenazas por revisar.</p><p>La tienda del curso, dibujada así, tiene siete elementos, nueve flujos y cuatro fronteras. Los elementos son el <b>navegador del cliente</b> (entidad externa), el <b>servidor de la tienda</b> y el <b>panel de administración</b> (procesos), el <b>servicio de metadatos</b> (otro proceso, interno), la <b>Pasarela Ejemplo</b> (una entidad externa, de un tercero), y la <b>base</b> y el <b>registro</b> (almacenes). Las fronteras son la <b>1</b>, entre Internet y la tienda; la <b>2</b>, entre el servidor y la red interna; la <b>3</b>, entre la tienda y la pasarela; y la <b>4</b>, la del privilegio: el panel de administración es de otro nivel que el resto del sitio, aunque corra en el mismo proceso.</p></div><figure class="fig fig-arquitectura" id="02-diagrama-2"><div class="lienzo"><svg viewBox="0 0 960 560" style="min-width:780px" role="img" aria-label="Diagrama de flujo de datos de la tienda con cuatro fronteras de confianza. Elementos: el navegador del cliente, el servidor de la tienda, la base SQLite, el servicio de metadatos, la Pasarela Ejemplo, el panel de administración y el registro. Flujos: 1 petición del navegador al servidor, 2 respuesta con la cookie, 3 consulta SQL a la base, 4 filas de vuelta, 5 el servidor pide una URL al servicio de metadatos, 6 el cobro a la pasarela con la clave de la pasarela, 7 el administrador al panel, 8 una línea al registro y 9 la tarjeta tecleada por el cliente directamente en la página de la pasarela. Fronteras: 1 entre Internet y la tienda, 2 entre el servidor y la red interna, 3 entre la tienda y la pasarela, 4 del privilegio de administración." xmlns="http://www.w3.org/2000/svg"><defs><marker id="c02d2-m1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<text x="20" y="20" class="t t-xs t-b t-m" text-anchor="start">DIAGRAMA DE FLUJO DE DATOS DE LA TIENDA, CON SUS FRONTERAS DE CONFIANZA</text>
+<line x1="250" y1="36" x2="250" y2="546" class="ln" style="stroke:var(--warm);stroke-width:2;stroke-dasharray:7 5;fill:none"/>
+<text x="258" y="48" class="t-xs t-b k-warm" text-anchor="start">FRONTERA 1 · Internet | tienda</text>
+<line x1="640" y1="170" x2="640" y2="546" class="ln" style="stroke:var(--warm);stroke-width:2;stroke-dasharray:7 5;fill:none"/>
+<text x="648" y="538" class="t-xs t-b k-warm" text-anchor="start">FRONTERA 2 · servidor | red interna</text>
+<rect x="710" y="36" width="238" height="112" rx="10" class="caja" style="stroke:var(--warm);stroke-width:2;stroke-dasharray:7 5;fill:none"/>
+<text x="712" y="164" class="t-xs t-b k-warm" text-anchor="start">FRONTERA 3 · tienda | tercero</text>
+<rect x="300" y="380" width="260" height="128" rx="10" class="caja" style="stroke:var(--warm);stroke-width:2;stroke-dasharray:7 5;fill:none"/>
+<text x="310" y="526" class="t-xs t-b k-warm" text-anchor="start">FRONTERA 4 · público | administración</text>
+<rect x="30" y="215" width="170" height="90" rx="3" class="caja" style="fill:var(--card);stroke:var(--line)"/>
+<text x="115" y="253" class="t t-b" text-anchor="middle">Navegador</text>
+<text x="115" y="272" class="t-s t-m" text-anchor="middle">del cliente</text>
+<rect x="320" y="190" width="200" height="110" rx="40" class="caja" style="fill:var(--accent-soft);stroke:var(--accent)"/>
+<text x="420" y="238" class="t t-b" text-anchor="middle">Servidor de la tienda</text>
+<text x="420" y="258" class="t-s t-m t-mono" text-anchor="middle">tienda_lab.py :8080</text>
+<rect x="724" y="48" width="212" height="86" rx="3" class="caja" style="fill:var(--card);stroke:var(--line)"/>
+<text x="830" y="85" class="t t-b" text-anchor="middle">Pasarela Ejemplo</text>
+<text x="830" y="105" class="t-s t-m" text-anchor="middle">guarda la tarjeta completa</text>
+<line x1="720" y1="200" x2="940" y2="200" class="ln" style="stroke:var(--ink);stroke-width:1.6"/>
+<line x1="720" y1="270" x2="940" y2="270" class="ln" style="stroke:var(--ink);stroke-width:1.6"/>
+<text x="830" y="228" class="t t-b" text-anchor="middle">Base SQLite</text>
+<text x="830" y="248" class="t-s t-m" text-anchor="middle">usuarios · pedidos · reseñas</text>
+<rect x="720" y="316" width="220" height="80" rx="40" class="caja" style="fill:var(--card);stroke:var(--line)"/>
+<text x="830" y="350" class="t t-b" text-anchor="middle">Servicio de metadatos</text>
+<text x="830" y="370" class="t-s t-m" text-anchor="middle">:8081 · imita 169.254.169.254</text>
+<line x1="720" y1="436" x2="940" y2="436" class="ln" style="stroke:var(--ink);stroke-width:1.6"/>
+<line x1="720" y1="496" x2="940" y2="496" class="ln" style="stroke:var(--ink);stroke-width:1.6"/>
+<text x="830" y="462" class="t t-b" text-anchor="middle">Registro</text>
+<text x="830" y="482" class="t-s t-m t-mono" text-anchor="middle">registro-tienda.log</text>
+<rect x="330" y="410" width="220" height="70" rx="40" class="caja" style="fill:var(--card);stroke:var(--line)"/>
+<text x="440" y="440" class="t t-b" text-anchor="middle">Panel de administración</text>
+<text x="440" y="460" class="t-s t-m t-mono" text-anchor="middle">/admin · /admin/exportar</text>
+<line x1="200" y1="240" x2="318" y2="240" class="ln" marker-end="url(#c02d2-m1)"/>
+<text x="259" y="232" class="t-s t-b" text-anchor="middle">1 · petición</text>
+<line x1="318" y1="272" x2="202" y2="272" class="ln" marker-end="url(#c02d2-m1)"/>
+<text x="259" y="289" class="t-s t-b" text-anchor="middle">2 · respuesta</text>
+<line x1="520" y1="215" x2="718" y2="215" class="ln" marker-end="url(#c02d2-m1)"/>
+<text x="580" y="207" class="t-s t-b" text-anchor="middle">3 · consulta SQL</text>
+<line x1="718" y1="252" x2="522" y2="252" class="ln" marker-end="url(#c02d2-m1)"/>
+<text x="580" y="268" class="t-s t-b" text-anchor="middle">4 · filas</text>
+<line x1="520" y1="285" x2="718" y2="375" class="ln" marker-end="url(#c02d2-m1)"/>
+<text x="585" y="298" class="t-s t-b" text-anchor="middle">5 · URL a pedir</text>
+<path d="M470 190 L470 112 L722 112" class="ln" marker-end="url(#c02d2-m1)"/>
+<text x="560" y="104" class="t-s t-b" text-anchor="middle">6 · cobro con la clave</text>
+<line x1="490" y1="300" x2="718" y2="455" class="ln" marker-end="url(#c02d2-m1)"/>
+<text x="566" y="370" class="t-s t-b" text-anchor="end">8 · una línea</text>
+<path d="M115 305 L115 445 L328 445" class="ln" marker-end="url(#c02d2-m1)"/>
+<text x="122" y="436" class="t-s t-b" text-anchor="start">7 · /admin</text>
+<path d="M115 215 L115 84 L722 84" class="ln" marker-end="url(#c02d2-m1)"/>
+<text x="262" y="76" class="t-s t-b" text-anchor="start">9 · la tarjeta se teclea en la página de la pasarela</text>
+<rect x="24" y="482" width="14" height="10" rx="2" class="caja" style="fill:var(--card);stroke:var(--line)"/>
+<text x="44" y="491" class="t-xs t-m" text-anchor="start">entidad externa</text>
+<rect x="24" y="498" width="14" height="10" rx="5" class="caja" style="fill:var(--card);stroke:var(--line)"/>
+<text x="44" y="507" class="t-xs t-m" text-anchor="start">proceso</text>
+<line x1="24" y1="518" x2="38" y2="518" class="ln" style="stroke:var(--ink);stroke-width:1.6"/>
+<line x1="24" y1="524" x2="38" y2="524" class="ln" style="stroke:var(--ink);stroke-width:1.6"/>
+<text x="44" y="526" class="t-xs t-m" text-anchor="start">almacén</text>
+</svg></div><figcaption><b>El diagrama de flujo de datos de la tienda, con cuatro fronteras.</b> A la izquierda, el navegador del cliente; en el centro, el servidor de la tienda y, debajo, el panel de administración dentro de la frontera 4; a la derecha, la base, el servicio de metadatos y el registro detrás de la frontera 2, y arriba la Pasarela Ejemplo dentro de la frontera 3. La frontera 1 separa el navegador del resto. Nueve flechas: 1 petición, 2 respuesta con la cookie, 3 consulta SQL, 4 filas, 5 URL a pedir (al servicio de metadatos), 6 cobro con la clave de la pasarela, 7 el administrador al panel, 8 una línea al registro y 9 la tarjeta, que el cliente teclea directo en la página de la pasarela.</figcaption></figure><div class="prose"><p>Dos decisiones de diseño de este dibujo valen más que cualquier código. La flecha <b>9</b> muestra que el número de tarjeta <b>nunca pasa por la tienda</b>: el cliente lo escribe en una página que sirve la pasarela. Eso saca a la tienda de la ruta de la tarjeta, y por eso el pedido guarda solo los últimos cuatro dígitos. Y la flecha <b>5</b> muestra que el servidor de la tienda <i>puede hablar</i> con el servicio de metadatos, que no debería recibir órdenes de un cliente de Internet: justo eso es lo que rompe F4.</p><p>Con el dibujo delante, las fallas del capítulo 1 se ubican solas. F1 es un dato de la flecha 1 (frontera 1) que llega sin revisar a la flecha 3 (frontera 2). F4 es la flecha 5 usada por quien no debería. F8 está en la frontera 4: la sesión es lo único que separa al público del panel, y se puede falsificar.</p><p>Ahora recorre la tienda tú mismo: elige una flecha y mira qué fronteras cruza y qué amenazas propone el modelo.</p></div><div class="lab" id="02-lab-1"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Dibuja el diagrama de flujo de datos de la tienda: cada flecha que cruza una frontera de confianza propone sus amenazas STRIDE</h3></div><p class="hint">Elige una flecha (en el diagrama o en los botones): se resalta, y debajo aparecen sus amenazas con la letra de STRIDE y, si existe, la falla de la tienda que la hace real. Los nueve flujos suman 36 amenazas, 15 de ellas con una falla del curso detrás. Elige la frontera 1 en la lista: la cruzan los flujos 1, 2, 7 y 9, y suma 17 amenazas. Elige la 2 (flujos 3, 4, 5 y 8, 14 amenazas) y marca las que ya revisaste: el contador sube.</p><style>
+[id="02-lab-1"] .c2l1-rot{font:700 .7rem var(--f-display);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);display:block;margin:8px 0 4px}
+[id="02-lab-1"] .c2l1-fig{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+[id="02-lab-1"] .c2l1-fig svg{display:block;width:100%;min-width:700px;height:auto;font-family:var(--f-display)}
+[id="02-lab-1"] .c2l1-fig .t{fill:var(--ink);font-size:13px}
+[id="02-lab-1"] .c2l1-fig .tb{font-weight:700}
+[id="02-lab-1"] .c2l1-fig .tm{fill:var(--muted);font-size:11px}
+[id="02-lab-1"] .c2l1-fig .tw{fill:var(--warm);font-size:10px;font-weight:700;letter-spacing:.06em}
+[id="02-lab-1"] .c2l1-fig .caja{fill:var(--card);stroke:var(--line);stroke-width:1.2}
+[id="02-lab-1"] .c2l1-fig .proc{fill:var(--accent-soft);stroke:var(--accent)}
+[id="02-lab-1"] .c2l1-fig .alm{stroke:var(--ink);stroke-width:1.6}
+[id="02-lab-1"] .c2l1-fig .fr{stroke:var(--warm);stroke-width:2;stroke-dasharray:7 5;fill:none}
+[id="02-lab-1"] .c2l1-fig .fr.on{stroke-width:4.5}
+[id="02-lab-1"] .c2l1-fig .fr.off{opacity:.25}
+[id="02-lab-1"] .c2l1-fig .fl{stroke:var(--muted);stroke-width:1.6;fill:none}
+[id="02-lab-1"] .c2l1-fig .fl.sel{stroke:var(--warm);stroke-width:3.6}
+[id="02-lab-1"] .c2l1-fig .fl.off{opacity:.2}
+[id="02-lab-1"] .c2l1-fig .hit{stroke:transparent;stroke-width:16;fill:none;cursor:pointer}
+[id="02-lab-1"] .c2l1-fig .fn{fill:var(--ink);font-size:11px;font-weight:700;cursor:pointer}
+[id="02-lab-1"] .c2l1-fig .fn.sel{fill:var(--warm);font-size:12px}
+[id="02-lab-1"] .c2l1-fig .fn.off{opacity:.25}
+[id="02-lab-1"] .c2l1-flujos{display:flex;flex-wrap:wrap;gap:6px}
+[id="02-lab-1"] .c2l1-flujos button[aria-pressed="true"]{background:var(--warm-soft);border-color:var(--warm);color:var(--ink)}
+[id="02-lab-1"] .c2l1-flujos button:disabled{opacity:.35;cursor:default}
+[id="02-lab-1"] .c2l1-est{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:8px}
+[id="02-lab-1"] .c2l1-est div{border:1px solid var(--line);border-radius:8px;padding:6px 10px;background:var(--paper);font:700 1.05rem var(--f-mono)}
+[id="02-lab-1"] .c2l1-est div b{display:block;font:700 .68rem var(--f-display);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:2px}
+[id="02-lab-1"] .c2l1-lista{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+[id="02-lab-1"] .c2l1-lista li{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;align-items:start;border:1px solid var(--line);border-radius:8px;background:var(--paper);padding:5px 10px;font:500 .86rem var(--f-display)}
+[id="02-lab-1"] .c2l1-lista li.rev{background:var(--good-soft);border-color:var(--good)}
+[id="02-lab-1"] .c2l1-lista .letra{font:800 1rem var(--f-mono);color:var(--warm);width:1.4rem}
+[id="02-lab-1"] .c2l1-lista label{display:flex;gap:8px;align-items:start;cursor:pointer;grid-column:1 / -1;font:500 .86rem var(--f-display)}
+[id="02-lab-1"] .c2l1-lista .falla{display:inline-block;font:700 .72rem var(--f-mono);background:var(--warm-soft);color:var(--warm);border:1px solid var(--warm);border-radius:5px;padding:0 5px;margin-left:6px}
+</style>
+<div class="opciones">
+  <label>Ver una frontera de confianza
+    <select id="c2l1-fr">
+      <option value="0" selected>Todas las fronteras</option>
+      <option value="1">Frontera 1: Internet | tienda</option>
+      <option value="2">Frontera 2: servidor | red interna</option>
+      <option value="3">Frontera 3: tienda | tercero (pasarela)</option>
+      <option value="4">Frontera 4: público | administración</option>
+    </select>
+  </label>
+</div>
+<span class="c2l1-rot">Elige una flecha (toca el diagrama o un botón)</span>
+<div class="c2l1-flujos" id="c2l1-flujos" role="group" aria-label="Flujos de datos"></div>
+<div class="c2l1-fig"><svg id="c2l1-svg" viewBox="0 0 960 560" role="img" aria-label="Diagrama de flujo de datos de la tienda con nueve flujos y cuatro fronteras de confianza; el flujo elegido se resalta"></svg></div>
+<div class="c2l1-est" aria-live="off">
+  <div id="c2l1-e1"><b>Fronteras que cruza</b><span></span></div>
+  <div id="c2l1-e2"><b>Amenazas propuestas</b><span></span></div>
+  <div id="c2l1-e3"><b>Con falla del curso</b><span></span></div>
+  <div id="c2l1-e4"><b>Revisadas por ti</b><span></span></div>
+</div>
+<span class="c2l1-rot" id="c2l1-tit">Amenazas STRIDE de la flecha elegida</span>
+<ul class="c2l1-lista" id="c2l1-lista" aria-label="Amenazas propuestas"></ul>
+<div class="readout texto" id="c2l1-out" aria-live="polite"><span></span></div>
+<p class="hint">Cada amenaza sale de aplicar STRIDE a lo que toca la flecha: la propia flecha (alteración, divulgación, denegación), el proceso que recibe (las seis) y las entidades externas (suplantación, repudio). Marca las que ya revisaste: el contador sube. Las etiquetas F1 a F8 son las fallas de la tienda; las amenazas sin etiqueta son preguntas que el modelo propone y que la tienda del curso no tiene (todavía).</p></div><div class="prose"><p>Un DFD no tiene que ser fiel al último tornillo; tiene que ser <b>útil</b>. Si dibujas cada función aparece una maraña que nadie lee. Empieza con un nivel alto (como este, de siete elementos) y baja a un detalle solo en las zonas donde el análisis muestra preocupación. Y cuando no sepas dónde va una línea, esa duda es en sí misma un hallazgo.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Modela la tienda con pytm y mira qué amenazas propone una herramienta</h3></div><p><code>pytm</code> es una biblioteca de OWASP para escribir el modelo de amenazas como código de Python: declaras los elementos, las fronteras y los flujos, y la herramienta aplica una biblioteca de amenazas y te devuelve los hallazgos. Vas a describir tres de los flujos de la tienda y ver el resultado. Necesitas la carpeta <code>seguridad</code> con su entorno virtual del capítulo anterior (el entorno se activa de nuevo en cada terminal nueva).</p><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>Set-Location $HOME\seguridad</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>.venv\Scripts\Activate.ps1</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>cd ~/seguridad</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>source .venv/bin/activate</code><button type="button" class="copiar">Copiar</button></div></div></div><div class="cmds"><div class="cmd-panel" data-so="win mac linux"><div class="cmd-l"><code>python -m pip install pytm</code><button type="button" class="copiar">Copiar</button></div></div></div><p>Guarda el modelo como <code>tm.py</code> (solo nombres sin tildes, para que funcione igual en todos los sistemas):</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">from pytm import TM, Actor, Boundary, Dataflow, Datastore, Server</span>
+<span class="ln"></span>
+<span class="ln">tm = TM("Tienda del curso")</span>
+<span class="ln">tm.description = "Copia de laboratorio de Tienda Ejemplo"</span>
+<span class="ln"></span>
+<span class="ln">internet = Boundary("Internet")</span>
+<span class="ln">tienda = Boundary("Tienda")</span>
+<span class="ln">interna = Boundary("Red interna")</span>
+<span class="ln"></span>
+<span class="ln">cliente = Actor("Navegador del cliente")</span>
+<span class="ln">cliente.inBoundary = internet</span>
+<span class="ln"></span>
+<span class="ln">web = Server("Servidor de la tienda")</span>
+<span class="ln">web.inBoundary = tienda</span>
+<span class="ln">web.protocol = "HTTP"</span>
+<span class="ln">web.port = 8080</span>
+<span class="ln">web.sanitizesInput = False</span>
+<span class="ln">web.encodesOutput = False</span>
+<span class="ln">web.hasAccessControl = False</span>
+<span class="ln"></span>
+<span class="ln">base = Datastore("Base SQLite")</span>
+<span class="ln">base.inBoundary = interna</span>
+<span class="ln">base.isSQL = True</span>
+<span class="ln">base.isEncrypted = False</span>
+<span class="ln">base.storesPII = True</span>
+<span class="ln"></span>
+<span class="ln">metadatos = Server("Servicio de metadatos")</span>
+<span class="ln">metadatos.inBoundary = interna</span>
+<span class="ln">metadatos.port = 8081</span>
+<span class="ln"></span>
+<span class="ln">peticion = Dataflow(cliente, web, "peticion HTTP")</span>
+<span class="ln">peticion.protocol = "HTTP"</span>
+<span class="ln">peticion.dstPort = 8080</span>
+<span class="ln">peticion.isEncrypted = False</span>
+<span class="ln">consulta = Dataflow(web, base, "consulta SQL")</span>
+<span class="ln">consulta.protocol = "SQLite"</span>
+<span class="ln">url = Dataflow(web, metadatos, "URL a pedir")</span>
+<span class="ln">url.protocol = "HTTP"</span>
+<span class="ln">url.dstPort = 8081</span>
+<span class="ln"></span>
+<span class="ln">tm.process()</span></code></pre><button type="button" class="ver-todo" aria-expanded="false">Ver las 41 líneas</button><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Y este resumen como <code>resumen.py</code>:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">import json</span>
+<span class="ln">from collections import Counter</span>
+<span class="ln"></span>
+<span class="ln">datos = json.load(open("hallazgos.json", encoding="utf-8"))</span>
+<span class="ln">hallazgos = datos["findings"]</span>
+<span class="ln">print(len(hallazgos), "hallazgos")</span>
+<span class="ln">for destino, n in Counter(h["target"] for h in hallazgos).most_common():</span>
+<span class="ln">    print(n, destino)</span>
+<span class="ln">for gravedad, n in Counter(h["severity"] for h in hallazgos).most_common():</span>
+<span class="ln">    print(n, gravedad)</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><div class="cmds"><div class="cmd-panel" data-so="win mac linux"><div class="cmd-l"><code>python tm.py --json hallazgos.json</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python resumen.py</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python tm.py --list</code><button type="button" class="copiar">Copiar</button></div></div></div><p>Para ver el dibujo del modelo hace falta además Graphviz (<code>winget install graphviz</code> en Windows, <code>brew install graphviz</code> en macOS, <code>sudo apt install graphviz</code> en Debian y Ubuntu): con él instalado, <code>python tm.py --dfd | dot -Tpng -o dfd.png</code> genera el diagrama de flujo de datos.</p><p><b>Qué observar:</b> con pytm 1.4.1 salen <b>108 hallazgos</b> (el número puede cambiar con otra versión de la biblioteca): 45 sobre el servidor de la tienda, 44 sobre el servicio de metadatos, 5 por cada uno de los tres flujos y 4 sobre la base. Fíjate en que el servicio de metadatos recibe casi tantos como el servidor <b>sin que le hayas dicho nada de sus controles</b>: lo que no modelas, la herramienta lo supone abierto. Entre los hallazgos del servidor aparecen clases que ya conoces, como <code>Path Traversal</code>, <code>XSS</code> (<i>cross-site scripting</i>) y <code>Session Credential Falsification through Prediction</code>, y otras que no vienen al caso en una tienda hecha en Python, como <code>PHP Remote File Inclusion</code>. Una biblioteca de amenazas es una <b>lista de comprobación con ruido</b>: no reemplaza al auditor, que decide cuáles aplican. <code>python tm.py --list</code> muestra las amenazas de la biblioteca, cada una con referencias a los catálogos CAPEC y CWE.</p></div></section>
+<section><h2>STRIDE: suplantación, alteración, repudio, divulgación, denegación y elevación de privilegios</h2><div class="prose"><p>Con el dibujo hecho, la segunda pregunta («¿qué puede salir mal?») necesita una lista de categorías para no depender de la imaginación del día. La más usada es <b>STRIDE</b>, una sigla que Loren Kohnfelder y Praerit Garg, de Microsoft, propusieron a fines de los años noventa. Cada letra es una forma de romper una propiedad de seguridad, y las seis son, casi, la tríada del capítulo 1 con otros nombres:</p><div class="tbl"><table><thead><tr><th>Letra</th><th>Amenaza</th><th>Propiedad que viola</th><th>Pregunta para cada flecha o proceso</th></tr></thead><tbody><tr><td><b>S</b></td><td>Suplantación (<i>Spoofing</i>)</td><td>Autenticidad</td><td>¿Alguien puede hacerse pasar por otro?</td></tr><tr><td><b>T</b></td><td>Alteración (<i>Tampering</i>)</td><td>Integridad</td><td>¿Se pueden cambiar los datos en el camino o en el almacén?</td></tr><tr><td><b>R</b></td><td>Repudio (<i>Repudiation</i>)</td><td>No repudio</td><td>¿Alguien puede hacer algo y negarlo?</td></tr><tr><td><b>I</b></td><td>Divulgación de información (<i>Information disclosure</i>)</td><td>Confidencialidad</td><td>¿Se puede leer lo que no se debe?</td></tr><tr><td><b>D</b></td><td>Denegación de servicio (<i>Denial of service</i>)</td><td>Disponibilidad</td><td>¿Se puede dejar sin servicio a los demás?</td></tr><tr><td><b>E</b></td><td>Elevación de privilegios (<i>Elevation of privilege</i>)</td><td>Autorización</td><td>¿Se puede hacer más de lo permitido?</td></tr></tbody></table></div></div><figure class="fig fig-comparacion" id="02-diagrama-3"><div class="lienzo"><svg viewBox="0 0 960 470" style="min-width:780px" role="img" aria-label="STRIDE: seis categorías de amenaza, la propiedad que cada una viola, un ejemplo en la tienda y la defensa. Suplantación (autenticidad): falsificar la cookie, F8. Alteración (integridad): CSRF, F3, y la consulta armada con texto, F1. Repudio (no repudio): un registro editable. Divulgación de información (confidencialidad): F6 y F5. Denegación de servicio (disponibilidad): importaciones lentas y los intentos masivos. Elevación de privilegios (autorización): llegar al panel de administración." xmlns="http://www.w3.org/2000/svg">
+<text x="20" y="20" class="t t-xs t-b t-m" text-anchor="start">STRIDE: SEIS FORMAS EN QUE ALGO PUEDE SALIR MAL</text>
+<text x="30" y="46" class="t-xs t-b t-m" text-anchor="start">AMENAZA</text>
+<text x="270" y="46" class="t-xs t-b t-m" text-anchor="start">PROPIEDAD</text>
+<text x="400" y="46" class="t-xs t-b t-m" text-anchor="start">EN LA TIENDA</text>
+<text x="740" y="46" class="t-xs t-b t-m" text-anchor="start">DEFENSA</text>
+<rect x="20" y="56" width="920" height="60" rx="8" class="caja" style="fill:var(--accent-soft);stroke:var(--accent)"/>
+<text x="30" y="82" class="t t-b" text-anchor="start">S · Suplantación</text>
+<text x="30" y="101" class="t-s t-m" text-anchor="start">Spoofing</text>
+<text x="270" y="92" class="t-s t-b" text-anchor="start">Autenticidad</text>
+<text x="400" y="82" class="t-s" text-anchor="start">Fabricar la cookie de sesión y entrar</text>
+<text x="400" y="99" class="t-s" text-anchor="start">como otra persona (F8)</text>
+<text x="740" y="82" class="t-s" text-anchor="start">Claves fuertes, sesión al azar,</text>
+<text x="740" y="99" class="t-s" text-anchor="start">segundo factor</text>
+<rect x="20" y="124" width="920" height="60" rx="8" class="caja" style="fill:var(--card);stroke:var(--line)"/>
+<text x="30" y="150" class="t t-b" text-anchor="start">T · Alteración</text>
+<text x="30" y="169" class="t-s t-m" text-anchor="start">Tampering</text>
+<text x="270" y="160" class="t-s t-b" text-anchor="start">Integridad</text>
+<text x="400" y="150" class="t-s" text-anchor="start">Un GET sin token cambia la dirección</text>
+<text x="400" y="167" class="t-s" text-anchor="start">de envío (F3); texto que altera la consulta (F1)</text>
+<text x="740" y="150" class="t-s" text-anchor="start">Token CSRF, consultas</text>
+<text x="740" y="167" class="t-s" text-anchor="start">parametrizadas</text>
+<rect x="20" y="192" width="920" height="60" rx="8" class="caja" style="fill:var(--accent-soft);stroke:var(--accent)"/>
+<text x="30" y="218" class="t t-b" text-anchor="start">R · Repudio</text>
+<text x="30" y="237" class="t-s t-m" text-anchor="start">Repudiation</text>
+<text x="270" y="228" class="t-s t-b" text-anchor="start">No repudio</text>
+<text x="400" y="218" class="t-s" text-anchor="start">El admin exporta los pedidos y niega</text>
+<text x="400" y="235" class="t-s" text-anchor="start">haberlo hecho: el registro se puede editar</text>
+<text x="740" y="218" class="t-s" text-anchor="start">Registro en otro sistema, solo</text>
+<text x="740" y="235" class="t-s" text-anchor="start">de agregar, con la hora sincronizada</text>
+<rect x="20" y="260" width="920" height="60" rx="8" class="caja" style="fill:var(--card);stroke:var(--line)"/>
+<text x="30" y="286" class="t t-b" text-anchor="start">I · Divulgación</text>
+<text x="30" y="305" class="t-s t-m" text-anchor="start">Information disclosure</text>
+<text x="270" y="296" class="t-s t-b" text-anchor="start">Confidencialidad</text>
+<text x="400" y="286" class="t-s" text-anchor="start">Renata lee el pedido de Martina (F6);</text>
+<text x="400" y="303" class="t-s" text-anchor="start">la clave de la pasarela sale en un archivo (F5)</text>
+<text x="740" y="286" class="t-s" text-anchor="start">Autorizar cada objeto; no</text>
+<text x="740" y="303" class="t-s" text-anchor="start">guardar lo que no se necesita</text>
+<rect x="20" y="328" width="920" height="60" rx="8" class="caja" style="fill:var(--accent-soft);stroke:var(--accent)"/>
+<text x="30" y="354" class="t t-b" text-anchor="start">D · Denegación</text>
+<text x="30" y="373" class="t-s t-m" text-anchor="start">Denial of service</text>
+<text x="270" y="364" class="t-s t-b" text-anchor="start">Disponibilidad</text>
+<text x="400" y="354" class="t-s" text-anchor="start">Muchas importaciones lentas ocupan los</text>
+<text x="400" y="371" class="t-s" text-anchor="start">hilos de la tienda (F4); intentos masivos</text>
+<text x="740" y="354" class="t-s" text-anchor="start">Tiempos de espera, límites</text>
+<text x="740" y="371" class="t-s" text-anchor="start">de tasa, copias de respaldo</text>
+<rect x="20" y="396" width="920" height="60" rx="8" class="caja" style="fill:var(--card);stroke:var(--line)"/>
+<text x="30" y="422" class="t t-b" text-anchor="start">E · Elevación</text>
+<text x="30" y="441" class="t-s t-m" text-anchor="start">Elevation of privilege</text>
+<text x="270" y="432" class="t-s t-b" text-anchor="start">Autorización</text>
+<text x="400" y="422" class="t-s" text-anchor="start">Un cliente llega al panel de administración</text>
+<text x="400" y="439" class="t-s" text-anchor="start">(por F8, o por F1 y F7)</text>
+<text x="740" y="422" class="t-s" text-anchor="start">Mínimo privilegio; comprobar</text>
+<text x="740" y="439" class="t-s" text-anchor="start">el rol en cada ruta</text>
+</svg></div><figcaption><b>STRIDE con la tienda.</b> Una tabla de seis filas: la amenaza (con su nombre en inglés), la propiedad que viola, un ejemplo de la tienda y la defensa. Suplantación (autenticidad): fabricar la cookie de sesión, F8, que se cierra con claves fuertes, sesión al azar y segundo factor (un código extra además de la clave). Alteración (integridad): un GET sin token que cambia la dirección, F3, o texto que altera la consulta, F1; token CSRF (contra <i>cross-site request forgery</i>, una página ajena que pide algo con tu sesión) y consultas parametrizadas. Repudio (no repudio): el administrador que niega una exportación porque el registro se puede editar; registro aparte y solo de agregar. Divulgación (confidencialidad): F6 y F5; autorizar cada objeto. Denegación (disponibilidad): importaciones lentas que ocupan hilos; tiempos de espera y límites. Elevación (autorización): un cliente que llega al panel de administración; mínimo privilegio y comprobar el rol en cada ruta.</figcaption></figure><div class="prose"><p>No todas las letras se aplican a todos los elementos. La variante llamada <b>STRIDE por elemento</b> (<i>STRIDE-per-element</i>) lo ordena así, y evita preguntas absurdas, como la suplantación de un almacén de datos:</p><div class="tbl"><table><thead><tr><th>Elemento del diagrama</th><th>Amenazas que le aplican</th></tr></thead><tbody><tr><td>Entidad externa</td><td><b>S</b>, <b>R</b></td></tr><tr><td>Proceso</td><td><b>S</b>, <b>T</b>, <b>R</b>, <b>I</b>, <b>D</b>, <b>E</b> (las seis)</td></tr><tr><td>Almacén de datos</td><td><b>T</b>, <b>I</b>, <b>D</b> (y <b>R</b> si es un registro)</td></tr><tr><td>Flujo de datos</td><td><b>T</b>, <b>I</b>, <b>D</b></td></tr></tbody></table></div><p>El procedimiento es mecánico, y esa es su virtud. Tomas una flecha, por ejemplo la <b>1</b> (la petición del navegador al servidor). La propia flecha puede sufrir alteración, divulgación y denegación: ¿alguien en el camino la lee? (sin TLS, <i>Transport Layer Security</i>, el cifrado de la conexión, sí), ¿la cambia? Quien la recibe es un proceso, así que le aplican las seis: ¿puede alguien suplantar a otro?, ¿puede alterar lo que el proceso entiende? (F1, F3), ¿puede negar lo que hizo?, ¿qué se le revela? Quien la envía es una entidad externa: suplantación y repudio. En unos minutos tienes cinco o seis amenazas por flecha, y cada una es una pregunta concreta que se contesta con «cubierto por tal control», «es F8» o «no lo habíamos pensado».</p><p>STRIDE tiene límites que conviene tener presentes. Enumera categorías, no probabilidades: dos amenazas de la misma letra pueden pesar muy distinto. Depende del nivel de detalle del dibujo: un DFD grosero produce amenazas vagas. Y no ve lo que está fuera del diagrama (una persona engañada por correo no aparece en el dibujo de un servidor). Se compensa con lo que sigue: los árboles de ataque, que parten del objetivo del atacante y no del dibujo, y la priorización.</p></div></section>
+<section><h2>Árboles de ataque y el costo para el atacante</h2><div class="prose"><p>STRIDE pregunta «¿qué puede romperse en este dibujo?». Un <b>árbol de ataque</b> (<i>attack tree</i>) pregunta lo opuesto: <b>«si yo fuera el atacante y quisiera esto, ¿por dónde llegaría?»</b>. Bruce Schneier lo popularizó en 1999 en el artículo «Attack Trees», de la revista <i>Dr. Dobb's Journal</i>. La <b>raíz</b> es el objetivo del atacante, y cada nivel inferior descompone cómo se logra. Hay solo dos tipos de nodo:</p><ul><li><b>O</b> (<i>OR</i>): basta <b>una</b> de las ramas. Si hay tres formas de abrir la puerta, el atacante elige una.</li><li><b>Y</b> (<i>AND</i>): hacen falta <b>todas</b>. Si para abrir la puerta hay que conseguir la llave y además el código de la alarma, ambas son necesarias.</li></ul><p>En las <b>hojas</b> (los pasos que ya no se descomponen) se anota un valor: el costo para el atacante, su probabilidad de éxito, la habilidad que exige o qué tan probable es que lo detecten. Se propagan hacia arriba con reglas simples. Para el <b>costo</b>, un nodo O toma el <b>mínimo</b> de sus hijos (el atacante racional elige el camino más barato) y un nodo Y toma la <b>suma</b>. Para la <b>probabilidad</b>, un nodo Y multiplica las probabilidades de sus hijos y uno O toma <span class="math">1 - \prod(1 - p_i)</span>.</p><p>La tienda guarda en sus pedidos solo los últimos cuatro dígitos de la tarjeta, y la tarjeta completa vive en la pasarela. Entonces, <b>«robar la tarjeta de un cliente»</b> es una meta interesante porque es difícil elegir por dónde. El árbol tiene cuatro ramas:</p><ol class="steps"><li><span><b>Engañar al cliente</b>: un sitio falso que imita a la tienda (<i>phishing</i>, suplantación por correo o página falsa para que el cliente entregue sus datos; el dominio de ejemplo es <code>www.tienda-ejemplo.example</code>) o un programa malicioso en su equipo.</span></li><li><span><b>Interceptar el viaje</b> de la tarjeta: ponerse en medio (una red Wi-Fi hostil) <b>y además</b> romper el cifrado TLS. Dos pasos que hacen falta juntos: un nodo Y.</span></li><li><span><b>Robarla en la tienda</b>: leerla de la base (solo hay cuatro dígitos, no hay nada que leer) o capturarla al teclearla, inyectando un script en la página de pago (el XSS de F2, un guion ajeno que corre en la página) <b>y además</b> que el campo de la tarjeta esté en una página de la tienda. Pero el campo lo aloja la pasarela, así que esa hoja no existe.</span></li><li><span><b>Robarla en la pasarela</b>: vulnerar a un tercero (fuera de alcance para este curso y para cualquier auditor sin permiso) o sobornar o engañar a su personal.</span></li></ol></div><figure class="fig fig-esquema" id="02-diagrama-4"><div class="lienzo"><svg viewBox="0 0 980 500" style="min-width:820px" role="img" aria-label="Árbol de ataque para robar la tarjeta completa de un cliente. La meta es la raíz; cada nodo O toma el camino más barato de sus hijos y cada nodo Y suma sus hijos. Hojas con su costo en unidades de esfuerzo: phishing 20, malware 60, ponerse en medio 35, romper TLS 95, leerla de la base no disponible porque la tienda guarda solo cuatro dígitos, inyectar un script 12 pero sin un campo de tarjeta en la página de la tienda no sirve, vulnerar la pasarela 90 y sobornar a su personal 70. El atacante elige el phishing, 20." xmlns="http://www.w3.org/2000/svg">
+<text x="20" y="20" class="t t-xs t-b t-m" text-anchor="start">ÁRBOL DE ATAQUE: ROBAR LA TARJETA DE UN CLIENTE (COSTOS EN UNIDADES DE ESFUERZO)</text>
+<rect x="20" y="228.0" width="200" height="38" rx="8" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:2"/>
+<text x="28" y="243.0" class="t-s t-b" text-anchor="start">Obtener la tarjeta completa</text>
+<text x="28" y="256.0" class="t-s t-b" text-anchor="start">de un cliente</text>
+<text x="212" y="243.0" class="t-s t-b k-warm" text-anchor="end">O · 20</text>
+<path d="M220 247.0 L230.0 247.0 L230.0 86.0 L240 86.0" class="ln" style="stroke:var(--warm);stroke-width:2.4;fill:none"/>
+<rect x="240" y="67.0" width="210" height="38" rx="8" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:2"/>
+<text x="248" y="82.0" class="t-s t-b" text-anchor="start">Engañar al cliente</text>
+<text x="442" y="82.0" class="t-s t-b k-warm" text-anchor="end">O · 20</text>
+<path d="M450 86.0 L460.0 86.0 L460.0 63.0 L470 63.0" class="ln" style="stroke:var(--warm);stroke-width:2.4;fill:none"/>
+<rect x="470" y="44" width="230" height="38" rx="8" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:2"/>
+<text x="478" y="60" class="t-s t-b" text-anchor="start">Phishing con un sitio falso</text>
+<text x="478" y="75" class="t-s k-warm t-b" text-anchor="start">costo 20</text>
+<path d="M450 86.0 L460.0 86.0 L460.0 109.0 L470 109.0" class="ln" style="stroke:var(--line);stroke-width:1.4;fill:none"/>
+<rect x="470" y="90" width="230" height="38" rx="8" class="caja" style="fill:var(--card);stroke:var(--line)"/>
+<text x="478" y="106" class="t-s t-b" text-anchor="start">Malware en su equipo</text>
+<text x="478" y="121" class="t-s k-warm t-b" text-anchor="start">costo 60</text>
+<path d="M220 247.0 L230.0 247.0 L230.0 178.0 L240 178.0" class="ln" style="stroke:var(--line);stroke-width:1.4;fill:none"/>
+<rect x="240" y="159.0" width="210" height="38" rx="8" class="caja" style="fill:var(--card);stroke:var(--line)"/>
+<text x="248" y="174.0" class="t-s t-b" text-anchor="start">Interceptar el viaje</text>
+<text x="248" y="187.0" class="t-s t-b" text-anchor="start">de la tarjeta</text>
+<text x="442" y="174.0" class="t-s t-m" text-anchor="end">Y · 130</text>
+<path d="M450 178.0 L460.0 178.0 L460.0 155.0 L470 155.0" class="ln" style="stroke:var(--line);stroke-width:1.4;fill:none"/>
+<rect x="470" y="136" width="230" height="38" rx="8" class="caja" style="fill:var(--card);stroke:var(--line)"/>
+<text x="478" y="152" class="t-s t-b" text-anchor="start">Ponerse en medio (Wi-Fi hostil)</text>
+<text x="478" y="167" class="t-s k-warm t-b" text-anchor="start">costo 35</text>
+<path d="M450 178.0 L460.0 178.0 L460.0 201.0 L470 201.0" class="ln" style="stroke:var(--line);stroke-width:1.4;fill:none"/>
+<rect x="470" y="182" width="230" height="38" rx="8" class="caja" style="fill:var(--card);stroke:var(--line)"/>
+<text x="478" y="198" class="t-s t-b" text-anchor="start">Romper el cifrado TLS</text>
+<text x="478" y="213" class="t-s k-warm t-b" text-anchor="start">costo 95</text>
+<path d="M220 247.0 L230.0 247.0 L230.0 281.5 L240 281.5" class="ln" style="stroke:var(--line);stroke-width:1.4;fill:none"/>
+<rect x="240" y="262.5" width="210" height="38" rx="8" class="caja" style="fill:var(--paper);stroke:var(--line)"/>
+<text x="248" y="277.5" class="t-s t-m" text-anchor="start">Robarla en la tienda</text>
+<text x="442" y="277.5" class="t-s t-m" text-anchor="end">O · no disponible</text>
+<path d="M450 281.5 L460.0 281.5 L460.0 247.0 L470 247.0" class="ln" style="stroke:var(--line);stroke-width:1.4;fill:none"/>
+<rect x="470" y="228" width="230" height="38" rx="8" class="caja" style="fill:var(--paper);stroke:var(--line)"/>
+<text x="478" y="244" class="t-s t-m" text-anchor="start">Leerla de la base de la tienda</text>
+<text x="478" y="259" class="t-s t-m" text-anchor="start">no disponible</text>
+<path d="M450 281.5 L460.0 281.5 L460.0 316.0 L470 316.0" class="ln" style="stroke:var(--line);stroke-width:1.4;fill:none"/>
+<rect x="470" y="297.0" width="230" height="38" rx="8" class="caja" style="fill:var(--paper);stroke:var(--line)"/>
+<text x="478" y="312.0" class="t-s t-m" text-anchor="start">Capturarla al teclearla</text>
+<text x="692" y="312.0" class="t-s t-m" text-anchor="end">Y · no disponible</text>
+<path d="M700 316.0 L710.0 316.0 L710.0 293.0 L720 293.0" class="ln" style="stroke:var(--line);stroke-width:1.4;fill:none"/>
+<rect x="720" y="274" width="240" height="38" rx="8" class="caja" style="fill:var(--card);stroke:var(--line)"/>
+<text x="728" y="290" class="t-s t-b" text-anchor="start">Inyectar un script (XSS, F2)</text>
+<text x="728" y="305" class="t-s k-warm t-b" text-anchor="start">costo 12</text>
+<path d="M700 316.0 L710.0 316.0 L710.0 339.0 L720 339.0" class="ln" style="stroke:var(--line);stroke-width:1.4;fill:none"/>
+<rect x="720" y="320" width="240" height="38" rx="8" class="caja" style="fill:var(--paper);stroke:var(--line)"/>
+<text x="728" y="336" class="t-s t-m" text-anchor="start">El campo está en la tienda</text>
+<text x="728" y="351" class="t-s t-m" text-anchor="start">no disponible</text>
+<path d="M220 247.0 L230.0 247.0 L230.0 408.0 L240 408.0" class="ln" style="stroke:var(--line);stroke-width:1.4;fill:none"/>
+<rect x="240" y="389.0" width="210" height="38" rx="8" class="caja" style="fill:var(--card);stroke:var(--line)"/>
+<text x="248" y="404.0" class="t-s t-b" text-anchor="start">Robarla en la pasarela</text>
+<text x="442" y="404.0" class="t-s t-m" text-anchor="end">O · 70</text>
+<path d="M450 408.0 L460.0 408.0 L460.0 385.0 L470 385.0" class="ln" style="stroke:var(--line);stroke-width:1.4;fill:none"/>
+<rect x="470" y="366" width="230" height="38" rx="8" class="caja" style="fill:var(--card);stroke:var(--line)"/>
+<text x="478" y="382" class="t-s t-b" text-anchor="start">Vulnerar la pasarela (tercero)</text>
+<text x="478" y="397" class="t-s k-warm t-b" text-anchor="start">costo 90</text>
+<path d="M450 408.0 L460.0 408.0 L460.0 431.0 L470 431.0" class="ln" style="stroke:var(--line);stroke-width:1.4;fill:none"/>
+<rect x="470" y="412" width="230" height="38" rx="8" class="caja" style="fill:var(--card);stroke:var(--line)"/>
+<text x="478" y="428" class="t-s t-b" text-anchor="start">Sobornar a su personal</text>
+<text x="478" y="443" class="t-s k-warm t-b" text-anchor="start">costo 70</text>
+<text x="20" y="488" class="t-s t-m" text-anchor="start">Rojo: el camino que elige el atacante. O = basta una rama (toma la más barata). Y = hacen falta todas (se suman).</text>
+</svg></div><figcaption><b>Árbol de ataque: robar la tarjeta de un cliente.</b> La raíz, a la izquierda, tiene cuatro ramas O. Engañar al cliente: phishing con costo 20 y malware con costo 60, el camino más barato, resaltado en rojo. Interceptar el viaje (nodo Y): ponerse en medio, 35, y romper TLS, 95, suma 130. Robarla en la tienda: leerla de la base y capturarla al teclearla (un nodo Y con el XSS, 12, y el campo en la tienda), ambos «no disponibles». Robarla en la pasarela: vulnerarla, 90, o sobornar a su personal, 70. El atacante elige el phishing, con un costo de 20.</figcaption></figure><div class="prose"><p>Mira lo que pasó: con los valores de partida el atacante <b>no toca el código de la tienda</b>. Elige el phishing, cuyo costo (20) es menor que el de cualquier rama que pase por ella. Dos decisiones de diseño hicieron desaparecer ramas enteras: <b>no guardar la tarjeta completa</b> eliminó la lectura de la base, y que <b>el campo lo aloje la pasarela</b> inutilizó el XSS como camino hacia la tarjeta. Es el mejor tipo de defensa: la que <b>elimina</b> la amenaza en lugar de vigilarla. Y, a la vez, el análisis dice una verdad incómoda: arreglar F2 no cierra el camino más barato hacia esa meta, porque el atacante sencillamente irá por otro lado.</p></div><div class="lab" id="02-lab-2"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Un árbol de ataque para «robar la tarjeta de un cliente»: pon costo a cada hoja y mira cuál camino elige el atacante</h3></div><p class="hint">Con los valores de partida el atacante elige el phishing, costo 20, menor que el botín de 50. Desmarca «el campo lo aloja la pasarela»: el camino más barato pasa a ser el XSS de F2, costo 12. Desmarca «la tienda guarda solo 4 dígitos»: leerla de la base cuesta 8. Vuelve a los valores de partida, sube el costo del phishing a 80 y mira dónde queda el piso: la rama más barata pasa a ser el malware, con 60, que ya supera al botín.</p><style>
+[id="02-lab-2"] .c2l2-rot{font:700 .7rem var(--f-display);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);display:block;margin:8px 0 4px}
+[id="02-lab-2"] .c2l2-fig{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+[id="02-lab-2"] .c2l2-fig svg{display:block;width:100%;min-width:780px;height:auto;font-family:var(--f-display)}
+[id="02-lab-2"] .c2l2-fig .t{fill:var(--ink);font-size:11px}
+[id="02-lab-2"] .c2l2-fig .tb{font-weight:700}
+[id="02-lab-2"] .c2l2-fig .tm{fill:var(--muted);font-size:11px}
+[id="02-lab-2"] .c2l2-fig .tw{fill:var(--warm);font-size:11px;font-weight:700}
+[id="02-lab-2"] .c2l2-fig .n{fill:var(--card);stroke:var(--line);stroke-width:1.2}
+[id="02-lab-2"] .c2l2-fig .n.sel{fill:var(--warm-soft);stroke:var(--warm);stroke-width:2.2}
+[id="02-lab-2"] .c2l2-fig .n.bloq{fill:var(--paper)}
+[id="02-lab-2"] .c2l2-fig .ar{stroke:var(--line);stroke-width:1.4;fill:none}
+[id="02-lab-2"] .c2l2-fig .ar.sel{stroke:var(--warm);stroke-width:2.4}
+[id="02-lab-2"] .c2l2-fig .bcost{fill:var(--warm)}
+[id="02-lab-2"] .c2l2-fig .bbot{fill:var(--good)}
+[id="02-lab-2"] .c2l2-ctl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:10px}
+[id="02-lab-2"] .c2l2-ctl label{display:grid;gap:4px;font:600 .82rem var(--f-display);color:var(--muted)}
+[id="02-lab-2"] .c2l2-ctl label.chk{display:flex;gap:8px;align-items:start;cursor:pointer;color:var(--ink);font-weight:500}
+[id="02-lab-2"] .c2l2-ctl input[type=range]{width:100%}
+[id="02-lab-2"] .c2l2-ctl .val{font:700 .95rem var(--f-mono);color:var(--ink)}
+[id="02-lab-2"] .c2l2-est{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:8px}
+[id="02-lab-2"] .c2l2-est div{border:1px solid var(--line);border-radius:8px;padding:6px 10px;background:var(--paper);font:700 1.05rem var(--f-mono)}
+[id="02-lab-2"] .c2l2-est div b{display:block;font:700 .68rem var(--f-display);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:2px}
+[id="02-lab-2"] .c2l2-est .mal{border-color:var(--warm);background:var(--warm-soft)}
+[id="02-lab-2"] .c2l2-est .bien{border-color:var(--good);background:var(--good-soft)}
+</style>
+<div class="c2l2-ctl">
+  <label class="chk"><input type="checkbox" id="c2l2-g4" checked><span>La tienda guarda solo los últimos 4 dígitos (si lo desmarcas, la tarjeta completa queda en la base)</span></label>
+  <label class="chk"><input type="checkbox" id="c2l2-al" checked><span>El campo de la tarjeta lo aloja la pasarela (si lo desmarcas, está en una página de la tienda)</span></label>
+  <label>Hoja que quieres encarecer o abaratar
+    <select id="c2l2-hoja"></select>
+  </label>
+  <label>Costo de esa hoja: <span class="val" id="c2l2-cv"></span>
+    <input type="range" id="c2l2-cs" min="1" max="150" step="1" value="20" aria-label="Costo de la hoja elegida">
+  </label>
+  <label>Lo que vale la tarjeta para el atacante (el botín): <span class="val" id="c2l2-bv"></span>
+    <input type="range" id="c2l2-bs" min="10" max="150" step="1" value="50" aria-label="Botín">
+  </label>
+</div>
+<div class="btns" role="group" aria-label="Control del laboratorio">
+  <button type="button" class="primary" id="c2l2-rs">Valores de partida</button>
+</div>
+<span class="c2l2-rot">Árbol de ataque (O: basta una rama, se toma la más barata · Y: hacen falta todas, se suman)</span>
+<div class="c2l2-fig"><svg id="c2l2-svg" viewBox="0 0 980 540" role="img" aria-label="Árbol de ataque para robar la tarjeta completa de un cliente, con el costo de cada hoja y el camino más barato resaltado"></svg></div>
+<div class="c2l2-est" aria-live="off">
+  <div id="c2l2-e1"><b>Costo del camino más barato</b><span></span></div>
+  <div id="c2l2-e2"><b>Botín</b><span></span></div>
+  <div id="c2l2-e3"><b>¿Le conviene al atacante?</b><span></span></div>
+</div>
+<div class="readout texto" id="c2l2-out" aria-live="polite"><span></span></div>
+<p class="hint">Los costos son unidades de esfuerzo inventadas para razonar (1 es, más o menos, una tarde de trabajo con herramientas públicas); no son mediciones. Con los valores de partida el atacante elige el phishing, con costo 20, y no toca el código de la tienda. Prueba a desmarcar «el campo lo aloja la pasarela»: el camino más barato pasa a ser el XSS de F2. Después sube el costo del phishing a 80 y mira dónde queda el piso.</p></div><div class="prose"><p>Los valores de la figura y del laboratorio son <b>inventados</b> para razonar (1 unidad es, más o menos, una tarde de trabajo con herramientas públicas): no son mediciones. Lo que importa es la <b>forma de la conclusión</b>. Primera: el atacante no necesita el camino más sofisticado, solo el más barato. Segunda: lo que cuesta hay que medirlo contra lo que vale: si la tarjeta le sirve por 50 y el camino cuesta 60, no le conviene, y no hace falta volver la tienda inexpugnable, solo <b>encarecer el piso</b>. Tercera: cuando cierras el camino más barato, el piso sube <b>hasta el siguiente</b>, que puede estar a un paso o muy lejos; ver cuál es la distancia dice cuánto te compró esa defensa. Y cuarta, que casi siempre se olvida: el costo del atacante incluye <b>el riesgo de que lo detecten y lo castiguen</b>, y ahí es donde el registro y la respuesta a incidentes (capítulo 12) suben el precio.</p></div></section>
+<section><h2>Superficie de ataque y cómo reducirla</h2><div class="prose"><p>Si los árboles dicen cómo llegaría el atacante, la <b>superficie de ataque</b> (<i>attack surface</i>) dice cuántas puertas tiene la casa. Es el conjunto de puntos por donde un atacante puede <b>meter</b> datos o <b>sacar</b> datos del sistema: las rutas y los puertos abiertos, los parámetros que se leen, los archivos que se procesan, las cuentas, y también las personas que pueden ser engañadas. Michael Howard, de Microsoft, la formalizó en 2003 para <b>comparar</b> dos versiones de un sistema: la que expone menos es, a igualdad de lo demás, la más segura.</p><p>La tienda del curso tiene, mirada así, <b>13 rutas</b> que se pueden agrupar en tres anillos según lo que hace falta para alcanzarlas: 6 sin sesión en el modo vulnerable (<code>/</code>, <code>/buscar</code>, <code>/producto/&lt;sku&gt;</code>, <code>/login</code>, <code>/salir</code> y <code>/descargas</code>), 5 más con la sesión de un cliente (<code>/cuenta</code>, <code>/cuenta/direccion</code>, <code>/api/pedidos/&lt;id&gt;</code>, las reseñas de <code>/producto/&lt;sku&gt;/resenas</code> e <code>/importar-imagen</code>), y 2 solo para el administrador (<code>/admin</code> y <code>/admin/exportar</code>). Detrás de las rutas hay <b>10 entradas que controla quien llama</b> (<code>q</code>, el <code>sku</code> de la ruta, el <code>texto</code> de una reseña, <code>usuario</code>, <code>clave</code>, <code>nueva</code>, el <code>id</code> del pedido, <code>archivo</code>, <code>url</code> y la cookie <code>sesion</code>) y <b>dos puertos</b>, el 8080 público y el 8081 interno.</p></div><figure class="fig fig-mapa" id="02-diagrama-5"><div class="lienzo"><svg viewBox="0 0 960 470" style="min-width:780px" role="img" aria-label="La superficie de ataque de la tienda en tres anillos. Sin sesión, 6 rutas: inicio, buscar, producto, login, salir y descargas. Con sesión de cliente, 5 rutas más: cuenta, cuenta/direccion, api/pedidos, reseñas e importar-imagen. Solo administrador, 2 rutas: admin y admin/exportar. En total 13 rutas, 10 entradas que controla el cliente y dos puertos. Con la falla F8 la cookie se falsifica y los anillos no protegen. A la derecha, cuatro formas de reducir la superficie." xmlns="http://www.w3.org/2000/svg">
+<text x="20" y="20" class="t t-xs t-b t-m" text-anchor="start">SUPERFICIE DE ATAQUE: 13 RUTAS EN TRES ANILLOS</text>
+<rect x="20" y="36" width="600" height="420" rx="14" class="caja" style="fill:var(--card);stroke:var(--line)"/>
+<text x="36" y="60" class="t-xs t-b t-m" text-anchor="start">SIN SESIÓN (modo vulnerable): cualquiera · 6 rutas</text>
+<text x="36" y="84" class="t-s t-mono" text-anchor="start">/</text>
+<text x="226" y="84" class="t-s t-mono" text-anchor="start">/buscar?q=</text>
+<text x="416" y="84" class="t-s t-mono" text-anchor="start">/producto/&lt;sku&gt;</text>
+<text x="36" y="104" class="t-s t-mono" text-anchor="start">/login</text>
+<text x="226" y="104" class="t-s t-mono" text-anchor="start">/salir</text>
+<text x="416" y="104" class="t-s t-mono" text-anchor="start">/descargas?archivo=</text>
+<rect x="40" y="140" width="560" height="292" rx="12" class="caja" style="fill:var(--accent-soft);stroke:var(--accent)"/>
+<text x="56" y="164" class="t-xs t-b t-m" text-anchor="start">CON SESIÓN DE CLIENTE · 5 rutas más</text>
+<text x="56" y="188" class="t-s t-mono" text-anchor="start">/cuenta</text>
+<text x="316" y="188" class="t-s t-mono" text-anchor="start">/cuenta/direccion</text>
+<text x="56" y="208" class="t-s t-mono" text-anchor="start">/api/pedidos/&lt;id&gt;</text>
+<text x="316" y="208" class="t-s t-mono" text-anchor="start">/producto/&lt;sku&gt;/resenas</text>
+<text x="56" y="228" class="t-s t-mono" text-anchor="start">/importar-imagen</text>
+<rect x="60" y="262" width="520" height="150" rx="12" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)"/>
+<text x="76" y="286" class="t-xs t-b t-m" text-anchor="start">SOLO ADMINISTRADOR · 2 rutas</text>
+<text x="76" y="308" class="t-s t-mono" text-anchor="start">/admin</text>
+<text x="76" y="328" class="t-s t-mono" text-anchor="start">/admin/exportar</text>
+<text x="76" y="366" class="t-s t-b k-warm" text-anchor="start">La falla F8 deja falsificar la cookie: los tres anillos</text>
+<text x="76" y="384" class="t-s t-b k-warm" text-anchor="start">se vuelven uno solo.</text>
+<text x="36" y="446" class="t-s t-m" text-anchor="start">10 entradas del cliente: q, sku, texto, usuario, clave, nueva, id, archivo, url y la cookie. Dos puertos: 8080 y 8081.</text>
+<text x="650" y="60" class="t-xs t-b t-m" text-anchor="start">CÓMO REDUCIRLA</text>
+<rect x="646" y="74" width="296" height="84" rx="10" class="caja" style="fill:var(--good-soft);stroke:var(--good)"/>
+<text x="658" y="100" class="t t-b" text-anchor="start">Quitar lo que no se usa</text>
+<text x="658" y="122" class="t-s" text-anchor="start">/descargas: servir las facturas</text>
+<text x="658" y="138" class="t-s" text-anchor="start">por la API, con autorización</text>
+<rect x="646" y="170" width="296" height="84" rx="10" class="caja" style="fill:var(--good-soft);stroke:var(--good)"/>
+<text x="658" y="196" class="t t-b" text-anchor="start">Cerrar por omisión</text>
+<text x="658" y="218" class="t-s" text-anchor="start">/importar-imagen: solo una lista</text>
+<text x="658" y="234" class="t-s" text-anchor="start">de orígenes permitidos</text>
+<rect x="646" y="266" width="296" height="84" rx="10" class="caja" style="fill:var(--good-soft);stroke:var(--good)"/>
+<text x="658" y="292" class="t t-b" text-anchor="start">Esconder lo interno</text>
+<text x="658" y="314" class="t-s" text-anchor="start">el panel solo desde la red de</text>
+<text x="658" y="330" class="t-s" text-anchor="start">administración; el 8081 sin ruta</text>
+<rect x="646" y="362" width="296" height="84" rx="10" class="caja" style="fill:var(--good-soft);stroke:var(--good)"/>
+<text x="658" y="388" class="t t-b" text-anchor="start">Pedir menos a quien llega</text>
+<text x="658" y="410" class="t-s" text-anchor="start">validar cada entrada; no guardar</text>
+<text x="658" y="426" class="t-s" text-anchor="start">la tarjeta; no mostrar errores</text>
+</svg></div><figcaption><b>La superficie de ataque de la tienda.</b> Tres anillos concéntricos: afuera, las 6 rutas sin sesión; en medio, las 5 rutas que piden la sesión de un cliente; adentro, las 2 del administrador. Bajo el anillo de dentro, una advertencia: la falla F8 deja falsificar la cookie y los tres anillos se vuelven uno solo. Debajo, un recuento de 10 entradas del cliente y dos puertos. A la derecha, cuatro formas de reducir la superficie: quitar lo que no se usa, cerrar por omisión, esconder lo interno y pedir menos a quien llega.</figcaption></figure><div class="prose"><p>La figura enseña algo que un listado de rutas no enseña: <b>los anillos solo protegen si la sesión es de confiar</b>. Con F8, el atacante falsifica una cookie y entra a cualquier anillo; la superficie <i>efectiva</i> es la de afuera, que es la que cuenta. Por eso las defensas de superficie y las de identidad (capítulo 8) se piensan juntas.</p><p>Hay cuatro maneras de reducir la superficie, de la más fuerte a la más débil:</p><ol class="steps"><li><span><b>Quitar lo que no se usa.</b> Una ruta que no existe no se ataca. <code>/descargas</code> sirve facturas por nombre de archivo; si las facturas se sirvieran desde la API (<i>application programming interface</i>, la puerta por la que un programa pide datos) con una comprobación de dueño, esa ruta y todas sus amenazas (F5 incluida) desaparecerían. El modo seguro conserva la ruta, pero exige sesión y que la factura sea del usuario (o del admin).</span></li><li><span><b>Cerrar por omisión.</b> Lo que se deja abierto, que sea con una lista de lo permitido y no de lo prohibido: <code>/importar-imagen</code> debería aceptar solo imágenes de un origen conocido, y no cualquier URL.</span></li><li><span><b>Esconder lo interno.</b> El servicio de metadatos no necesita ser alcanzable desde el proceso que atiende a Internet con la misma libertad; el panel de administración puede vivir solo en la red de administración. El capítulo 9 dibuja esas redes.</span></li><li><span><b>Pedir menos a quien llega.</b> Cada parámetro es una entrada: se valida con una lista de lo permitido, se acota su tamaño, y se deja de guardar lo que no hace falta (la tarjeta completa) o de mostrar lo que no ayuda (los mensajes de error de la base).</span></li></ol><p>Reducir la superficie <b>no arregla</b> la falla, solo reduce la cantidad de gente que puede alcanzarla, y por eso es barato, rápido y complementario al arreglo. Es también la defensa que mejor envejece: cada función nueva trae superficie nueva, y quien lleva la cuenta puede preguntarse, antes de agregarla, si vale su costo en seguridad.</p></div></section>
+<section><h2>Los principios de Saltzer y Schroeder (1975): mínimo privilegio, mecanismo económico, falla segura, mediación completa y los demás</h2><div class="prose"><p>En 1975, Jerome Saltzer y Michael Schroeder, del MIT, publicaron en las <i>Proceedings of the IEEE</i> «The Protection of Information in Computer Systems», un artículo que sigue vigente medio siglo después: ocho <b>principios de diseño</b> que enuncian qué hace seguro a un sistema antes de saber cuál sistema es. Cada falla grave que verás en el curso es la violación de al menos uno.</p></div><figure class="fig fig-esquema" id="02-diagrama-6"><div class="lienzo"><svg viewBox="0 0 960 520" style="min-width:780px" role="img" aria-label="Los principios de diseño seguro de Saltzer y Schroeder (1975), con un ejemplo de la tienda cada uno. Economía de mecanismo, valores por omisión a prueba de fallas, mediación completa, diseño abierto, separación de privilegios, mínimo privilegio, mínimo mecanismo común y aceptabilidad psicológica. Además, el factor de trabajo, ilustrado con las 600.000 iteraciones de PBKDF2, y el registro de compromisos, ilustrado con el registro de la tienda." xmlns="http://www.w3.org/2000/svg">
+<text x="20" y="20" class="t t-xs t-b t-m" text-anchor="start">LOS OCHO PRINCIPIOS DE SALTZER Y SCHROEDER (1975)</text>
+<rect x="20" y="38" width="222" height="174" rx="10" class="caja" style="fill:var(--accent-soft);stroke:var(--accent)"/>
+<text x="32" y="64" class="t-s t-b" text-anchor="start">1 · Economía de mecanismo</text>
+<text x="32" y="82" class="t-s t-m" text-anchor="start">economy of mechanism</text>
+<text x="32" y="116" class="t-s" text-anchor="start">Un diseño pequeño y simple se</text>
+<text x="32" y="134" class="t-s" text-anchor="start">revisa entero: la tienda cabe en</text>
+<text x="32" y="152" class="t-s" text-anchor="start">un solo archivo.</text>
+<rect x="256" y="38" width="222" height="174" rx="10" class="caja" style="fill:var(--card);stroke:var(--line)"/>
+<text x="268" y="64" class="t-s t-b" text-anchor="start">2 · Valores seguros por omisión</text>
+<text x="268" y="82" class="t-s t-m" text-anchor="start">fail-safe defaults</text>
+<text x="268" y="116" class="t-s" text-anchor="start">Negar salvo permiso expreso:</text>
+<text x="268" y="134" class="t-s" text-anchor="start">/admin da 403 a quien no es admin;</text>
+<text x="268" y="152" class="t-s" text-anchor="start">/descargas deja pasar casi todo.</text>
+<rect x="492" y="38" width="222" height="174" rx="10" class="caja" style="fill:var(--accent-soft);stroke:var(--accent)"/>
+<text x="504" y="64" class="t-s t-b" text-anchor="start">3 · Mediación completa</text>
+<text x="504" y="82" class="t-s t-m" text-anchor="start">complete mediation</text>
+<text x="504" y="116" class="t-s" text-anchor="start">Revisar cada acceso, cada vez.</text>
+<text x="504" y="134" class="t-s" text-anchor="start">F6: la API mira la sesión pero no</text>
+<text x="504" y="152" class="t-s" text-anchor="start">de quién es el pedido.</text>
+<rect x="728" y="38" width="222" height="174" rx="10" class="caja" style="fill:var(--card);stroke:var(--line)"/>
+<text x="740" y="64" class="t-s t-b" text-anchor="start">4 · Diseño abierto</text>
+<text x="740" y="82" class="t-s t-m" text-anchor="start">open design</text>
+<text x="740" y="116" class="t-s" text-anchor="start">La seguridad descansa en las llaves,</text>
+<text x="740" y="134" class="t-s" text-anchor="start">no en que el diseño sea secreto: una</text>
+<text x="740" y="152" class="t-s" text-anchor="start">cookie «oculta» no es una llave.</text>
+<rect x="20" y="226" width="222" height="174" rx="10" class="caja" style="fill:var(--card);stroke:var(--line)"/>
+<text x="32" y="252" class="t-s t-b" text-anchor="start">5 · Separación de privilegios</text>
+<text x="32" y="270" class="t-s t-m" text-anchor="start">separation of privilege</text>
+<text x="32" y="304" class="t-s" text-anchor="start">Dos condiciones, no una: exportar</text>
+<text x="32" y="322" class="t-s" text-anchor="start">los pedidos podría exigir el rol</text>
+<text x="32" y="340" class="t-s" text-anchor="start">admin y un segundo factor.</text>
+<rect x="256" y="226" width="222" height="174" rx="10" class="caja" style="fill:var(--accent-soft);stroke:var(--accent)"/>
+<text x="268" y="252" class="t-s t-b" text-anchor="start">6 · Mínimo privilegio</text>
+<text x="268" y="270" class="t-s t-m" text-anchor="start">least privilege</text>
+<text x="268" y="304" class="t-s" text-anchor="start">Cada parte, solo lo que necesita:</text>
+<text x="268" y="322" class="t-s" text-anchor="start">la cuenta del servidor es «tienda»,</text>
+<text x="268" y="340" class="t-s" text-anchor="start">sin shell de entrada.</text>
+<rect x="492" y="226" width="222" height="174" rx="10" class="caja" style="fill:var(--card);stroke:var(--line)"/>
+<text x="504" y="252" class="t-s t-b" text-anchor="start">7 · Mínimo mecanismo común</text>
+<text x="504" y="270" class="t-s t-m" text-anchor="start">least common mechanism</text>
+<text x="504" y="304" class="t-s" text-anchor="start">No compartir lo que no hace falta:</text>
+<text x="504" y="322" class="t-s" text-anchor="start">clientes y administradores usan</text>
+<text x="504" y="340" class="t-s" text-anchor="start">el mismo proceso y la misma cookie.</text>
+<rect x="728" y="226" width="222" height="174" rx="10" class="caja" style="fill:var(--accent-soft);stroke:var(--accent)"/>
+<text x="740" y="252" class="t-s t-b" text-anchor="start">8 · Aceptabilidad psicológica</text>
+<text x="740" y="270" class="t-s t-m" text-anchor="start">psychological acceptability</text>
+<text x="740" y="304" class="t-s" text-anchor="start">Si la defensa estorba, se rodea:</text>
+<text x="740" y="322" class="t-s" text-anchor="start">el bloqueo de 15 minutos debe</text>
+<text x="740" y="340" class="t-s" text-anchor="start">explicar qué pasó y cómo salir.</text>
+<rect x="20" y="418" width="454" height="84" rx="10" class="caja" style="fill:var(--good-soft);stroke:var(--good)"/>
+<text x="32" y="442" class="t-s t-b" text-anchor="start">Y para medir: factor de trabajo (work factor)</text>
+<text x="32" y="462" class="t-s" text-anchor="start">PBKDF2 con 600.000 iteraciones encarece cada</text>
+<text x="32" y="480" class="t-s" text-anchor="start">intento de adivinar una contraseña.</text>
+<rect x="486" y="418" width="454" height="84" rx="10" class="caja" style="fill:var(--good-soft);stroke:var(--good)"/>
+<text x="498" y="442" class="t-s t-b" text-anchor="start">Y para saber qué pasó: registro de compromisos</text>
+<text x="498" y="462" class="t-s" text-anchor="start">(compromise recording): registro-tienda.log deja</text>
+<text x="498" y="480" class="t-s" text-anchor="start">rastro, si nadie puede editarlo.</text>
+</svg></div><figcaption><b>Los ocho principios de Saltzer y Schroeder (1975).</b> Una cuadrícula de ocho tarjetas con su nombre en español e inglés y un ejemplo de la tienda: economía de mecanismo (un diseño pequeño se revisa entero), valores seguros por omisión (negar salvo permiso expreso: <code>/admin</code> da 403, <code>/descargas</code> deja pasar), mediación completa (F6 no comprueba de quién es el pedido), diseño abierto (una cookie «oculta» no es una llave), separación de privilegios (dos condiciones para exportar), mínimo privilegio (la cuenta del servidor no tiene shell), mínimo mecanismo común (clientes y administradores comparten proceso y cookie) y aceptabilidad psicológica (el bloqueo debe explicarse). Abajo, dos principios más: el factor de trabajo y el registro de compromisos.</figcaption></figure><div class="prose"><ol class="steps"><li><span><b>Economía de mecanismo</b> (<i>economy of mechanism</i>): mantén el diseño tan pequeño y simple como se pueda. Lo que se puede leer entero se puede revisar entero; la tienda cabe en un solo archivo y por eso un auditor la puede comprender.</span></li><li><span><b>Valores seguros por omisión</b> (<i>fail-safe defaults</i>): la decisión por omisión es <b>negar</b>, y se permite solo lo que se autoriza de forma expresa. Una lista de lo permitido falla cerrada; una de lo prohibido falla abierta. <code>/admin</code> responde 403 a quien no es administrador, que es lo correcto; <code>/descargas</code>, en cambio, deja pasar lo que nadie prohibió.</span></li><li><span><b>Mediación completa</b> (<i>complete mediation</i>): cada acceso a cada objeto se comprueba <b>cada vez</b>, sin atajos ni memorias del último permiso. F6 es la violación de manual: la API de pedidos comprueba que hay sesión, pero no si el pedido es de esa persona.</span></li><li><span><b>Diseño abierto</b> (<i>open design</i>): la seguridad no debe depender del secreto del <b>diseño</b>, sino solo de las llaves. Es el principio de Kerckhoffs (1883) aplicado al software, y desmiente la «seguridad por oscuridad»: una cookie «oculta» que no es más que el número de la cuenta en otra codificación no es una llave.</span></li><li><span><b>Separación de privilegios</b> (<i>separation of privilege</i>): una acción crítica debe exigir <b>dos</b> condiciones independientes (como las cajas fuertes con dos llaves). Exportar todos los pedidos podría exigir el rol de administrador <i>y</i> un segundo factor.</span></li><li><span><b>Mínimo privilegio</b> (<i>least privilege</i>): cada parte del sistema (usuario, proceso, servicio) tiene solo los permisos que necesita para su tarea, y nada más. La cuenta con la que corre el servidor es <code>tienda</code>, sin shell de entrada, no <code>root</code>. F4 es el reverso: el servidor, con su acceso a lo interno, actúa en nombre de un cliente que no tiene ese acceso. Es el problema del <b>delegado confundido</b> (<i>confused deputy</i>), que Norm Hardy describió en 1988: un programa con autoridad que se pone al servicio de quien no la tiene.</span></li><li><span><b>Mínimo mecanismo común</b> (<i>least common mechanism</i>): lo que se comparte entre usuarios es un canal por el que se filtra. Clientes y administradores comparten el mismo proceso y el mismo tipo de cookie; separarlos reduce lo que un fallo de uno arrastra al otro.</span></li><li><span><b>Aceptabilidad psicológica</b> (<i>psychological acceptability</i>): el mecanismo de protección debe ser fácil de usar bien. Una defensa que molesta se rodea: si el bloqueo de 15 minutos de la tienda (por pareja de IP y usuario, para que un atacante no deje fuera a la clienta) no explica qué pasó ni cómo salir, la clienta llamará a soporte, y soporte tendrá una forma rápida de saltárselo.</span></li></ol><p>El artículo menciona dos principios más, que aplican de forma imperfecta pero ayudan a medir: el <b>factor de trabajo</b> (<i>work factor</i>), cuánto esfuerzo cuesta vencer una defensa (las 600.000 iteraciones de PBKDF2 (una función que repite un hash muchas veces) del modo seguro son exactamente eso: encarecer cada intento de adivinar una contraseña), y el <b>registro de compromisos</b> (<i>compromise recording</i>), que cuando no se puede prevenir un ataque, al menos deje rastro (<code>registro-tienda.log</code>, si nadie puede editarlo).</p><p>Úsalos como lista de comprobación del dibujo: ante cada flecha y cada frontera, pregunta si niega por omisión, si se comprueba cada acceso y si lo que cruza lleva solo el privilegio que necesita.</p></div></section>
+<section><h2>Priorizar: probabilidad, impacto y lo que cuesta corregir</h2><div class="prose"><p>Un modelo bien hecho entrega una lista larga. Y la lista siempre es más larga que el tiempo. Priorizar es decidir qué se arregla primero con tres criterios: cuán <b>probable</b> es que alguien la explote, cuánto <b>duele</b> si lo logra (el riesgo del capítulo 1) y cuánto <b>cuesta corregirla</b>. Una falla grave y barata va primero; una grave y carísima exige una decisión de negocio (mitigar de otra manera, aceptar por escrito); una leve y barata se hace cuando haya hueco.</p><p>El puntaje CVSS del capítulo 1 es una buena entrada para el impacto y la facilidad, pero no es el orden. La razón principal es una que el puntaje de una sola falla no ve: <b>las fallas se encadenan</b>. El atacante de la tienda no usa una, usa varias:</p><ul><li><b>El camino largo.</b> F1 (el buscador) filtra los hashes de las 12 cuentas; F7 (MD5, una función de hash antigua y rápida, sin sal) permite romperlos en segundos (<code>admin123</code> cae casi al instante); con esa clave entra como <code>admin</code>, y desde <code>/admin/exportar</code> exporta todos los pedidos.</li><li><b>El atajo.</b> F8 (la sesión falsificable) da el administrador sin romper nada.</li><li><b>Dos ramas aparte.</b> F4 llega a las credenciales del rol <code>tienda-rol</code> en el servicio de metadatos; F5 llega al archivo de secretos y a la clave de la pasarela.</li></ul></div><figure class="fig fig-flujo" id="02-diagrama-7"><div class="lienzo"><svg viewBox="0 0 980 500" style="min-width:800px" role="img" aria-label="La cadena del atacante y dónde cortarla. Camino largo: F1 en buscar (7,5) filtra 12 hashes MD5; F7 (5,9) los rompe en segundos; con admin123 entra como administrador y exporta los pedidos. Atajo: F8 (9,1) falsifica la cookie y da el administrador sin romper nada. Rama de la nube: F4 (7,7) llega a las credenciales del rol tienda-rol. Rama de la pasarela: F5 (7,5) llega a la clave de la pasarela. Cerrar F8 y F1, o F8 y F7, deja al atacante sin camino al panel de administración." xmlns="http://www.w3.org/2000/svg"><defs><marker id="c02d7-m1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<text x="20" y="20" class="t t-xs t-b t-m" text-anchor="start">LA CADENA DEL ATACANTE: DÓNDE CORTARLA</text>
+<rect x="20" y="214" width="120" height="60" rx="10" class="caja" style="fill:var(--card);stroke:var(--line)"/>
+<text x="80.0" y="239.0" class="t-s t-b" text-anchor="middle">El atacante</text>
+<text x="80.0" y="257.0" class="t-s" text-anchor="middle">en Internet</text>
+<rect x="190" y="40" width="160" height="64" rx="10" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)"/>
+<text x="270.0" y="67.0" class="t-s t-b" text-anchor="middle">F1 · /buscar</text>
+<text x="270.0" y="85.0" class="t-s" text-anchor="middle">CVSS 7,5 · Alta</text>
+<rect x="390" y="40" width="150" height="64" rx="10" class="caja" style="fill:var(--card);stroke:var(--line)"/>
+<text x="465.0" y="67.0" class="t-s t-b" text-anchor="middle">12 hashes MD5</text>
+<text x="465.0" y="85.0" class="t-s" text-anchor="middle">salen de la base</text>
+<rect x="580" y="40" width="160" height="64" rx="10" class="caja" style="fill:var(--accent-soft);stroke:var(--accent)"/>
+<text x="660.0" y="67.0" class="t-s t-b" text-anchor="middle">F7 · MD5 sin sal</text>
+<text x="660.0" y="85.0" class="t-s" text-anchor="middle">CVSS 5,9 · Media</text>
+<rect x="580" y="214" width="160" height="64" rx="10" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:2"/>
+<text x="660.0" y="241.0" class="t-s t-b" text-anchor="middle">F8 · cookie falsa</text>
+<text x="660.0" y="259.0" class="t-s" text-anchor="middle">CVSS 9,1 · Crítica</text>
+<rect x="790" y="126" width="170" height="70" rx="10" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:2"/>
+<text x="875.0" y="156.0" class="t-s t-b" text-anchor="middle">Sesión de admin</text>
+<text x="875.0" y="174.0" class="t-s" text-anchor="middle">entra a /admin</text>
+<rect x="790" y="236" width="170" height="70" rx="10" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)"/>
+<text x="875.0" y="266.0" class="t-s t-b" text-anchor="middle">Exfiltración</text>
+<text x="875.0" y="284.0" class="t-s" text-anchor="middle">/admin/exportar</text>
+<rect x="190" y="340" width="160" height="64" rx="10" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)"/>
+<text x="270.0" y="367.0" class="t-s t-b" text-anchor="middle">F4 · SSRF</text>
+<text x="270.0" y="385.0" class="t-s" text-anchor="middle">CVSS 7,7 · Alta</text>
+<rect x="390" y="340" width="230" height="64" rx="10" class="caja" style="fill:var(--card);stroke:var(--line)"/>
+<text x="505.0" y="367.0" class="t-s t-b" text-anchor="middle">Credenciales falsas del</text>
+<text x="505.0" y="385.0" class="t-s" text-anchor="middle">rol tienda-rol (nube)</text>
+<rect x="190" y="424" width="160" height="64" rx="10" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)"/>
+<text x="270.0" y="451.0" class="t-s t-b" text-anchor="middle">F5 · /descargas</text>
+<text x="270.0" y="469.0" class="t-s" text-anchor="middle">CVSS 7,5 · Alta</text>
+<rect x="390" y="424" width="230" height="64" rx="10" class="caja" style="fill:var(--card);stroke:var(--line)"/>
+<text x="505.0" y="451.0" class="t-s t-b" text-anchor="middle">secretos.env: la clave</text>
+<text x="505.0" y="469.0" class="t-s" text-anchor="middle">de la pasarela</text>
+<line x1="142" y1="244.0" x2="188" y2="72.0" class="ln" marker-end="url(#c02d7-m1)"/>
+<line x1="352" y1="72.0" x2="388" y2="72.0" class="ln" marker-end="url(#c02d7-m1)"/>
+<line x1="542" y1="72.0" x2="578" y2="72.0" class="ln" marker-end="url(#c02d7-m1)"/>
+<line x1="742" y1="72.0" x2="788" y2="161.0" class="ln" marker-end="url(#c02d7-m1)"/>
+<line x1="142" y1="244.0" x2="578" y2="246.0" class="ln" marker-end="url(#c02d7-m1)"/>
+<line x1="742" y1="246.0" x2="788" y2="161.0" class="ln" marker-end="url(#c02d7-m1)"/>
+<line x1="142" y1="244.0" x2="188" y2="372.0" class="ln" marker-end="url(#c02d7-m1)"/>
+<line x1="352" y1="372.0" x2="388" y2="372.0" class="ln" marker-end="url(#c02d7-m1)"/>
+<line x1="142" y1="244.0" x2="188" y2="456.0" class="ln" marker-end="url(#c02d7-m1)"/>
+<line x1="352" y1="456.0" x2="388" y2="456.0" class="ln" marker-end="url(#c02d7-m1)"/>
+<line x1="875" y1="198" x2="875" y2="234" class="ln" marker-end="url(#c02d7-m1)"/>
+<rect x="580" y="284" width="160" height="26" rx="6" style="fill:var(--warm);stroke:var(--warm)"/>
+<text x="660" y="302" class="t-s t-b" text-anchor="middle" style="fill:var(--card)">CORTE 1: cerrar F8</text>
+<rect x="190" y="110" width="160" height="26" rx="6" style="fill:var(--warm);stroke:var(--warm)"/>
+<text x="270" y="128" class="t-s t-b" text-anchor="middle" style="fill:var(--card)">CORTE 2: cerrar F1</text>
+<text x="660" y="124" class="t-s t-b k-warm" text-anchor="middle">o cerrar F7 (corte 2 alterno)</text>
+<text x="640" y="342" class="t-s t-m" text-anchor="start">Con los cortes 1 y 2 el administrador queda</text>
+<text x="640" y="360" class="t-s t-m" text-anchor="start">fuera de alcance; F4 y F5 son ramas aparte</text>
+<text x="640" y="378" class="t-s t-m" text-anchor="start">y se cierran por separado.</text>
+</svg></div><figcaption><b>La cadena del atacante y dónde cortarla.</b> A la izquierda, el atacante en Internet; de él salen cuatro caminos. Arriba, el camino largo: F1 (7,5, Alta) filtra 12 hashes MD5, F7 (5,9, Media) los rompe y da la sesión de administrador. En medio, el atajo: F8 (9,1, Crítica) falsifica la cookie y lleva directo a la sesión de administrador, que lleva a la exfiltración en <code>/admin/exportar</code>. Abajo, dos ramas aparte: F4 (7,7) a las credenciales del rol <code>tienda-rol</code> y F5 (7,5) a los secretos con la clave de la pasarela. Dos insignias rojas marcan los cortes: cerrar F8 y cerrar F1 (o F7).</figcaption></figure><div class="prose"><p>Ahora la lectura que cambia el orden. Para llegar al panel de administración el atacante tiene <b>dos caminos</b>: F8, o F1 más F7. Cerrar solo uno <b>no sirve</b>: si cierras F1 queda el atajo, y si cierras F8 queda el camino largo. Hace falta <b>un corte por cada camino</b>: F8, más uno de los dos eslabones del camino largo. Se elige el más barato. Con estimaciones didácticas de esfuerzo (horas de una persona que conoce el código), F8 cuesta unas 6 (sesiones al azar y límite de intentos), F1 una (consultas parametrizadas) y F7 cuatro (guardar los hashes con un algoritmo lento y rehacerlos en el siguiente inicio de sesión de cada persona). El corte de menor costo es <b>F8 más F1: 7 horas</b>, contra 10 con F7. Ahí está el valor del modelo: no se priorizó por puntaje, sino por <b>qué cierra qué</b>.</p><p>La lista completa, con una regla simple (primero los cortes de la cadena al administrador; después, por puntaje, y entre dos casi iguales, la más barata primero):</p><div class="tbl"><table><thead><tr><th>#</th><th>Falla</th><th>CVSS</th><th>Horas (estimación)</th><th>Cuándo</th><th>Por qué</th></tr></thead><tbody><tr><td>1</td><td>F8 sesión falsificable</td><td>9,1</td><td>6</td><td>hoy</td><td>da el administrador sin romper nada</td></tr><tr><td>2</td><td>F1 inyección SQL</td><td>7,5</td><td>1</td><td>hoy</td><td>segundo corte del camino largo, y es barata</td></tr><tr><td>3</td><td>F5 recorrido de rutas</td><td>7,5</td><td>1</td><td>esta semana</td><td>lleva a la clave de la pasarela</td></tr><tr><td>4</td><td>F4 SSRF</td><td>7,7</td><td>3</td><td>esta semana</td><td>lleva a credenciales de la nube</td></tr><tr><td>5</td><td>F6 autorización rota</td><td>6,5</td><td>1</td><td>esta semana</td><td>datos de otros clientes, barata de arreglar</td></tr><tr><td>6</td><td>F7 hashes débiles</td><td>5,9</td><td>4</td><td>este mes</td><td>segunda capa: si los hashes se filtran, no caen</td></tr><tr><td>7</td><td>F2 XSS almacenado</td><td>5,4</td><td>2</td><td>este mes</td><td>requiere sesión e interacción</td></tr><tr><td>8</td><td>F3 CSRF</td><td>4,3</td><td>1</td><td>este mes</td><td>efecto bajo, barata</td></tr></tbody></table></div><p>Las 19 horas de la suma son menos de tres días de trabajo para una persona: la tienda del curso no es difícil de arreglar, es difícil de <b>priorizar</b>. Y la lección que el capítulo 14 retoma: <b>la falla más grave de la tienda (F8, 9,1) no es la más famosa (F1)</b>. Quien arregla por fama arregla el buscador y deja la puerta abierta.</p></div></section>
+<section><h2>La idea clave</h2><div class="prose"><p>Se protege lo que se modeló. El <b>modelo de amenazas</b> responde cuatro preguntas (qué construimos, qué puede salir mal, qué haremos, lo hicimos bien) sobre un dibujo, el <b>diagrama de flujo de datos</b>, donde cada <b>frontera de confianza</b> marca el lugar en que un dato pasa de lo que no controlas a lo que sí y, por eso, es una lista de amenazas por revisar. <b>STRIDE</b> recorre cada flecha con seis preguntas (suplantación, alteración, repudio, divulgación, denegación, elevación); los <b>árboles de ataque</b> parten del objetivo del atacante y muestran que elige el camino más barato, a menudo uno que no toca tu código; la <b>superficie de ataque</b> se reduce quitando, cerrando, escondiendo y pidiendo menos; y los <b>principios de Saltzer y Schroeder</b> (mínimo privilegio, mediación completa, valores seguros por omisión y los demás) dicen cómo debe ser un diseño seguro. Priorizar es mirar las <b>cadenas</b>, no los puntajes sueltos: un corte por cada camino al activo importante, el más barato primero.</p></div></section>
+<section><h2>Pruébate</h2><div class="quiz"><h3>Pruébate</h3><details><summary>¿Cuáles son las cuatro preguntas del modelado de amenazas y qué herramienta responde cada una?</summary><p>¿En qué estamos trabajando? (diagrama de flujo de datos); ¿qué puede salir mal? (STRIDE, árboles de ataque); ¿qué vamos a hacer al respecto? (mitigar, eliminar, transferir o aceptar); ¿lo hicimos bien? (pruebas, revisión y auditoría).</p></details><details><summary>¿Qué es una frontera de confianza y por qué un flujo que la cruza merece más atención?</summary><p>Es el lugar donde los datos pasan de una zona a otra con distinto control o privilegio. Quien está del lado menos controlado pudo fabricar el dato, así que debe validarse al cruzar.</p></details><details><summary>En la tienda, ¿por qué la flecha 9 (la tarjeta tecleada en la página de la pasarela) mejora la seguridad aunque no haya código nuevo?</summary><p>Porque el número de tarjeta nunca pasa por la tienda: se saca a la tienda de la ruta del dato, y por eso solo se guardan los últimos cuatro dígitos. Es <b>eliminar</b> una amenaza, no vigilarla.</p></details><details><summary>¿Qué letra de STRIDE es una cookie de sesión falsificada y qué propiedad rompe? Y un registro que el administrador puede editar?</summary><p>La cookie falsificada es <b>S</b> (suplantación) y rompe la autenticidad; el registro editable es <b>R</b> (repudio) y rompe el no repudio.</p></details><details><summary>En un árbol de ataque, ¿cómo se calcula el costo de un nodo Y con hijos de 35 y 95, y el de un nodo O con hijos de 20 y 60?</summary><p>Y suma: 35 + 95 = 130. O toma el mínimo: 20.</p></details><details><summary>¿Por qué cerrar solo F1 no impide que el atacante llegue al panel de administración?</summary><p>Porque hay otro camino, el atajo de F8 (la cookie falsificable). Para cerrar el acceso al panel hay que cortar los dos caminos: F8 y uno de los dos eslabones del camino largo (F1 o F7).</p></details><details><summary>¿Qué principio de Saltzer y Schroeder viola F6 y cuál viola F4?</summary><p>F6 viola la <b>mediación completa</b> (se comprueba la sesión pero no el dueño del pedido); F4 viola el <b>mínimo privilegio</b> (el servidor actúa con una autoridad interna que el cliente no tiene), el caso del delegado confundido.</p></details><details><summary>Una empresa dice «nuestro cifrado es secreto, por eso es seguro». ¿Qué principio contradice?</summary><p>El <b>diseño abierto</b>: la seguridad debe depender de las llaves, no de ocultar el diseño.</p></details></div></section>
+<section><h2>Para investigar</h2><div class="investiga"><h3>Para investigar</h3><p class="hint">Estas preguntas no se responden en el capítulo: búscalas por tu cuenta.</p><ol><li>¿Qué es LINDDUN y en qué se diferencia de STRIDE como metodología de modelado de amenazas?<small>Pista: busca «LINDDUN privacy threat modeling STRIDE».</small></li><li>¿Cómo se relacionan CAPEC (<i>Common Attack Pattern Enumeration and Classification</i>), CWE y ATT&amp;CK entre sí, y para qué usaría cada uno un auditor?<small>Pista: busca «CAPEC CWE ATT&amp;CK differences».</small></li><li>¿Qué crítica se le hace al principio de Kerckhoffs, y qué dice el de Shannon («el enemigo conoce el sistema») sobre el mismo asunto?<small>Pista: busca «Kerckhoffs principle Shannon maxim enemy knows the system».</small></li><li>¿En qué se diferencia un grafo de ataque (<i>attack graph</i>) de un árbol de ataque, y cuándo conviene uno u otro?<small>Pista: busca «attack graph versus attack tree».</small></li><li>¿Qué crítica se hace a las matrices de riesgo de 5 por 5 y qué alternativas existen?<small>Pista: busca «risk matrix criticism Cox».</small></li></ol></div></section>
+<section><h2>Para saber más</h2><div class="vids"><span>Para saber más</span><a class="vid" href="https://shostack.org/books/threat-modeling-book" target="_blank" rel="noopener">Shostack: <i>Threat Modeling: Designing for Security</i> <small>el libro de referencia del oficio, en inglés</small></a><a class="vid" href="https://www.threatmodelingmanifesto.org/" target="_blank" rel="noopener">Manifiesto del Modelado de Amenazas <small>los valores y los principios del oficio, en inglés</small></a><a class="vid" href="https://cheatsheetseries.owasp.org/cheatsheets/Threat_Modeling_Cheat_Sheet.html" target="_blank" rel="noopener">OWASP: Threat Modeling Cheat Sheet <small>una guía breve y práctica, en inglés</small></a><a class="vid" href="https://www.schneier.com/academic/archives/1999/12/attack_trees.html" target="_blank" rel="noopener">Schneier: «Attack Trees» (1999) <small>el artículo que los popularizó, en inglés</small></a><a class="vid" href="https://web.mit.edu/Saltzer/www/publications/protection/" target="_blank" rel="noopener">Saltzer y Schroeder: «The Protection of Information in Computer Systems» (1975) <small>el artículo completo, en inglés</small></a><a class="vid" href="https://github.com/OWASP/pytm" target="_blank" rel="noopener">OWASP pytm <small>el modelo de amenazas como código de Python, en inglés</small></a><a class="vid" href="https://owasp.org/www-project-threat-dragon/" target="_blank" rel="noopener">OWASP Threat Dragon <small>una herramienta gráfica de código abierto para dibujar el DFD, en inglés</small></a></div></section>
+<label class="got"><input type="checkbox" id="got"> Lo tengo claro</label>
+<nav class="pager" id="pager" aria-label="Capítulo anterior y siguiente"></nav>
+</main>
+</div>
+<footer><span>Generado, editado y curado por <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">Alexander A. Ramírez M.</a></span><span>El contenido se comparte bajo la licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0, Atribución/Reconocimiento-CompartirIgual 4.0 Internacional</a>.</span><span>© 2002–<span data-anio>2026</span> Alexander A. Ramírez M. · <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">LinkedIn</a> · <a href="https://github.com/aaramirez" target="_blank" rel="noopener">GitHub</a></span><script>document.querySelectorAll('[data-anio]').forEach(function (e) { e.textContent = new Date().getFullYear(); });</script></footer>
+</div>
+<script src="assets/lab.js"></script>
+<script>
+(function(){
+const raiz=document.querySelector('[id="02-lab-1"]');
+const $=s=>raiz.querySelector(s);
+const NOMF={1:'Internet | tienda',2:'servidor | red interna',3:'tienda | tercero (pasarela)',4:'público | administración'};
+// flujos: id, nombre, de, a, fronteras, ruta svg, rótulo (x,y,ancla)
+const FL=[
+ {id:1,n:'petición del navegador',fr:[1],d:'M200 240 L318 240',r:[259,232,'middle'],t:'1 · petición',
+  am:[['S','Cualquiera puede decir ser otra persona: la sesión es lo único que identifica la petición','F8'],['T','Todo lo que llega lo controla el cliente: ruta, parámetros, cabeceras y cookie','F1'],['T','Una petición GET puede cambiar datos y la dispara cualquier sitio que el cliente visite','F3'],['R','Una petición suelta no prueba quién la hizo: sin sesión fuerte, el cliente puede negarla',null],['D','Sin límite de tasa ni de intentos: el servidor atiende lo que le manden','F8']]},
+ {id:2,n:'respuesta con la cookie',fr:[1],d:'M318 272 L202 272',r:[259,289,'middle'],t:'2 · respuesta',
+  am:[['I','La respuesta lleva datos de más: el mensaje de error de la base y los pedidos de otras personas','F6'],['T','El servidor escribe en la página texto del público sin codificar: ese texto corre como código','F2'],['I','La cookie de sesión viaja sin HttpOnly: un script de la página la puede leer','F2'],['I','Sin TLS, quien esté en el camino lee la respuesta y la cookie (el laboratorio usa http)',null]]},
+ {id:3,n:'consulta SQL',fr:[2],d:'M520 215 L718 215',r:[580,207,'middle'],t:'3 · consulta SQL',
+  am:[['T','La consulta se arma pegando texto del cliente: el dato se vuelve código','F1'],['I','La cuenta de la base lee todas las tablas, no solo lo que cada ruta necesita',null],['D','Una consulta cara repetida deja sin respuesta a todos los clientes',null]]},
+ {id:4,n:'filas de la base',fr:[2],d:'M718 252 L522 252',r:[580,268,'middle'],t:'4 · filas',
+  am:[['I','Vuelven los hashes de las contraseñas, guardados en MD5 sin sal: una vez fuera, caen en segundos','F7'],['T','Si la base se compromete, devuelve datos falsos y el servidor no lo nota',null],['I','Vuelve la tarjeta enmascarada («**** 4242»): bien, porque la completa no se guarda',null]]},
+ {id:5,n:'pedir una URL (importar imagen)',fr:[2],d:'M520 285 L718 375',r:[585,298,'middle'],t:'5 · URL a pedir',
+  am:[['E','El servidor pide cualquier URL que le den: usa su posición interna en nombre del atacante','F4'],['I','El servicio de metadatos entrega credenciales del rol a quien las pida desde adentro','F4'],['S','El servicio interno no autentica a quien le habla: confía en la red',null],['D','Una URL lenta ocupa un hilo del servidor hasta que vence el tiempo de espera',null]]},
+ {id:6,n:'cobro a la pasarela',fr:[3],d:'M470 190 L470 112 L722 112',r:[560,104,'middle'],t:'6 · cobro con la clave',
+  am:[['S','La tienda debe comprobar que habla con la pasarela de verdad (certificado y dominio)',null],['I','La clave de la pasarela vive en un archivo de configuración que se puede leer','F5'],['T','El monto o el pedido pueden alterarse si el cobro no se firma ni se confirma',null],['R','Un cobro sin identificador de idempotencia puede repetirse y nadie sabe cuál fue el original',null],['D','Si la pasarela cae, la tienda no cobra: ¿hay un plan?',null]]},
+ {id:7,n:'el administrador entra al panel',fr:[1,4],d:'M115 305 L115 445 L328 445',r:[122,436,'start'],t:'7 · /admin',
+  am:[['E','Llegar al panel sin ser administrador: la sesión se puede falsificar','F8'],['S','Hacerse pasar por el administrador con una clave débil o robada','F7'],['I','El panel exporta todos los pedidos con un solo clic',null],['R','Las acciones del administrador deben dejar un rastro que él no pueda borrar',null]]},
+ {id:8,n:'una línea al registro',fr:[2],d:'M490 300 L718 455',r:[566,370,'end'],t:'8 · una línea',
+  am:[['R','Si el atacante llega a administrador, puede editar el archivo y borrar su rastro',null],['T','La ruta entra tal como llegó: se pueden colar líneas falsas en el registro',null],['I','La ruta con sus parámetros queda guardada: si hay un secreto en la URL, queda en el registro',null],['D','Un disco lleno detiene el registro (y a veces la tienda)',null]]},
+ {id:9,n:'el cliente teclea la tarjeta en la pasarela',fr:[1,3],d:'M115 215 L115 84 L722 84',r:[262,76,'start'],t:'9 · la tarjeta se teclea en la página de la pasarela',
+  am:[['S','Un sitio falso que imita a la pasarela (phishing) recoge el número',null],['I','Sin TLS o con un certificado falso, alguien en el camino lee la tarjeta',null],['T','Un script en la página de la tienda puede reemplazar el enlace a la pasarela por otro','F2'],['R','El cliente puede negar el pago: la pasarela guarda la prueba, no la tienda',null]]}
+];
+const FRN=[{k:1,t:'FRONTERA 1 · Internet | tienda',x:258,y:48,tipo:'v',d:'M250 36 L250 546'},{k:2,t:'FRONTERA 2 · servidor | red interna',x:648,y:538,tipo:'v',d:'M640 170 L640 546'},{k:3,t:'FRONTERA 3 · tienda | tercero',x:712,y:164,tipo:'r',r:[710,36,238,112]},{k:4,t:'FRONTERA 4 · público | administración',x:310,y:526,tipo:'r',r:[300,380,260,128]}];
+let sel=1;const rev={};
+function el(n,a,txt){const e=document.createElementNS('http://www.w3.org/2000/svg',n);for(const k in a)e.setAttribute(k,a[k]);if(txt!=null)e.textContent=txt;return e;}
+function frFiltro(){return +$('#c2l1-fr').value;}
+function cruza(f,k){return k===0||f.fr.indexOf(k)>=0;}
+function dibujar(){
+  const s=$('#c2l1-svg');s.textContent='';
+  const k=frFiltro(),cur=FL.find(f=>f.id===sel);
+  const defs=el('defs',{});const mk=el('marker',{id:'c2l1-ar',viewBox:'0 0 10 10',refX:9,refY:5,markerWidth:7,markerHeight:7,orient:'auto-start-reverse'});mk.appendChild(el('path',{d:'M0 0L10 5L0 10z',style:'fill:var(--muted)'}));defs.appendChild(mk);
+  const mk2=el('marker',{id:'c2l1-aw',viewBox:'0 0 10 10',refX:9,refY:5,markerWidth:7,markerHeight:7,orient:'auto-start-reverse'});mk2.appendChild(el('path',{d:'M0 0L10 5L0 10z',style:'fill:var(--warm)'}));defs.appendChild(mk2);s.appendChild(defs);
+  FRN.forEach(b=>{
+    const on=cur.fr.indexOf(b.k)>=0||k===b.k;
+    const off=k!==0&&k!==b.k;
+    const cls='fr'+(on&&(k===b.k||cur.fr.indexOf(b.k)>=0)?' on':'')+(off?' off':'');
+    if(b.tipo==='v')s.appendChild(el('path',{d:b.d,class:cls}));else s.appendChild(el('rect',{x:b.r[0],y:b.r[1],width:b.r[2],height:b.r[3],rx:10,class:cls}));
+    s.appendChild(el('text',{x:b.x,y:b.y,class:'tw',style:off?'opacity:.3':''},b.t));
+  });
+  // elementos
+  s.appendChild(el('rect',{x:30,y:215,width:170,height:90,rx:3,class:'caja'}));
+  s.appendChild(el('text',{x:115,y:253,'text-anchor':'middle',class:'t tb'},'Navegador'));
+  s.appendChild(el('text',{x:115,y:272,'text-anchor':'middle',class:'tm'},'del cliente'));
+  s.appendChild(el('rect',{x:320,y:190,width:200,height:110,rx:40,class:'proc'}));
+  s.appendChild(el('text',{x:420,y:238,'text-anchor':'middle',class:'t tb'},'Servidor de la tienda'));
+  s.appendChild(el('text',{x:420,y:258,'text-anchor':'middle',class:'tm'},'tienda_lab.py :8080'));
+  s.appendChild(el('rect',{x:724,y:48,width:212,height:86,rx:3,class:'caja'}));
+  s.appendChild(el('text',{x:830,y:85,'text-anchor':'middle',class:'t tb'},'Pasarela Ejemplo'));
+  s.appendChild(el('text',{x:830,y:105,'text-anchor':'middle',class:'tm'},'guarda la tarjeta completa'));
+  [[200,270],[436,496]].forEach(p=>{s.appendChild(el('line',{x1:720,y1:p[0],x2:940,y2:p[0],class:'alm'}));s.appendChild(el('line',{x1:720,y1:p[1],x2:940,y2:p[1],class:'alm'}));});
+  s.appendChild(el('text',{x:830,y:228,'text-anchor':'middle',class:'t tb'},'Base SQLite'));
+  s.appendChild(el('text',{x:830,y:248,'text-anchor':'middle',class:'tm'},'usuarios · pedidos · reseñas'));
+  s.appendChild(el('rect',{x:720,y:316,width:220,height:80,rx:40,class:'caja'}));
+  s.appendChild(el('text',{x:830,y:350,'text-anchor':'middle',class:'t tb'},'Servicio de metadatos'));
+  s.appendChild(el('text',{x:830,y:370,'text-anchor':'middle',class:'tm'},':8081 · imita 169.254.169.254'));
+  s.appendChild(el('text',{x:830,y:462,'text-anchor':'middle',class:'t tb'},'Registro'));
+  s.appendChild(el('text',{x:830,y:482,'text-anchor':'middle',class:'tm'},'registro-tienda.log'));
+  s.appendChild(el('rect',{x:330,y:410,width:220,height:70,rx:35,class:'caja'}));
+  s.appendChild(el('text',{x:440,y:440,'text-anchor':'middle',class:'t tb'},'Panel de administración'));
+  s.appendChild(el('text',{x:440,y:460,'text-anchor':'middle',class:'tm'},'/admin · /admin/exportar'));
+  // flujos
+  FL.forEach(f=>{
+    const esSel=f.id===sel,fuera=!cruza(f,k);
+    s.appendChild(el('path',{d:f.d,class:'fl'+(esSel?' sel':'')+(fuera?' off':''),'marker-end':'url(#'+(esSel?'c2l1-aw':'c2l1-ar')+')'}));
+    const h=el('path',{d:f.d,class:'hit'});h.addEventListener('click',()=>elegir(f.id));s.appendChild(h);
+    const tx=el('text',{x:f.r[0],y:f.r[1],'text-anchor':f.r[2],class:'fn'+(esSel?' sel':'')+(fuera?' off':'')},f.t);tx.addEventListener('click',()=>elegir(f.id));s.appendChild(tx);
+  });
+}
+function botones(){
+  const c=$('#c2l1-flujos');c.textContent='';const k=frFiltro();
+  FL.forEach(f=>{const b=document.createElement('button');b.type='button';b.textContent=f.id+' · '+f.n;b.setAttribute('aria-pressed',f.id===sel?'true':'false');b.disabled=!cruza(f,k);b.addEventListener('click',()=>elegir(f.id));c.appendChild(b);});
+}
+function decir(t){const o=$('#c2l1-out');o.textContent='';const sp=document.createElement('span');sp.textContent=t;o.appendChild(sp);}
+function revisadas(){let n=0;for(const k in rev)if(rev[k])n++;return n;}
+function lista(){
+  const f=FL.find(x=>x.id===sel);const ul=$('#c2l1-lista');ul.textContent='';
+  $('#c2l1-tit').textContent='Amenazas STRIDE del flujo '+f.id+' ('+f.n+')';
+  f.am.forEach((a,i)=>{
+    const li=document.createElement('li');const key=f.id+'-'+i;if(rev[key])li.className='rev';
+    const lab=document.createElement('label');
+    const cb=document.createElement('input');cb.type='checkbox';cb.checked=!!rev[key];
+    cb.addEventListener('change',()=>{rev[key]=cb.checked;lista();estado();});
+    const sp=document.createElement('span');
+    const l=document.createElement('span');l.className='letra';l.textContent=a[0];
+    sp.appendChild(l);sp.appendChild(document.createTextNode(' '+a[1]));
+    if(a[2]){const t=document.createElement('span');t.className='falla';t.textContent=a[2];sp.appendChild(t);}
+    lab.appendChild(cb);lab.appendChild(sp);li.appendChild(lab);ul.appendChild(li);
+  });
+}
+function estado(){
+  const f=FL.find(x=>x.id===sel);
+  $('#c2l1-e1 span').textContent=f.fr.length+' ('+f.fr.join(', ')+')';
+  $('#c2l1-e2 span').textContent=f.am.length;
+  $('#c2l1-e3 span').textContent=f.am.filter(a=>a[2]).length;
+  $('#c2l1-e4 span').textContent=revisadas()+' de '+FL.reduce((n,x)=>n+x.am.length,0);
+}
+function describir(){
+  const f=FL.find(x=>x.id===sel),k=frFiltro();
+  const nombres=f.fr.map(b=>NOMF[b]).join(' y ');
+  const fallas=f.am.filter(a=>a[2]).map(a=>a[2]);
+  let t='El flujo '+f.id+' ('+f.n+') cruza '+(f.fr.length>1?'las fronteras ':'la frontera ')+f.fr.join(' y ')+' ('+nombres+') y propone '+f.am.length+' amenazas, '+fallas.length+' con falla conocida'+(fallas.length?' ('+Array.from(new Set(fallas)).join(', ')+')':'')+'. ';
+  if(k!==0){
+    const fs=FL.filter(x=>cruza(x,k));const tot=fs.reduce((n,x)=>n+x.am.length,0);const fa=fs.reduce((n,x)=>n+x.am.filter(a=>a[2]).length,0);
+    t+='La frontera '+k+' ('+NOMF[k]+') la cruzan '+fs.length+' flujos ('+fs.map(x=>x.id).join(', ')+'): '+tot+' amenazas por revisar, '+fa+' con falla del curso. Esa es la lista de trabajo de la frontera.';
+  } else {
+    t+='Elige una frontera en la lista de arriba para ver cuántos flujos la cruzan y cuántas amenazas suma.';
+  }
+  decir(t);
+}
+function elegir(id){sel=id;botones();dibujar();lista();estado();describir();}
+$('#c2l1-fr').addEventListener('change',()=>{const k=frFiltro();const cur=FL.find(f=>f.id===sel);if(!cruza(cur,k)){sel=FL.find(f=>cruza(f,k)).id;}botones();dibujar();lista();estado();describir();});
+elegir(1);
+})();
+</script>
+<script>
+(function(){
+const raiz=document.querySelector('[id="02-lab-2"]');
+const $=s=>raiz.querySelector(s);
+const INF=Infinity;
+const T={id:'raiz',n:'Obtener la tarjeta completa de un cliente',t:'or',h:[
+ {id:'A',n:'Engañar al cliente',t:'or',h:[{id:'A1',n:'Phishing con un sitio falso',c:20},{id:'A2',n:'Malware en su equipo',c:60}]},
+ {id:'B',n:'Interceptar el viaje',t:'and',h:[{id:'B1',n:'Ponerse en medio (Wi-Fi hostil)',c:35},{id:'B2',n:'Romper el cifrado TLS',c:95}]},
+ {id:'C',n:'Robarla en la tienda',t:'or',h:[{id:'C1',n:'Leerla de la base de la tienda',c:8,gate:'g4'},{id:'C2',n:'Capturarla al teclearla',t:'and',h:[{id:'C2a',n:'Inyectar un script (XSS, F2)',c:12},{id:'C2b',n:'El campo está en la tienda',c:0,gate:'al'}]}]},
+ {id:'D',n:'Robarla en la pasarela',t:'or',h:[{id:'D1',n:'Vulnerar la pasarela (tercero)',c:90},{id:'D2',n:'Sobornar a su personal',c:70}]}]};
+const INI={A1:20,A2:60,B1:35,B2:95,C1:8,C2a:12,D1:90,D2:70};
+const hojas=[];(function rec(n){if(!n.h){if(n.id!=='C2b')hojas.push(n);}else n.h.forEach(rec);})(T);
+let costo=Object.assign({},INI),g={g4:true,al:true},botin=50,sel='A1';
+function bloqueada(n,bl){return (n.gate&&g[n.gate])||bl.has(n.id);}
+function val(n,bl){
+  if(!n.h){if(bloqueada(n,bl))return INF;return n.id==='C2b'?0:costo[n.id];}
+  const vs=n.h.map(c=>val(c,bl));
+  return n.t==='or'?Math.min.apply(null,vs):vs.reduce((a,b)=>a+b,0);
+}
+function camino(n,bl,out,lv){
+  out.add(n.id);
+  if(!n.h){lv.push(n);return;}
+  if(n.t==='or'){let m=null,mv=INF;n.h.forEach(c=>{const v=val(c,bl);if(m===null||v<mv){m=c;mv=v;}});camino(m,bl,out,lv);}
+  else n.h.forEach(c=>camino(c,bl,out,lv));
+}
+const X=[20,240,470,720],W=[200,210,230,240];
+let pos={},fila=0;
+function colocar(n,d){
+  if(!n.h){const y=44+fila*46;fila++;pos[n.id]={d:d,y:y};return y;}
+  const ys=n.h.map(c=>colocar(c,d+1));const y=(ys[0]+ys[ys.length-1])/2;pos[n.id]={d:d,y:y};return y;
+}
+colocar(T,0);
+function el(n,a,txt){const e=document.createElementNS('http://www.w3.org/2000/svg',n);for(const k in a)e.setAttribute(k,a[k]);if(txt!=null)e.textContent=txt;return e;}
+const fmt=v=>v===INF?'no disponible':String(Math.round(v));
+function dibujar(sel_,vroot){
+  const s=$('#c2l2-svg');s.textContent='';
+  function nodo(n,padre){
+    const p=pos[n.id],x=X[p.d],w=W[p.d],h=38,v=val(n,new Set()),esSel=sel_.has(n.id),bq=v===INF;
+    if(padre){const pp=pos[padre.id],xp=X[pp.d]+W[pp.d],xm=(xp+x)/2;
+      s.appendChild(el('path',{d:'M'+xp+' '+(pp.y+19)+' L'+xm+' '+(pp.y+19)+' L'+xm+' '+(p.y+19)+' L'+x+' '+(p.y+19),class:'ar'+(esSel?' sel':'')}));}
+    s.appendChild(el('rect',{x:x,y:p.y,width:w,height:h,rx:8,class:'n'+(esSel?' sel':'')+(bq&&!esSel?' bloq':'')}));
+    if(!n.h){
+      s.appendChild(el('text',{x:x+8,y:p.y+16,class:bq?'tm':'t tb'},n.n));
+      s.appendChild(el('text',{x:x+8,y:p.y+31,class:bq?'tm':'tw'},bq?'no disponible':'costo '+fmt(v)));
+    }else{
+      const lab=p.d===0?'Obtener la tarjeta completa':n.n;
+      s.appendChild(el('text',{x:x+8,y:p.y+(p.d===0?15:23),class:bq?'tm':'t tb'},lab));
+      if(p.d===0)s.appendChild(el('text',{x:x+8,y:p.y+29,class:'t tb'},'de un cliente'));
+      s.appendChild(el('text',{x:x+w-8,y:p.y+15,'text-anchor':'end',class:esSel?'tw':'tm'},(n.t==='and'?'Y':'O')+' · '+fmt(v)));
+      n.h.forEach(c=>nodo(c,n));
+    }
+  }
+  nodo(T,null);
+  // barras
+  const esc=600/160,y0=470;
+  s.appendChild(el('text',{x:20,y:y0+12,class:'tm'},'Costo del atacante'));
+  s.appendChild(el('rect',{x:150,y:y0,width:vroot===INF?600:Math.min(vroot,160)*esc,height:16,rx:4,class:'bcost'}));
+  s.appendChild(el('text',{x:158+(vroot===INF?600:Math.min(vroot,160)*esc),y:y0+12,class:'t tb'},vroot===INF?'sin camino':fmt(vroot)));
+  s.appendChild(el('text',{x:20,y:y0+36,class:'tm'},'Botín'));
+  s.appendChild(el('rect',{x:150,y:y0+24,width:botin*esc,height:16,rx:4,class:'bbot'}));
+  s.appendChild(el('text',{x:158+botin*esc,y:y0+36,class:'t tb'},String(botin)));
+}
+function decir(t){const o=$('#c2l2-out');o.textContent='';const sp=document.createElement('span');sp.textContent=t;o.appendChild(sp);}
+function nombreCamino(lv){return lv.filter(n=>n.id!=='C2b').map(n=>n.n).join(' + ');}
+function actualizar(){
+  const bl=new Set(),selSet=new Set(),lv=[];
+  const v=val(T,bl);
+  if(v!==INF)camino(T,bl,selSet,lv);
+  dibujar(selSet,v);
+  $('#c2l2-e1 span').textContent=v===INF?'sin camino':fmt(v);
+  $('#c2l2-e2 span').textContent=botin;
+  const conv=v!==INF&&v<botin;
+  $('#c2l2-e3 span').textContent=v===INF?'no hay camino':(conv?'sí: gana '+(botin-v):'no: pierde '+(v-botin));
+  $('#c2l2-e3').className=conv?'mal':'bien';
+  $('#c2l2-cv').textContent=costo[sel];$('#c2l2-bv').textContent=botin;
+  if(v===INF){decir('Con estas condiciones no queda ningún camino: la tarjeta completa no se puede obtener por ninguna de las ramas del modelo. Vuelve a marcar una de las casillas o baja un costo.');return;}
+  // siguiente camino si se cierra el mejor eslabón
+  let mejor=null,mejorV=-1;
+  lv.forEach(n=>{if(n.id==='C2b')return;const v2=val(T,new Set([n.id]));if(v2>mejorV){mejorV=v2;mejor=n;}});
+  let sig='';
+  if(mejor){
+    if(mejorV===INF)sig=' Si cierras «'+mejor.n+'», no queda ningún camino.';
+    else{const lv2=[];camino(T,new Set([mejor.id]),new Set(),lv2);sig=' Si cierras «'+mejor.n+'», el siguiente camino cuesta '+fmt(mejorV)+' («'+nombreCamino(lv2)+'»).';}
+  }
+  decir('El atacante elige «'+nombreCamino(lv)+'»: cuesta '+fmt(v)+(conv?', menos que el botín de '+botin+', así que le conviene.':', más que el botín de '+botin+', así que no le conviene.')+sig+(lv.some(n=>n.id==='A1'||n.id==='A2')?' Ese camino no pasa por el código de la tienda.':''));
+}
+hojas.forEach(n=>{const o=document.createElement('option');o.value=n.id;o.textContent=n.n+(n.id==='C1'?' (si se guardara)':'');$('#c2l2-hoja').appendChild(o);});
+$('#c2l2-hoja').value=sel;
+$('#c2l2-hoja').addEventListener('change',function(){sel=this.value;$('#c2l2-cs').value=costo[sel];actualizar();});
+$('#c2l2-cs').addEventListener('input',function(){costo[sel]=+this.value;actualizar();});
+$('#c2l2-bs').addEventListener('input',function(){botin=+this.value;actualizar();});
+$('#c2l2-g4').addEventListener('change',function(){g.g4=this.checked;actualizar();});
+$('#c2l2-al').addEventListener('change',function(){g.al=this.checked;actualizar();});
+$('#c2l2-rs').addEventListener('click',()=>{costo=Object.assign({},INI);g={g4:true,al:true};botin=50;sel='A1';$('#c2l2-g4').checked=true;$('#c2l2-al').checked=true;$('#c2l2-bs').value=50;$('#c2l2-hoja').value='A1';$('#c2l2-cs').value=20;actualizar();});
+$('#c2l2-cs').value=costo[sel];
+actualizar();
+})();
+</script>
+</body>
+</html>

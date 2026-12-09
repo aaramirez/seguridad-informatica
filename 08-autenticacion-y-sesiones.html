@@ -1,0 +1,635 @@
+<!doctype html>
+<html lang="es">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-KX76XF8R');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Autenticación y sesiones · Seguridad informática · Seguridad informática</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Vulnerabilidades, ataques y defensas en el software, la web, las redes y los sistemas: modelo de amenazas, errores de memoria y su explotación, inyección, autenticación, privilegios, cadena de suministro, *fuzzing* y respuesta a incidentes.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400;1,8..60,600&display=swap">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KX76XF8R"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<div class="wrap" data-page="autenticacion-y-sesiones">
+<header class="topbar"><a class="brand" href="index.html">Seguridad <b>informática</b></a><span class="eyebrow">Curso visual e interactivo · Computación</span><a class="al-sitio" href="https://aaramirez.github.io/">← Todos los cursos</a></header>
+<div class="layout">
+<nav class="toc" id="toc" aria-label="Ruta de aprendizaje"></nav>
+<main>
+<header class="page-head"><span class="num">CAPÍTULO 08 DE 14</span><h1>Atacar la autenticación y las sesiones</h1><p class="lede">El capítulo anterior filtró doce hashes de contraseñas con una inyección SQL. Este empieza donde ese terminó: qué hace un atacante con esos hashes, por qué una base de datos filtrada en otro sitio sirve para entrar aquí, y por qué la falla más grave de la tienda del curso (F8, con un CVSS de 9,1) no es la inyección SQL sino el inicio de sesión mismo. Rompes contraseñas de verdad en tu navegador, falsificas una sesión con una calculadora, representas un phishing en tiempo real y ves por qué una llave de acceso lo resiste.</p></header>
+<p class="aviso-curado" role="note">El material de Computación está en proceso de curado: puede tener errores.</p>
+<section><h2>Cómo se roban credenciales: <i>phishing</i>, filtraciones y relleno de credenciales</h2><div class="prose"><p><b>Autenticar</b> (<i>authenticate</i>) es responder a una pregunta muy concreta: ¿esta persona es quien dice ser? Es distinta de <b>autorizar</b> (<i>authorize</i>), que pregunta qué puede hacer una vez dentro (el capítulo 13 trata esa frontera con la F6 de la tienda). Este capítulo es sobre la primera pregunta, y sobre su objeto favorito: la cuenta de otra persona.</p></div><div class="analogia"><b>Imagínalo así</b><p>Piensa en la llave de tu casa. Puede perderse (alguien la encuentra en la calle: una filtración), puede copiarse sin que lo notes (alguien te la pide prestada con una excusa: <i>phishing</i>), o alguien puede probar la misma llave en cien puertas distintas porque la gente repite cerradura (relleno de credenciales). Ninguna de las tres rompe la cerradura: rompen la costumbre de usar la misma llave en todas partes.</p></div><div class="prose"><p>Hay tres caminos para llegar al formulario <code>POST /login</code> de la tienda con una credencial ajena, y conviene distinguirlos porque cada uno pide una defensa distinta.</p><p>El <b>phishing</b> (suplantación por correo o mensaje) engaña a la persona para que escriba su clave en un sitio falso. El <b>robo de datos</b> o <b>filtración</b> (<i>data breach</i>) expone contraseñas que otra empresa guardó mal; esas bases circulan y alimentan el <b>relleno de credenciales</b> (<i>credential stuffing</i>): probar pares de usuario y clave robados <b>en otro sitio</b> contra el que interesa, apostando a que la persona reutilizó la misma clave. Es distinto de la <b>fuerza bruta</b>, que prueba muchas claves contra <b>un</b> usuario. El relleno es más eficaz porque no adivina nada: usa pares que ya fueron correctos en algún lado alguna vez.</p></div><figure class="fig fig-esquema" id="08-diagrama-1"><div class="lienzo"><svg viewBox="0 0 900 430" style="min-width:760px" role="img" aria-label="Tres caminos para conseguir las credenciales de un cliente de la tienda y entrar por el formulario de /login. Phishing: el cliente escribe su clave en un sitio falso. Filtración y relleno de credenciales: pares de usuario y clave robados a otro sitio se prueban uno tras otro contra /login; en el incidente de ejemplo son 1.240 intentos y entran dos cuentas. Ruptura sin conexión: F1 filtra los hashes, F7 los hace rompibles y el atacante entra con la clave recuperada. Los tres terminan en un inicio de sesión válido, que la tienda no distingue de uno legítimo." xmlns="http://www.w3.org/2000/svg"><defs><marker id="f81-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f81-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f81-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f81-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">TRES CAMINOS HACIA UN INICIO DE SESIÓN VÁLIDO</text>
+<rect x="20" y="52" width="120" height="80" rx="6" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.5"/>
+<text x="28" y="88" class="t t-s t-b" text-anchor="start">Phishing</text>
+<text x="28" y="103" class="t t-s t-b" text-anchor="start"></text>
+<line x1="142" y1="92" x2="188" y2="92" style="stroke:var(--warm);stroke-width:1.8" marker-end="url(#f81-w)"/>
+<rect x="190" y="52" width="330" height="80" rx="6" class="caja"/>
+<text x="200" y="80" class="t t-s" text-anchor="start">El cliente escribe su clave</text>
+<text x="200" y="97" class="t t-s" text-anchor="start">en una página falsa que imita</text>
+<text x="200" y="114" class="t t-s" text-anchor="start">a la tienda (cap. 8, §5)</text>
+<line x1="522" y1="92" x2="588" y2="92" style="stroke:var(--warm);stroke-width:1.8" marker-end="url(#f81-w)"/>
+<rect x="20" y="150" width="120" height="80" rx="6" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.5"/>
+<text x="28" y="186" class="t t-s t-b" text-anchor="start">Relleno</text>
+<text x="28" y="201" class="t t-s t-b" text-anchor="start">de credenciales</text>
+<line x1="142" y1="190" x2="188" y2="190" style="stroke:var(--warm);stroke-width:1.8" marker-end="url(#f81-w)"/>
+<rect x="190" y="150" width="330" height="80" rx="6" class="caja"/>
+<text x="200" y="178" class="t t-s" text-anchor="start">Pares usuario:clave robados a OTRO</text>
+<text x="200" y="195" class="t t-s" text-anchor="start">sitio se prueban contra /login:</text>
+<text x="200" y="212" class="t t-s" text-anchor="start">1.240 intentos, 2 cuentas entran</text>
+<line x1="522" y1="190" x2="588" y2="190" style="stroke:var(--warm);stroke-width:1.8" marker-end="url(#f81-w)"/>
+<rect x="20" y="248" width="120" height="80" rx="6" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.5"/>
+<text x="28" y="284" class="t t-s t-b" text-anchor="start">Ruptura</text>
+<text x="28" y="299" class="t t-s t-b" text-anchor="start">sin conexión</text>
+<line x1="142" y1="288" x2="188" y2="288" style="stroke:var(--warm);stroke-width:1.8" marker-end="url(#f81-w)"/>
+<rect x="190" y="248" width="330" height="80" rx="6" class="caja"/>
+<text x="200" y="276" class="t t-s" text-anchor="start">F1 filtra los 12 hashes MD5; F7 los</text>
+<text x="200" y="293" class="t t-s" text-anchor="start">deja romper en la propia máquina del</text>
+<text x="200" y="310" class="t t-s" text-anchor="start">atacante: admin123 cae en segundos</text>
+<line x1="522" y1="288" x2="588" y2="288" style="stroke:var(--warm);stroke-width:1.8" marker-end="url(#f81-w)"/>
+<rect x="590" y="52" width="290" height="290" rx="6" class="caja"/>
+<text x="735.0" y="72" class="t t-s t-b" text-anchor="middle">POST /login</text>
+<text x="604" y="100" class="t t-s t-mono" text-anchor="start">usuario=cliente.3001</text>
+<text x="604" y="118" class="t t-s t-mono" text-anchor="start">clave=123456</text>
+<text x="604" y="136" class="t t-s t-mono" text-anchor="start"></text>
+<text x="604" y="154" class="t t-s t-mono" text-anchor="start">→ 303 y Set-Cookie: sesion=…</text>
+<text x="604" y="172" class="t t-s t-mono" text-anchor="start"></text>
+<text x="604" y="190" class="t t-s t-mono" text-anchor="start">La tienda ve una persona</text>
+<text x="604" y="208" class="t t-s t-mono" text-anchor="start">con usuario y clave correctos.</text>
+<text x="604" y="226" class="t t-s t-mono" text-anchor="start">No distingue al dueño del</text>
+<text x="604" y="244" class="t t-s t-mono" text-anchor="start">atacante: solo la clave.</text>
+<rect x="20" y="358" width="860" height="56" rx="6" class="caja" style="fill:var(--good-soft);stroke:var(--good);stroke-width:1.5"/>
+<text x="34" y="380" class="t t-s t-b" text-anchor="start" style="fill:var(--good)">Las defensas atacan cada camino: segundo factor resistente al phishing, bloqueo y límite de intentos, contraseñas únicas</text>
+<text x="34" y="398" class="t t-s" text-anchor="start">y hash lento con sal para que una filtración no se convierta en claves. Ninguna sola basta.</text>
+</svg></div><figcaption><b>Tres caminos hacia un inicio de sesión válido.</b> Phishing, relleno de credenciales (con las cifras del incidente del capítulo 12: 1.240 intentos, dos cuentas entran) y ruptura sin conexión de hashes filtrados por F1. Los tres terminan en el mismo <code>POST /login</code>, que no puede distinguir a quien lo envía.</figcaption></figure><div class="prose"><p>El incidente que reconstruye el capítulo 12 empieza así: entre las 02:14:30 y las 02:19:58, el atacante prueba 1.240 pares usuario-clave contra <code>/login</code>; 1.238 fallan con 401 y dos entran (<code>cliente.3001</code> y <code>cliente.3003</code>, cuyas claves, <code>123456</code> y <code>qwerty</code>, están entre las más repetidas del mundo). El catálogo ATT&amp;CK de MITRE (<i>Adversarial Tactics, Techniques, and Common Knowledge</i>) lo registra como la <a href="https://attack.mitre.org/techniques/T1110/004/" target="_blank" rel="noopener">técnica T1110.004</a> (<i>Credential Stuffing</i>), y la defensa de fondo no es técnica: es que nadie reutilice contraseñas, lo que lleva a los gestores de contraseñas y a la autenticación multifactor de las siguientes secciones.</p></div><figure class="fig fig-flujo" id="08-diagrama-6"><div class="lienzo"><svg viewBox="0 0 900 530" style="min-width:760px" role="img" aria-label="Relleno de credenciales contra el formulario de entrada de la tienda, paso a paso. Participantes: el atacante con una lista de pares usuario y clave robados a otro sitio, la tienda con su POST /login, y el registro de la tienda con la detección. Paso 1: el atacante prueba un par. Paso 2: la tienda responde 401 casi siempre y 303 con una cookie de sesión cuando el par era válido. Paso 3: la tienda anota cada petición con su código y su usuario. Paso 4: el registro muestra una ráfaga de 401 desde una misma dirección y genera una alerta. En el modo seguro cinco fallos del mismo par dirección-usuario en quince minutos dan 429." xmlns="http://www.w3.org/2000/svg"><defs><marker id="f86-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f86-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f86-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f86-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">RELLENO DE CREDENCIALES CONTRA /login, PASO A PASO</text>
+<rect x="10" y="40" width="170" height="34" rx="6" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.5"/>
+<text x="95" y="61" class="t t-s t-b" text-anchor="middle">Atacante</text>
+<line x1="95" y1="76" x2="95" y2="431" class="vida"/>
+<rect x="240" y="40" width="170" height="34" rx="6" class="caja"/>
+<text x="325" y="61" class="t t-s t-b" text-anchor="middle">Tienda: POST /login</text>
+<line x1="325" y1="76" x2="325" y2="431" class="vida"/>
+<rect x="470" y="40" width="170" height="34" rx="6" class="caja"/>
+<text x="555" y="61" class="t t-s t-b" text-anchor="middle">Registro y detección</text>
+<line x1="555" y1="76" x2="555" y2="431" class="vida"/>
+<line x1="97" y1="150" x2="323" y2="150" style="stroke:var(--warm);stroke-width:1.8" marker-end="url(#f86-w)"/>
+<circle cx="113" cy="150" r="10" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.5"/>
+<text x="113" y="154" class="t t-s t-b" text-anchor="middle">1</text>
+<text x="218.0" y="138" class="t t-s t-mono" text-anchor="middle">POST /login</text>
+<text x="218.0" y="169" class="t t-xs" text-anchor="middle">usuario=cliente.3001&amp;clave=123456</text>
+<line x1="323" y1="225" x2="97" y2="225" style="stroke:var(--muted);stroke-width:1.8" stroke-dasharray="5 4" marker-end="url(#f86-m)"/>
+<circle cx="307" cy="225" r="10" class="caja" style="fill:var(--card);stroke:var(--muted);stroke-width:1.5"/>
+<text x="307" y="229" class="t t-s t-b" text-anchor="middle">2</text>
+<text x="202.0" y="213" class="t t-s t-mono" text-anchor="middle">401 (1.238 veces)</text>
+<text x="202.0" y="244" class="t t-xs" text-anchor="middle">303 + Set-Cookie (2 veces)</text>
+<line x1="327" y1="305" x2="553" y2="305" style="stroke:var(--accent);stroke-width:1.8" marker-end="url(#f86-a)"/>
+<circle cx="343" cy="305" r="10" class="caja" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.5"/>
+<text x="343" y="309" class="t t-s t-b" text-anchor="middle">3</text>
+<text x="448.0" y="293" class="t t-s t-mono" text-anchor="middle">una línea por petición</text>
+<text x="448.0" y="324" class="t t-xs" text-anchor="middle">código y usuario</text>
+<line x1="553" y1="385" x2="327" y2="385" style="stroke:var(--good);stroke-width:1.8" stroke-dasharray="5 4" marker-end="url(#f86-g)"/>
+<circle cx="537" cy="385" r="10" class="caja" style="fill:var(--good-soft);stroke:var(--good);stroke-width:1.5"/>
+<text x="537" y="389" class="t t-s t-b" text-anchor="middle">4</text>
+<text x="432.0" y="373" class="t t-s t-mono" text-anchor="middle">alerta: ráfaga de 401</text>
+<text x="432.0" y="404" class="t t-xs" text-anchor="middle">desde una misma IP</text>
+<rect x="690" y="128" width="195" height="44" rx="6" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.5"/>
+<text x="700" y="145" class="t t-xs t-b" text-anchor="start">INTENTO</text>
+<text x="700" y="161" class="t t-xs" text-anchor="start">un par de la lista, uno tras otro</text>
+<rect x="690" y="203" width="195" height="44" rx="6" class="caja" style="fill:var(--card);stroke:var(--muted);stroke-width:1.5"/>
+<text x="700" y="220" class="t t-xs t-b" text-anchor="start">RESPUESTA</text>
+<text x="700" y="236" class="t t-xs" text-anchor="start">401, salvo si el par era válido</text>
+<rect x="690" y="283" width="195" height="44" rx="6" class="caja" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.5"/>
+<text x="700" y="300" class="t t-xs t-b" text-anchor="start">REGISTRO</text>
+<text x="700" y="316" class="t t-xs" text-anchor="start">cada petición queda anotada</text>
+<rect x="690" y="363" width="195" height="44" rx="6" class="caja" style="fill:var(--good-soft);stroke:var(--good);stroke-width:1.5"/>
+<text x="700" y="380" class="t t-xs t-b" text-anchor="start">DETECCIÓN</text>
+<text x="700" y="396" class="t t-xs" text-anchor="start">1.240 intentos en 5 min 28 s</text>
+<rect x="15" y="86" width="160" height="30" rx="6" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.5"/>
+<text x="95" y="105" class="t t-xs" text-anchor="middle">lista: 1.240 pares robados</text>
+<rect x="20" y="445" width="860" height="62" rx="6" class="caja" style="fill:var(--good-soft);stroke:var(--good);stroke-width:1.5"/>
+<text x="34" y="469" class="t t-s t-b" text-anchor="start" style="fill:var(--good)">Modo seguro: 5 fallos del mismo par (IP, usuario) en 15 minutos dan 429 con Retry-After: 900.</text>
+<text x="34" y="489" class="t t-s" text-anchor="start">No frena una IP que prueba una clave en cada cuenta: por eso se vigila el patrón y se pide un segundo factor.</text>
+</svg></div><figcaption><b>El relleno de credenciales, paso a paso.</b> Participantes: el atacante con su lista de pares robados, la tienda con su <code>POST /login</code> y el registro con la detección. (1) El atacante prueba un par. (2) La tienda responde 401 casi siempre y 303 con una cookie cuando el par era válido. (3) Cada petición queda anotada con su código y su usuario. (4) La ráfaga de 401 desde una misma IP genera una alerta. El modo seguro corta antes con un 429 tras cinco fallos del mismo par (IP, usuario), pero no frena a una IP que prueba una clave en cada cuenta.</figcaption></figure></section>
+<section><h2>Romper contraseñas: diccionario, reglas, tablas arcoíris y por qué la sal y el hash lento importan</h2><div class="prose"><p>F1 filtró los doce hashes de la tabla <code>usuarios</code> de la tienda. Son MD5 sin sal (F7): <code>hashlib.md5(clave.encode()).hexdigest()</code>, sin ningún valor aleatorio mezclado. Que sean «sin sal» importa tanto como que sean MD5, y conviene separar las dos cosas.</p><p>Una <b>tabla arcoíris</b> (<i>rainbow table</i>) es una estructura precalculada que invierte un hash sin sal mucho más rápido que probar candidato por candidato, a cambio de espacio en disco; la idea original es de Philippe Oechslin (2003), sobre un compromiso tiempo-memoria publicado antes por Martin Hellman (1980). Contra MD5 sin sal, con doce hashes a la vista, una tabla ya calculada para claves comunes los resuelve en el acto. La <b>sal</b> (<i>salt</i>), un valor al azar por usuario que se guarda junto al hash, no hace el hash más lento: hace que <b>cada hash haya que atacarlo por separado</b> y vuelve inútiles las tablas precalculadas, porque la tabla tendría que cubrir cada sal posible. Eso es lo primero que arregla <code>tienda_lab.py --segura</code>: <code>os.urandom(16)</code> por usuario.</p><p>Lo segundo es la <b>velocidad</b>. MD5 fue diseñado para ser rápido, que es justo lo que no quieres en un hash de contraseñas: cuanto más rápido, más candidatos por segundo prueba el atacante. Un <b>hash lento</b> (<i>key derivation function</i>) repite el cálculo miles de veces (PBKDF2, <i>Password-Based Key Derivation Function 2</i>) o exige memoria (Argon2id, scrypt) para que cada intento cueste caro <b>tanto al atacante como al servidor</b>, que solo verifica uno por inicio de sesión. <code>tienda_lab.py --segura</code> usa PBKDF2 con HMAC (un código de autenticación calculado con un hash) y SHA-256, con 600.000 iteraciones y sal de 16 bytes, la cifra que recomendaba en 2023 para ese algoritmo OWASP (<i>Open Worldwide Application Security Project</i>); la <a href="https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html" target="_blank" rel="noopener">hoja de la OWASP sobre almacenamiento de contraseñas</a> prefiere hoy <b>Argon2id</b> (memoria mínima de 19 MiB, 2 iteraciones, un hilo) cuando se puede elegir, y deja PBKDF2 para cuando hace falta cumplir FIPS (<i>Federal Information Processing Standards</i>, la norma de EE. UU.) 140 para módulos criptográficos; bcrypt, con un factor de costo de al menos 10, sigue siendo aceptable en sistemas antiguos, pero trunca la contraseña a 72 bytes.</p></div><figure class="fig fig-comparacion" id="08-diagrama-2"><div class="lienzo"><svg viewBox="0 0 900 500" style="min-width:760px" role="img" aria-label="Cuánto tarda en romperse la lista de 12 contraseñas de la tienda con una sola tarjeta gráfica RTX 4090 según el algoritmo, con las velocidades de un benchmark público de hashcat 6.2.6. MD5 sin sal: 164,1 mil millones de intentos por segundo; el diccionario del tamaño de RockYou con reglas, unos mil millones de candidatos, se agota en menos de un segundo. SHA-256 con sal: 22 mil millones por segundo, menos de un segundo. PBKDF2-HMAC-SHA256 con 600.000 iteraciones y sal: unos 14.800 por segundo, 9,7 días para el diccionario con reglas contra las doce cuentas. bcrypt de costo 12: unos 1.400 por segundo, unos 100 días. La sal obliga a repetir el trabajo por cada usuario; el hash lento multiplica el costo por candidato." xmlns="http://www.w3.org/2000/svg"><defs><marker id="f82-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f82-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f82-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f82-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">TIEMPO PARA PROBAR UN DICCIONARIO DE 14,3 MILLONES CON 72 VARIANTES POR PALABRA (1.030 MILLONES) CONTRA 12 CUENTAS</text>
+<text x="20" y="52" class="t t-xs t-b" text-anchor="start">ALGORITMO</text>
+<text x="250" y="52" class="t t-xs t-b" text-anchor="start">INTENTOS POR SEGUNDO</text>
+<text x="470" y="52" class="t t-xs t-b" text-anchor="start">DICCIONARIO</text>
+<text x="620" y="52" class="t t-xs t-b" text-anchor="start">DICC. + REGLAS</text>
+<rect x="20" y="62" width="860" height="52" rx="6" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.5"/>
+<text x="30" y="93" class="t t-s t-b" text-anchor="start">MD5, sin sal (F7)</text>
+<text x="250" y="93" class="t t-s" text-anchor="start">164.100 millones</text>
+<text x="470" y="93" class="t t-s" text-anchor="start">0,0001 s</text>
+<text x="620" y="93" class="t t-s t-b" text-anchor="start">0,006 s</text>
+<rect x="20" y="124" width="860" height="52" rx="6" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.5"/>
+<text x="30" y="155" class="t t-s t-b" text-anchor="start">SHA-256 con sal</text>
+<text x="250" y="155" class="t t-s" text-anchor="start">21.975 millones</text>
+<text x="470" y="155" class="t t-s" text-anchor="start">0,008 s</text>
+<text x="620" y="155" class="t t-s t-b" text-anchor="start">0,6 s</text>
+<rect x="20" y="186" width="860" height="52" rx="6" class="caja" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.5"/>
+<text x="30" y="217" class="t t-s t-b" text-anchor="start">bcrypt, costo 12, con sal</text>
+<text x="250" y="217" class="t t-s" text-anchor="start">unos 1.440</text>
+<text x="470" y="217" class="t t-s" text-anchor="start">1,4 días</text>
+<text x="620" y="217" class="t t-s t-b" text-anchor="start">99,8 días</text>
+<rect x="20" y="248" width="860" height="52" rx="6" class="caja" style="fill:var(--good-soft);stroke:var(--good);stroke-width:1.5"/>
+<text x="30" y="279" class="t t-s t-b" text-anchor="start">PBKDF2-SHA256, 600.000 it., sal (modo seguro)</text>
+<text x="250" y="279" class="t t-s" text-anchor="start">unos 14.760</text>
+<text x="470" y="279" class="t t-s" text-anchor="start">3,2 horas</text>
+<text x="620" y="279" class="t t-s t-b" text-anchor="start">9,7 días</text>
+<rect x="20" y="320" width="425" height="165" rx="6" class="caja"/>
+<text x="34" y="342" class="t t-s t-b" text-anchor="start">La sal</text>
+<text x="34" y="362" class="t t-xs" text-anchor="start">Un valor al azar por usuario, guardado junto al hash.</text>
+<text x="34" y="378" class="t t-xs" text-anchor="start">No frena un intento: obliga a repetirlo por cada</text>
+<text x="34" y="394" class="t t-xs" text-anchor="start">usuario. Doce cuentas, doce veces el trabajo.</text>
+<text x="34" y="410" class="t t-xs" text-anchor="start">Y deja inútiles las tablas precalculadas.</text>
+<rect x="455" y="320" width="425" height="165" rx="6" class="caja"/>
+<text x="469" y="342" class="t t-s t-b" text-anchor="start">El hash lento</text>
+<text x="469" y="362" class="t t-xs" text-anchor="start">Repite la función miles de veces (PBKDF2) o pide</text>
+<text x="469" y="378" class="t t-xs" text-anchor="start">mucha memoria (Argon2id): el costo por intento sube</text>
+<text x="469" y="394" class="t t-xs" text-anchor="start">para el atacante y para la tienda, que solo</text>
+<text x="469" y="410" class="t t-xs" text-anchor="start">verifica uno por inicio de sesión.</text>
+</svg></div><figcaption><b>Cuánto tarda romper las 12 contraseñas de la tienda, en una sola tarjeta gráfica.</b> Diccionario de 14,3 millones de palabras (el tamaño de la lista pública RockYou) y el mismo diccionario con 72 variantes por palabra, contra MD5 sin sal, SHA-256 con sal, bcrypt de costo 12 y PBKDF2 de 600.000 iteraciones con sal. Las velocidades son de un <a href="https://gist.github.com/Chick3nman/32e662a5bb63bc4f51b847bb422222fd" target="_blank" rel="noopener">benchmark público de hashcat 6.2.6 en una RTX 4090</a>: MD5 164,1 GH/s (miles de millones de hashes por segundo), SHA-256 21,98 GH/s, bcrypt (costo 5, escalado a 12 para la tabla) 184,0 kH/s (miles) y PBKDF2-HMAC-SHA256 (999 iteraciones, escalado a 600.000) 8,87 MH/s (millones).</figcaption></figure><div class="prose"><p>El propio curso te deja comprobarlo en tu navegador, con las contraseñas reales de la tienda:</p></div><div class="lab" id="08-lab-1"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Rompe contraseñas filtradas de la tienda: compara MD5, SHA-256, bcrypt y PBKDF2, con sal y sin ella, y mira cuántas caen por segundo con cada una</h3></div><p class="hint">El laboratorio corre MD5 de verdad sobre un diccionario corto (unas 40 palabras con sus variantes) directamente en tu navegador, y lo compara contra los doce hashes reales de <code>tienda_lab.py</code>. Con MD5 sin sal, pulsa los tres pasos: caen <code>admin123</code>, <code>123456</code>, <code>password</code>, <code>qwerty</code>, <code>iloveyou</code> y <code>dragon</code> con el diccionario simple; con reglas (mayúscula inicial, un dígito, un año o un <code>!</code> al final) caen además <code>soporte1</code>, <code>bloques2026</code>, <code>tienda2026</code> y <code>Verano2025!</code>. Resisten <code>clave-de-ejemplo</code> (una frase larga, no es una palabra de la lista) y <code>k7#Qp2v!xZ9m</code> (al azar). A la derecha, cambia el algoritmo y la sal: la misma lista completa, escalada al tamaño real (14,3 millones de palabras, y con reglas 1.030 millones), tarda menos de un segundo con MD5 y, con PBKDF2 de 600.000 iteraciones, 0,8 días sin sal y más de nueve (9,7) con una sal por cada uno de los doce usuarios.</p><style>
+[id="08-lab-1"] .c8l1-caja{border:1px solid var(--line);border-radius:10px;background:var(--card);padding:10px 12px;min-width:0}
+[id="08-lab-1"] .c8l1-rot{font:700 .7rem var(--f-display);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);display:block;margin:0 0 6px}
+[id="08-lab-1"] .c8l1-pan{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:12px;align-items:start;margin-top:12px}
+[id="08-lab-1"] .c8l1-tbl{width:100%;font:500 .76rem var(--f-mono);border-collapse:collapse}
+[id="08-lab-1"] .c8l1-tbl th,[id="08-lab-1"] .c8l1-tbl td{padding:2px 6px;border-bottom:1px solid var(--line);text-align:left;overflow-wrap:anywhere;vertical-align:top}
+[id="08-lab-1"] .c8l1-tbl tr.c1 td{background:var(--warm-soft)}
+[id="08-lab-1"] .c8l1-tbl tr.c2 td{background:var(--warm-soft)}
+[id="08-lab-1"] .c8l1-tbl tr.r td{background:var(--good-soft)}
+[id="08-lab-1"] .c8l1-tbl td.p{font-weight:700}
+[id="08-lab-1"] .c8l1-barra{display:flex;height:26px;border-radius:6px;overflow:hidden;border:1px solid var(--line);background:var(--paper);margin:4px 0 8px}
+[id="08-lab-1"] .c8l1-barra i{display:block;height:100%}
+[id="08-lab-1"] .c8l1-barra i.a{background:var(--warm)}
+[id="08-lab-1"] .c8l1-barra i.b{background:var(--accent)}
+[id="08-lab-1"] .c8l1-barra i.c{background:var(--good)}
+[id="08-lab-1"] .c8l1-et{font:500 .8rem var(--f-display);color:var(--muted);margin:0 0 6px}
+[id="08-lab-1"] .c8l1-et b{color:var(--ink)}
+[id="08-lab-1"] .c8l1-et .ok{color:var(--good);font-weight:700}
+[id="08-lab-1"] .c8l1-et .no{color:var(--warm);font-weight:700}
+</style>
+<div class="opciones">
+  <label>Algoritmo con el que se guardaron las claves
+    <select id="c8l1-alg">
+      <option value="md5" selected>MD5, 1 vuelta (la tienda vulnerable, F7)</option>
+      <option value="sha">SHA-256, 1 vuelta</option>
+      <option value="bcrypt">bcrypt, costo 12</option>
+      <option value="pbkdf2">PBKDF2-HMAC-SHA256, 600.000 vueltas (la tienda segura)</option>
+    </select>
+  </label>
+  <label>Sal distinta por usuario
+    <select id="c8l1-sal"><option value="no" selected>No: todos los hashes se atacan a la vez</option><option value="si">Sí: hay que repetir el trabajo por cada usuario</option></select>
+  </label>
+  <label>Presupuesto del atacante (una tarjeta RTX 4090)
+    <select id="c8l1-pres"><option value="3600">1 hora</option><option value="86400" selected>1 día</option><option value="604800">1 semana</option><option value="2592000">1 mes</option></select>
+  </label>
+</div>
+<div class="btns" role="group" aria-label="Etapas del ataque">
+  <button type="button" class="primary" id="c8l1-e1">Paso 1: diccionario</button>
+  <button type="button" id="c8l1-e2">Paso 2: diccionario + reglas</button>
+  <button type="button" id="c8l1-e3">Paso 3: fuerza bruta de 8 caracteres</button>
+  <button type="button" id="c8l1-rs">Reiniciar</button>
+</div>
+<div class="c8l1-pan">
+  <div class="c8l1-caja"><span class="c8l1-rot">Las 12 cuentas de la tienda</span><table class="c8l1-tbl" id="c8l1-tbl"></table></div>
+  <div class="c8l1-caja"><span class="c8l1-rot">Lo que cuesta cada etapa en escala real</span><div id="c8l1-tiempos"></div></div>
+</div>
+<div class="readout texto" id="c8l1-out" aria-live="polite"><span>Cargando…</span></div>
+<p class="hint">Los hashes MD5 de la tabla son los de <code>tienda_lab.py</code>, y el laboratorio los rompe de verdad en tu navegador con su propia implementación de MD5 (el hash de <code>admin123</code> es <code>0192023a7bbd73250516f069df18b500</code>). Las velocidades salen del benchmark público de hashcat 6.2.6 en una RTX 4090: MD5 164,1 GH/s, SHA-256 21,98 GH/s, bcrypt costo 5 (184 kH/s, que aquí se escala a costo 12) y PBKDF2-HMAC-SHA256 con 999 vueltas (8,87 MH/s, que se escala a 600.000). La lista de verdad es de 14,3 millones de claves (tamaño de RockYou) y el laboratorio usa una muestra de 40 para que corra al instante.</p></div><div class="prose"><p>Fíjate en el patrón de los seis que caen con el diccionario simple y los cuatro más con reglas: diez de doce son palabras de diccionario con, cuando mucho, una regla predecible encima. Las dos que resisten no son más «secretas»: son más <b>largas y sin estructura adivinable</b>. Eso es justo lo que pide la guía vigente del NIST (<i>National Institute of Standards and Technology</i>, de EE. UU.) sobre identidad digital, <a href="https://doi.org/10.6028/NIST.SP.800-63b-4" target="_blank" rel="noopener">SP 800-63B-4 (julio de 2025)</a>, en su sección 3.1.1: un mínimo de <b>15 caracteres</b> para una contraseña que sea el único factor (8 si va acompañada de otro factor), sin exigir mayúsculas, símbolos ni dígitos obligatorios, sin forzar el cambio periódico salvo evidencia de compromiso, y comprobando cada contraseña nueva contra una lista de las más usadas y de las ya filtradas (el servicio <a href="https://haveibeenpwned.com/API/v3#PwnedPasswords" target="_blank" rel="noopener">Have I Been Pwned Passwords</a> ofrece esa lista por <i>k</i>-anonimato, sin enviar la contraseña completa). Es un giro respecto de la norma de hace una década: la longitud y la verificación contra listas conocidas valen más que la complejidad forzada, que la gente rodea con <code>Verano2025!</code>.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Con <code>hashcat</code> rompe en tu computador tres hashes MD5 de ejemplo, primero con diccionario y después con reglas</h3></div><p>Vas a instalar <code>hashcat</code> (gratuita y de código abierto) y a romper tres contraseñas cuyos hashes calculas tú mismo, sin tocar ningún dato ajeno. Una advertencia: <code>hashcat</code> trabaja con la tarjeta gráfica y necesita un runtime OpenCL, CUDA (de NVIDIA) o HIP (de AMD); en un computador sin una tarjeta compatible no arranca, y para ese caso hay una alternativa en Python al final. Trabaja en tu carpeta <code>seguridad</code>.</p><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac">macOS</button><button type="button" role="tab" data-so="linux">Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>New-Item -ItemType Directory -Force seguridad | Out-Null</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>Set-Location seguridad</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>curl.exe -L -o hashcat.7z https://hashcat.net/files/hashcat-6.2.6.7z</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac"><div class="cmd-l"><code>mkdir -p seguridad</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>cd seguridad</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>brew install hashcat</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>curl -O https://raw.githubusercontent.com/hashcat/hashcat/v6.2.6/example.dict</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>mkdir -p rules</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>curl -o rules/best64.rule https://raw.githubusercontent.com/hashcat/hashcat/v6.2.6/rules/best64.rule</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="linux"><p class="cmd-nota">Linux (Debian y Ubuntu)</p><div class="cmd-l"><code>mkdir -p seguridad</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>cd seguridad</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>sudo apt install hashcat</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>curl -O https://raw.githubusercontent.com/hashcat/hashcat/v6.2.6/example.dict</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>mkdir -p rules</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>curl -o rules/best64.rule https://raw.githubusercontent.com/hashcat/hashcat/v6.2.6/rules/best64.rule</code><button type="button" class="copiar">Copiar</button></div></div></div><p>En Windows, descomprime <code>hashcat.7z</code> con 7-Zip: crea la carpeta <code>hashcat-6.2.6</code>, con <code>hashcat.exe</code>, el diccionario <code>example.dict</code> y las reglas en <code>rules\best64.rule</code>. Entra en ella con <code>Set-Location hashcat-6.2.6</code> y trabaja desde ahí. Con <code>brew</code> y <code>apt</code> el diccionario y las reglas no vienen en el paquete, por eso se bajan del repositorio de <code>hashcat</code>.</p><p>Guarda este programa como <code>calcular.py</code> en esa carpeta. Calcula los hashes de tres contraseñas del propio capítulo (sin sal, como F7): <code>dragon</code>, que está en el diccionario; <code>verano123</code>, que es una palabra del diccionario más <code>123</code>; y <code>Verano2025!</code>, que no sale de ninguna de las dos.</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">import hashlib</span>
+<span class="ln">import sys</span>
+<span class="ln"></span>
+<span class="ln">algoritmo, salida = sys.argv[1], sys.argv[2]   # md5 o sha256, y el archivo que se escribe</span>
+<span class="ln">claves = ["dragon", "verano123", "Verano2025!"]</span>
+<span class="ln">with open(salida, "w") as f:</span>
+<span class="ln">    for clave in claves:</span>
+<span class="ln">        f.write(hashlib.new(algoritmo, clave.encode()).hexdigest() + "\n")</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Con MD5 el archivo <code>hashes.txt</code> queda con <code>8621ffdbc5698829397d97767ac13db3</code>, <code>1a1256c5cbf102ccd93eaf2639be687b</code> y <code>24abb82024c1a54c613cb0829c0d6988</code>. Primero con el diccionario solo y después con una regla (<code>best64</code> prueba cada palabra con unas 77 variantes: mayúscula inicial, dígitos al final, letras cambiadas por números):</p><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell), dentro de hashcat-6.2.6</p><div class="cmd-l"><code>python calcular.py md5 hashes.txt</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>.\hashcat.exe -m 0 -a 0 --potfile-disable -o crack-dic.txt hashes.txt example.dict</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>.\hashcat.exe -m 0 -a 0 --potfile-disable -o crack-reglas.txt -r rules\best64.rule hashes.txt example.dict</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>Get-Content crack-dic.txt</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>Get-Content crack-reglas.txt</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>python3 calcular.py md5 hashes.txt</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>hashcat -m 0 -a 0 --potfile-disable -o crack-dic.txt hashes.txt example.dict</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>hashcat -m 0 -a 0 --potfile-disable -o crack-reglas.txt -r rules/best64.rule hashes.txt example.dict</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>cat crack-dic.txt</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>cat crack-reglas.txt</code><button type="button" class="copiar">Copiar</button></div></div></div><p>Para repetir con SHA-256 sin sal (<code>-m 1400</code>), recalcula los hashes con <code>python calcular.py sha256 hashes-sha256.txt</code> (<code>python3</code> en macOS y Linux), y usa <code>-m 1400</code> y ese archivo en lugar de <code>-m 0</code> y <code>hashes.txt</code>. Si tu computador no tiene una tarjeta compatible, guarda este programa como <code>romper.py</code>: hace en la CPU, el procesador, lo mismo que <code>hashcat</code> con el diccionario y con una sola regla (añadir <code>123</code>), y lo corres con <code>python romper.py hashes.txt example.dict</code>.</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">import hashlib</span>
+<span class="ln">import sys</span>
+<span class="ln"></span>
+<span class="ln">objetivos = set(open(sys.argv[1]).read().split())</span>
+<span class="ln">palabras = open(sys.argv[2], encoding="utf-8", errors="ignore").read().splitlines()</span>
+<span class="ln">for sufijo in ("", "123"):          # sin regla, y con la regla de añadir 123 al final</span>
+<span class="ln">    for palabra in palabras:</span>
+<span class="ln">        candidata = palabra + sufijo</span>
+<span class="ln">        if hashlib.md5(candidata.encode()).hexdigest() in objetivos:</span>
+<span class="ln">            print(f"sufijo '{sufijo}': {candidata}")</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p><b>Qué observar:</b> con el diccionario solo, <code>crack-dic.txt</code> tiene una línea, la de <code>dragon</code> (<code>hashcat</code> informa «Recovered: 1/3»). Con las reglas, <code>crack-reglas.txt</code> suma <code>verano123</code>, porque la regla <code>$1 $2 $3</code> añade <code>123</code> al final de <code>verano</code>, que sí está en el diccionario. <code>Verano2025!</code> no cae con ninguna de las dos: es una palabra más un año y un signo, y <code>best64</code> no tiene reglas de ese tipo (las del laboratorio de este capítulo sí, y por eso allí caen los hashes de la tienda). También <code>hashcat</code> muestra la velocidad de cada corrida; con SHA-256 sale casi igual que con MD5, porque las dos son rápidas, y la diferencia grande solo aparece con bcrypt o PBKDF2, que esta práctica no usa pero la tabla del capítulo sí. Con <code>romper.py</code> caen las mismas dos contraseñas: <code>dragon</code> sin regla y <code>verano123</code> con ella.</p></div></section>
+<section><h2>Fuerza bruta en línea, bloqueo y limitación</h2><div class="prose"><p>Mientras las secciones anteriores atacan hashes robados <b>sin conexión</b> (<i>offline</i>, en la propia máquina del atacante, a la velocidad de su hardware), la fuerza bruta <b>en línea</b> (<i>online</i>) prueba contra el propio <code>POST /login</code>, a la velocidad que el servidor deje. F8 no limita nada: cualquier número de intentos, desde cualquier IP, contra cualquier usuario. El modo seguro de la tienda cierra exactamente eso: cuenta los fallos por par (IP, usuario) en los últimos 900 segundos y, al llegar a cinco, responde <code>429 Too Many Requests</code> con <code>Retry-After: 900</code>; en una prueba contra la tienda en este computador, el sexto intento ya llegaba bloqueado y en milisegundos, sin ni siquiera calcular el hash.</p><p>El NIST (SP 800-63B-4, §3.2.2) pide algo parecido pero más permisivo de fábrica: limitar los intentos fallidos consecutivos sobre un mismo autenticador a no más de 100 antes de deshabilitarlo, dejando a cada organización bajar ese número. Cinco es una elección razonable para una tienda pequeña; cien, para un servicio con mucho tráfico legítimo de gente que teclea mal. Lo que no cambia es la idea: <b>sin límite, no hay defensa</b>, porque un hash rápido o uno lento dan igual si el atacante puede intentarlo indefinidamente.</p><p>El bloqueo tiene su propio punto ciego. El de la tienda segura cuenta por par (IP, usuario), así que quien escribe desde otra IP no puede dejar fuera a una persona a propósito (con un bloqueo solo por cuenta sí podría: una denegación de servicio dirigida). Pero deja pasar el <b>rociado de contraseñas</b> (<i>password spraying</i>, una variante distribuida del relleno): una misma IP prueba una clave común en cada cuenta, un intento por cuenta, y no llega al umbral de ninguna. Por eso conviene vigilar el patrón además del conteo; es el trabajo del capítulo 12.</p><p>El <b>tiempo de respuesta</b> es una fuga más sutil. Si el servidor solo calcula el hash cuando el usuario existe, uno que no existe responde en milisegundos y uno que existe tarda el costo completo del hash, aunque el mensaje y el código sean los mismos: esa diferencia revela <b>qué usuarios existen</b> sin romper ninguna clave. Es la enumeración de usuarios, que <a href="https://portswigger.net/web-security/authentication/password-based/lab-username-enumeration-via-different-responses" target="_blank" rel="noopener">PortSwigger documenta con un laboratorio dedicado</a> para el caso de los mensajes distintos. El modo seguro de la tienda la cierra calculando un <b>hash señuelo</b> cuando el usuario no existe: en una prueba, 0,58 s con un usuario inexistente y entre 0,67 y 0,71 s con uno existente, una diferencia de décimas que el ruido de la red tapa.</p></div></section>
+<section><h2>Sesiones: fijación, robo y expiración</h2><div class="prose"><p>Una vez que la clave (o su ausencia) decidió el ingreso, el servidor necesita recordar quién eres en cada petición siguiente sin pedirla de nuevo: eso es la <b>sesión</b>. F8 la resuelve de la peor forma posible: la cookie <code>sesion</code> es el id del usuario, codificado en base64, sin firma ni secreto de por medio. <code>renata.ortiz</code>, con id 1042, tiene la cookie <code>MTA0Mg==</code>; el administrador, con id 1, tiene <code>MQ==</code>. Base64 no es cifrado: es una codificación pública y reversible en una línea de código, así que cualquiera que <b>adivine o calcule</b> ese valor entra como esa persona sin haber iniciado sesión nunca.</p></div><figure class="fig fig-comparacion" id="08-diagrama-3"><div class="lienzo"><svg viewBox="0 0 900 470" style="min-width:760px" role="img" aria-label="La cookie de sesión de la tienda en los dos modos. Modo vulnerable: la cookie sesion es el id del usuario en base64. renata.ortiz tiene id 1042 y su cookie es MTA0Mg==; el administrador tiene id 1 y su cookie es MQ==. El atacante escribe MQ== en su navegador y la tienda lo trata como administrador sin que haya iniciado sesión. Modo seguro: la cookie es un token al azar de 32 bytes que la tienda guarda en una tabla de sesiones, con HttpOnly y SameSite Strict; adivinarlo es inviable." xmlns="http://www.w3.org/2000/svg"><defs><marker id="f83-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f83-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f83-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f83-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">F8 · LA SESIÓN ES UN VALOR QUE EL ATACANTE PUEDE ESCRIBIR</text>
+<rect x="20" y="40" width="425" height="270" rx="6" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.5"/>
+<text x="34" y="62" class="t t-s t-b" text-anchor="start" style="fill:var(--warm)">Modo vulnerable</text>
+<text x="34" y="88" class="t t-s t-mono" text-anchor="start">id de renata.ortiz = 1042</text>
+<text x="34" y="108" class="t t-s t-mono" text-anchor="start">base64(&#x27;1042&#x27;)  →  MTA0Mg==</text>
+<text x="34" y="128" class="t t-s t-mono" text-anchor="start"></text>
+<text x="34" y="148" class="t t-s t-mono" text-anchor="start">id de admin = 1</text>
+<text x="34" y="168" class="t t-s t-mono" text-anchor="start">base64(&#x27;1&#x27;)     →  MQ==</text>
+<text x="34" y="188" class="t t-s t-mono" text-anchor="start"></text>
+<text x="34" y="208" class="t t-s t-mono" text-anchor="start">Set-Cookie: sesion=MTA0Mg==; Path=/</text>
+<text x="34" y="228" class="t t-s t-mono" text-anchor="start">(sin HttpOnly, sin Secure, sin SameSite)</text>
+<line x1="120" y1="262" x2="120" y2="296" style="stroke:var(--warm);stroke-width:1.8" marker-end="url(#f83-w)"/>
+<text x="130" y="284" class="t t-xs t-b" text-anchor="start" style="fill:var(--warm)">el atacante escribe sesion=MQ== → GET /admin → 200</text>
+<rect x="455" y="40" width="425" height="270" rx="6" class="caja" style="fill:var(--good-soft);stroke:var(--good);stroke-width:1.5"/>
+<text x="469" y="62" class="t t-s t-b" text-anchor="start" style="fill:var(--good)">Modo seguro</text>
+<text x="469" y="88" class="t t-s t-mono" text-anchor="start">secrets.token_urlsafe(32)</text>
+<text x="469" y="108" class="t t-s t-mono" text-anchor="start">→  CZnQY-Ry4E8Vwc3x3ZoJlzV713ZCemoA4Hv…</text>
+<text x="469" y="128" class="t t-s t-mono" text-anchor="start"></text>
+<text x="469" y="148" class="t t-s t-mono" text-anchor="start">SESIONES[token] = id de usuario (en el servidor)</text>
+<text x="469" y="168" class="t t-s t-mono" text-anchor="start"></text>
+<text x="469" y="188" class="t t-s t-mono" text-anchor="start">Set-Cookie: sesion=…; HttpOnly;</text>
+<text x="469" y="208" class="t t-s t-mono" text-anchor="start">SameSite=Strict; Path=/</text>
+<text x="469" y="228" class="t t-s t-mono" text-anchor="start">256 bits al azar: no se adivina ni se falsifica</text>
+<rect x="20" y="328" width="860" height="130" rx="6" class="caja"/>
+<text x="34" y="350" class="t t-s t-b" text-anchor="start">Qué hace falta de una buena sesión (NIST SP 800-63B-4, §5; OWASP, Session Management)</text>
+<text x="34" y="372" class="t t-xs" text-anchor="start">Un identificador opaco y al azar, de al menos 64 bits de entropía según el NIST (aquí, 256).</text>
+<text x="34" y="391" class="t t-xs" text-anchor="start">Nuevo identificador al iniciar sesión (contra la fijación de sesión) y al cambiar de privilegios.</text>
+<text x="34" y="410" class="t t-xs" text-anchor="start">Cookie con Secure, HttpOnly y SameSite; vencimiento por inactividad y absoluto; se invalida al salir (la expiración no la decide la cookie).</text>
+</svg></div><figcaption><b>La cookie de sesión en los dos modos.</b> Vulnerable: la cookie es <code>base64(id)</code>, sin firma; el atacante escribe <code>sesion=MQ==</code> y entra como administrador. Segura: un token de 256 bits al azar que el servidor guarda en una tabla de sesiones, con <code>HttpOnly</code> y <code>SameSite=Strict</code>.</figcaption></figure><div class="prose"><p>La corrección no es «cifrar el id»: es que el valor de la cookie <b>no contenga información</b>, sino que sea un identificador opaco e impredecible que el servidor relaciona con el usuario en su propia memoria (o base). <code>tienda_lab.py --segura</code> usa <code>secrets.token_urlsafe(32)</code>, 256 bits al azar, y guarda <code>SESIONES[token] = id</code> en el servidor. El NIST (SP 800-63B-4, §5.1) pide que el secreto de sesión tenga <b>al menos 64 bits de entropía</b>; 256 es sobrado. La misma sección pide cookies con <code>Secure</code> (solo por HTTPS), que <code>HttpOnly</code> sea la norma, el prefijo <code>__Host-</code> cuando aplique, y que el vencimiento de la sesión <b>no dependa de la expiración de la cookie</b>: el servidor debe poder invalidarla aunque el navegador aún la conserve.</p><p>Cerrar sesión es otra defensa de la tienda segura: <code>/salir</code> borra la cookie en el navegador (<code>Set-Cookie: sesion=; Max-Age=0</code>) y además retira el token de <code>SESIONES</code> en el servidor, con <code>SESIONES.pop</code>. Lo segundo es lo que importa: una copia robada de la cookie deja de servir en cuanto la persona sale. El NIST (SP 800-63B-4, §5.1) pide justo eso, que el secreto de sesión se borre o se invalide al cerrar sesión; un servidor que solo borrara la cookie del navegador dejaría vivo el token.</p><p>Hay dos ataques clásicos más sobre la sesión misma. La <b>fijación de sesión</b> (<i>session fixation</i>) ocurre cuando el servidor acepta un identificador de sesión que el atacante fijó de antemano (por ejemplo, en la URL) y no genera uno nuevo al iniciar sesión: la víctima «inicia sesión» dentro de la sesión que el atacante ya conocía. La defensa es regenerar el identificador <b>en cada cambio de privilegio</b>, sobre todo al autenticarse; es lo que hace <code>tienda_lab.py --segura</code>, que crea un token nuevo en cada <code>POST /login</code> exitoso. El <b>robo de sesión</b> (<i>session hijacking</i>) es más simple: alguien consigue el valor de la cookie por cualquier otro camino (XSS, <i>cross-site scripting</i>, sin <code>HttpOnly</code>, como en el capítulo 7; una red sin cifrar; un registro que la guardó por error) y la usa directamente, sin pasar por el login. <code>HttpOnly</code>, <code>Secure</code> y nunca registrar las cookies cierran esos caminos.</p></div></section>
+<section><h2>Segundo factor y sus ataques: SIM <i>swapping</i>, fatiga de notificaciones y <i>phishing</i> en tiempo real</h2><div class="prose"><p>Un <b>segundo factor</b> (<i>multi-factor authentication</i>, MFA) exige, además de la clave, algo que la persona tiene o es: un código enviado por mensaje de texto, una app de códigos temporales, una notificación para aprobar, una llave física. La idea es que robar la clave sola ya no baste. El NIST (SP 800-63B-4, §2.2) exige que al menos una opción de segundo factor sea <b>resistente al phishing</b> para los sistemas de más riesgo, y antes que eso, conviene saber que no todos los segundos factores son igual de fuertes contra un atacante activo.</p><p>El <b>SMS como segundo factor</b> (<i>PSTN out-of-band</i>, por la red telefónica pública, <i>public switched telephone network</i>) está clasificado por el NIST como <b>restringido</b> (SP 800-63B-4, §3.1.3.3): se permite, pero con condiciones, porque el número de teléfono se puede secuestrar sin tocar el teléfono físico. El <b>SIM <i>swapping</b></i> (cambio de SIM, la tarjeta <i>subscriber identity module</i> del móvil) consiste en convencer al operador móvil, con datos robados o con ingeniería social, de pasar el número de la víctima a una tarjeta que controla el atacante; desde ahí recibe los códigos por SMS como si fuera ella.</p></div><div class="caso"><b>Un caso real</b><p>En agosto de 2019, la cuenta de Twitter del entonces director de la empresa, Jack Dorsey, publicó una serie de mensajes ofensivos. Twitter confirmó que el número de teléfono asociado a la cuenta había sido comprometido, lo que apunta a un SIM <i>swapping</i>; algunos reportes atribuyeron el hecho a un grupo que usaba esa técnica con frecuencia contra cuentas de redes sociales. El episodio se volvió el ejemplo de referencia de por qué un segundo factor atado al número de teléfono puede fallar sin que la contraseña se haya filtrado.</p></div><div class="prose"><p>La <b>fatiga de notificaciones</b> (<i>MFA fatigue</i> o <i>MFA bombing</i>) ataca al segundo factor de «aprobar en el teléfono»: el atacante, que ya tiene la clave, dispara solicitudes de aprobación una tras otra hasta que la víctima, cansada o confundida, aprueba una por error, a veces ayudado por un mensaje que se hace pasar por soporte técnico pidiéndole que acepte.</p></div><div class="caso"><b>Un caso real</b><p>En septiembre de 2022, Uber confirmó una intrusión en la que el atacante, tras obtener la clave de un contratista externo (según reportes, mediante malware que robaba credenciales), disparó repetidas solicitudes de segundo factor y luego contactó a esa persona por mensajería haciéndose pasar por soporte técnico, pidiéndole que aprobara una. Una vez dentro, el atacante llegó a herramientas internas de la empresa. El grupo se identificó como Lapsus$.</p></div><div class="prose"><p>El <b>phishing en tiempo real</b> (<i>real-time phishing</i>, también llamado <i>adversary-in-the-middle</i>) es el más general de los tres: un sitio falso que, en el momento en que la víctima escribe, reenvía todo a la tienda real y le devuelve lo que esta pide, incluido el segundo factor.</p></div><figure class="fig fig-flujo" id="08-diagrama-4"><div class="lienzo"><svg viewBox="0 0 900 560" style="min-width:760px" role="img" aria-label="Phishing en tiempo real contra la tienda del curso con una clave de un solo uso. Participantes: la víctima, el sitio falso www.tienda-ejemplo.example que el atacante controla, y la tienda real. Paso 1: la víctima abre el enlace del sitio falso. Paso 2: el sitio falso pide la página de entrada a la tienda real y se la muestra idéntica. Paso 3: la víctima escribe usuario y clave. Paso 4: el sitio falso los reenvía a la tienda real al instante. Paso 5: la tienda real pide el código de un solo uso. Paso 6: el sitio falso se lo muestra a la víctima. Paso 7: la víctima lo escribe. Paso 8: el sitio falso lo reenvía antes de que venza. Paso 9: la tienda real entrega la cookie de sesión al sitio falso, que ahora la tiene y la usa. El código de un solo uso es correcto y el segundo factor no ayudó, porque no está atado al sitio." xmlns="http://www.w3.org/2000/svg"><defs><marker id="f84-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f84-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f84-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f84-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">PHISHING EN TIEMPO REAL: EL SITIO FALSO REENVÍA LO QUE LA VÍCTIMA ESCRIBE</text>
+<rect x="20" y="40" width="200" height="30" rx="6" class="caja" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.5"/>
+<text x="120.0" y="60" class="t t-s t-b" text-anchor="middle">Víctima</text>
+<line x1="120" y1="74" x2="120" y2="440" class="vida"/>
+<rect x="350" y="40" width="200" height="30" rx="6" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.5"/>
+<text x="450.0" y="60" class="t t-s t-b" text-anchor="middle">www.tienda-ejemplo.example</text>
+<line x1="450" y1="74" x2="450" y2="440" class="vida"/>
+<rect x="680" y="40" width="200" height="30" rx="6" class="caja"/>
+<text x="780.0" y="60" class="t t-s t-b" text-anchor="middle">Tienda real</text>
+<line x1="780" y1="74" x2="780" y2="440" class="vida"/>
+<circle cx="144" cy="100" r="10" class="caja" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.5"/>
+<text x="144" y="104" class="t t-s t-b" text-anchor="middle">1</text>
+<line x1="123" y1="108" x2="447" y2="108" style="stroke:var(--accent);stroke-width:1.8" marker-end="url(#f84-a)"/>
+<text x="285.0" y="96" class="t t-xs" text-anchor="middle">abre el enlace del correo</text>
+<circle cx="474" cy="137" r="10" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.5"/>
+<text x="474" y="141" class="t t-s t-b" text-anchor="middle">2</text>
+<line x1="453" y1="145" x2="777" y2="145" style="stroke:var(--warm);stroke-width:1.8" marker-end="url(#f84-w)"/>
+<text x="615.0" y="133" class="t t-xs" text-anchor="middle">pide la página de entrada y la copia</text>
+<circle cx="144" cy="174" r="10" class="caja" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.5"/>
+<text x="144" y="178" class="t t-s t-b" text-anchor="middle">3</text>
+<line x1="123" y1="182" x2="447" y2="182" style="stroke:var(--accent);stroke-width:1.8" marker-end="url(#f84-a)"/>
+<text x="285.0" y="170" class="t t-xs" text-anchor="middle">usuario y clave</text>
+<circle cx="474" cy="211" r="10" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.5"/>
+<text x="474" y="215" class="t t-s t-b" text-anchor="middle">4</text>
+<line x1="453" y1="219" x2="777" y2="219" style="stroke:var(--warm);stroke-width:1.8" marker-end="url(#f84-w)"/>
+<text x="615.0" y="207" class="t t-xs" text-anchor="middle">reenvía usuario y clave</text>
+<circle cx="474" cy="248" r="10" class="caja"/>
+<text x="474" y="252" class="t t-s t-b" text-anchor="middle">5</text>
+<line x1="777" y1="256" x2="453" y2="256" style="stroke:var(--muted);stroke-width:1.8" stroke-dasharray="5 4" marker-end="url(#f84-m)"/>
+<text x="615.0" y="244" class="t t-xs" text-anchor="middle">pide el código de un solo uso</text>
+<circle cx="144" cy="285" r="10" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.5"/>
+<text x="144" y="289" class="t t-s t-b" text-anchor="middle">6</text>
+<line x1="447" y1="293" x2="123" y2="293" style="stroke:var(--warm);stroke-width:1.8" stroke-dasharray="5 4" marker-end="url(#f84-w)"/>
+<text x="285.0" y="281" class="t t-xs" text-anchor="middle">muestra «escribe tu código»</text>
+<circle cx="144" cy="322" r="10" class="caja" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.5"/>
+<text x="144" y="326" class="t t-s t-b" text-anchor="middle">7</text>
+<line x1="123" y1="330" x2="447" y2="330" style="stroke:var(--accent);stroke-width:1.8" marker-end="url(#f84-a)"/>
+<text x="285.0" y="318" class="t t-xs" text-anchor="middle">código: 482913</text>
+<circle cx="474" cy="359" r="10" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.5"/>
+<text x="474" y="363" class="t t-s t-b" text-anchor="middle">8</text>
+<line x1="453" y1="367" x2="777" y2="367" style="stroke:var(--warm);stroke-width:1.8" marker-end="url(#f84-w)"/>
+<text x="615.0" y="355" class="t t-xs" text-anchor="middle">reenvía el código a tiempo</text>
+<circle cx="474" cy="396" r="10" class="caja"/>
+<text x="474" y="400" class="t t-s t-b" text-anchor="middle">9</text>
+<line x1="777" y1="404" x2="453" y2="404" style="stroke:var(--muted);stroke-width:1.8" stroke-dasharray="5 4" marker-end="url(#f84-m)"/>
+<text x="615.0" y="392" class="t t-xs" text-anchor="middle">Set-Cookie: sesion=…</text>
+<text x="20" y="456" class="t t-s t-b" text-anchor="start" style="fill:var(--warm)">Paso 9: el atacante ya tiene la sesión. El código era correcto: un segundo factor que se escribe a mano se puede reenviar.</text>
+<rect x="20" y="476" width="860" height="70" rx="6" class="caja" style="fill:var(--good-soft);stroke:var(--good);stroke-width:1.5"/>
+<text x="34" y="498" class="t t-s" text-anchor="start">Lo que no sirve: mirar la barra de direcciones (depende de la víctima) o pedir otro código (se reenvía igual).</text>
+<text x="34" y="518" class="t t-s" text-anchor="start">Lo que sirve: un factor que firme con el origen incluido, como una llave de acceso (WebAuthn). Ver la figura siguiente.</text>
+<text x="34" y="536" class="t t-xs t-m" text-anchor="start">En ATT&amp;CK: T1111 (Multi-Factor Authentication Interception) y T1539 (robo de la cookie de sesión).</text>
+</svg></div><figcaption><b>Phishing en tiempo real contra un código de un solo uso.</b> El sitio falso <code>www.tienda-ejemplo.example</code> (un dominio reservado para ejemplos por el <a href="https://www.rfc-editor.org/rfc/rfc2606" target="_blank" rel="noopener">RFC 2606</a>) pide a la víctima su usuario y clave y los reenvía a la tienda real al instante; cuando la tienda real pide el código de un solo uso, el sitio falso se lo pide a la víctima y lo reenvía antes de que venza. El código era legítimo: el segundo factor no lo detuvo, porque nada en él comprueba a qué sitio se está entregando.</figcaption></figure><div class="lab" id="08-lab-2"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Un <i>phishing</i> en tiempo real contra la tienda: mira por qué el código de un solo uso no lo detiene y la llave de acceso sí</h3></div><p class="hint">Elige el sitio (el falso o la tienda real) y el método de verificación, y avanza paso a paso. Con «clave + código», el sitio falso reenvía usuario, clave y el código de un solo uso dentro de sus 30 segundos de validez: el atacante entra, aunque el código fuera correcto. Con «clave + llave de acceso», en el paso donde el navegador debería firmar, no lo hace: no existe ninguna llave registrada para el origen <code>www.tienda-ejemplo.example</code>, solo para la tienda real. Activa «respaldo con código» y mira cómo el atacante elige el eslabón más débil que encuentre.</p><style>
+[id="08-lab-2"] .c8l2-caja{border:1px solid var(--line);border-radius:10px;background:var(--card);padding:10px 12px;min-width:0}
+[id="08-lab-2"] .c8l2-rot{font:700 .7rem var(--f-display);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);display:block;margin:0 0 6px}
+[id="08-lab-2"] .c8l2-sv{overflow-x:auto;max-width:100%}
+[id="08-lab-2"] svg.c8l2-svg{display:block;width:100%;min-width:640px;height:auto;font-family:var(--f-display)}
+[id="08-lab-2"] .c8l2-part{fill:var(--card);stroke:var(--line);stroke-width:1.3}
+[id="08-lab-2"] .c8l2-part.w{fill:var(--warm-soft);stroke:var(--warm)}
+[id="08-lab-2"] .c8l2-part.off{opacity:.35}
+[id="08-lab-2"] .c8l2-tx{fill:var(--ink);font:600 12px var(--f-display)}
+[id="08-lab-2"] .c8l2-ts{fill:var(--muted);font:500 10.5px var(--f-display)}
+[id="08-lab-2"] .c8l2-vida{stroke:var(--line);stroke-width:1.3;stroke-dasharray:3 5}
+[id="08-lab-2"] .c8l2-f{stroke:var(--muted);stroke-width:1.8;fill:none}
+[id="08-lab-2"] .c8l2-f.w{stroke:var(--warm)}
+[id="08-lab-2"] .c8l2-f.g{stroke:var(--good)}
+[id="08-lab-2"] .c8l2-f.d{stroke-dasharray:5 4}
+[id="08-lab-2"] .c8l2-n{fill:var(--card);stroke:var(--ink);stroke-width:1.2}
+[id="08-lab-2"] .c8l2-nt{fill:var(--ink);font:700 10.5px var(--f-display)}
+[id="08-lab-2"] .c8l2-pan{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px;align-items:start;margin-top:12px}
+[id="08-lab-2"] .c8l2-lis{list-style:none;margin:0;padding:0;font:500 .82rem var(--f-display);display:grid;gap:4px}
+[id="08-lab-2"] .c8l2-lis li{padding:3px 8px;border-radius:6px;background:var(--paper)}
+[id="08-lab-2"] .c8l2-lis li.si{background:var(--warm-soft);color:var(--ink);font-weight:700}
+[id="08-lab-2"] .c8l2-lis li.no{color:var(--muted)}
+</style>
+<div class="opciones">
+  <label>Sitio al que entra la víctima
+    <select id="c8l2-sitio"><option value="falso" selected>El sitio falso www.tienda-ejemplo.example</option><option value="real">La tienda real</option></select>
+  </label>
+  <label>Cómo se comprueba que es ella
+    <select id="c8l2-met">
+      <option value="clave">Solo la clave</option>
+      <option value="codigo" selected>Clave + código de un solo uso (TOTP)</option>
+      <option value="llave">Clave + llave de acceso (WebAuthn)</option>
+    </select>
+  </label>
+  <label>Respaldo con código si falla la llave
+    <select id="c8l2-resp"><option value="no" selected>No hay respaldo débil</option><option value="si">Sí: «usar otro método» con código</option></select>
+  </label>
+</div>
+<div class="btns" role="group" aria-label="Control de los pasos">
+  <button type="button" class="primary" id="c8l2-paso">Paso</button>
+  <button type="button" id="c8l2-todo">Todos los pasos</button>
+  <button type="button" id="c8l2-rs">Reiniciar</button>
+</div>
+<div class="c8l2-caja" style="margin-top:12px"><span class="c8l2-rot">Qué viaja entre la víctima, el sitio y la tienda real</span><div class="c8l2-sv"><svg id="c8l2-svg" class="c8l2-svg" viewBox="0 0 760 120" role="img" aria-label="Diagrama de secuencia con la víctima, el sitio al que entra y la tienda real, y los mensajes de cada paso"></svg></div></div>
+<div class="c8l2-pan">
+  <div class="c8l2-caja"><span class="c8l2-rot">Lo que ha conseguido el atacante</span><ul class="c8l2-lis" id="c8l2-sabe"></ul></div>
+  <div class="c8l2-caja"><span class="c8l2-rot">Qué pasó, paso a paso</span><ul class="c8l2-lis" id="c8l2-log"></ul></div>
+</div>
+<div class="readout texto" id="c8l2-out" aria-live="polite"><span>Cargando…</span></div>
+<p class="hint">Simulación guionada: no hay red ni se pide ninguna clave real. El código de un solo uso es <code>482913</code> y vale 30 segundos, como el de una app de TOTP (RFC 6238). Cambia el sitio, el método y el respaldo, y avanza con «Paso» hasta el final.</p></div><div class="prose"><p>Un código de un solo uso (<i>TOTP</i>, <i>time-based one-time password</i>, <a href="https://www.rfc-editor.org/rfc/rfc6238" target="_blank" rel="noopener">RFC 6238</a>) o un mensaje de SMS son secretos que la persona <b>puede leer y volver a escribir en cualquier sitio</b>: el sitio falso no necesita romper nada, solo retransmitirlos a tiempo. El NIST llama a esto, correctamente, no resistente al <i>phishing</i> (SP 800-63B-4, §3.2.5): ningún autenticador que dependa de que la persona teclee algo manualmente lo es.</p></div></section>
+<section><h2>Llaves de acceso (<i>passkeys</i>) y WebAuthn: autenticación resistente al <i>phishing</i></h2><div class="prose"><p><b>WebAuthn</b> (<i>Web Authentication</i>), la especificación del W3C (<i>World Wide Web Consortium</i>) para autenticación web con llaves públicas, y el protocolo que la acompaña, <b>CTAP</b> (<i>Client to Authenticator Protocol</i>, de la alianza FIDO, <i>Fast IDentity Online</i>), definen un mecanismo distinto: en vez de un secreto que viaja y se compara, el navegador y un <b>autenticador</b> (una llave física, el gestor de contraseñas del sistema, el teléfono) generan un par de llaves <b>por sitio</b>, y el sitio solo guarda la pública.</p></div><figure class="fig fig-flujo" id="08-diagrama-5"><div class="lienzo"><svg viewBox="0 0 900 560" style="min-width:760px" role="img" aria-label="Llaves de acceso (WebAuthn) frente al phishing. Registro: el navegador crea un par de llaves para el identificador de la tienda, tienda-ejemplo.example, y la tienda guarda la llave pública. Inicio de sesión: la tienda real envía un desafío al azar; el navegador le pasa al autenticador el desafío y el origen real de la página; el autenticador firma con la llave privada que corresponde a ese identificador y la tienda verifica la firma y el origen. En el sitio falso, el navegador ve otro origen: el autenticador no tiene ninguna llave para ese identificador, no firma, y aunque el atacante reenvíe el desafío no recibe nada utilizable." xmlns="http://www.w3.org/2000/svg"><defs><marker id="f85-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f85-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f85-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f85-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">WEBAUTHN: LA FIRMA INCLUYE EL ORIGEN, ASÍ QUE LO QUE VE UN SITIO FALSO NO SIRVE EN EL REAL</text>
+<text x="20" y="52" class="t t-xs t-b" text-anchor="start">REGISTRO (UNA VEZ)</text>
+<rect x="20" y="62" width="170" height="56" rx="6" class="caja" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.5"/>
+<text x="105.0" y="82" class="t t-s t-b" text-anchor="middle">Autenticador</text>
+<text x="105" y="100" class="t t-xs t-m" text-anchor="middle">(teléfono, llave, gestor)</text>
+<rect x="365" y="62" width="170" height="56" rx="6" class="caja"/>
+<text x="450.0" y="82" class="t t-s t-b" text-anchor="middle">Navegador</text>
+<rect x="710" y="62" width="170" height="56" rx="6" class="caja"/>
+<text x="795.0" y="82" class="t t-s t-b" text-anchor="middle">Tienda real</text>
+<line x1="365" y1="90" x2="192" y2="90" style="stroke:var(--accent);stroke-width:1.8" marker-end="url(#f85-a)"/>
+<text x="278" y="82" class="t t-s" text-anchor="middle" style="fill:var(--accent)">1 crea un par de llaves</text>
+<text x="278" y="108" class="t t-xs t-m" text-anchor="middle">para el RP ID de la tienda</text>
+<line x1="537" y1="90" x2="708" y2="90" style="stroke:var(--good);stroke-width:1.8" marker-end="url(#f85-g)"/>
+<text x="622" y="82" class="t t-s" text-anchor="middle" style="fill:var(--good)">2 llave pública</text>
+<text x="622" y="108" class="t t-xs t-m" text-anchor="middle">(la privada nunca sale)</text>
+<text x="20" y="150" class="t t-xs t-b" text-anchor="start">INICIO DE SESIÓN EN LA TIENDA REAL</text>
+<line x1="710" y1="176" x2="537" y2="176" style="stroke:var(--good);stroke-width:1.8" marker-end="url(#f85-g)"/>
+<text x="622" y="168" class="t t-s" text-anchor="middle" style="fill:var(--good)">3 desafío al azar</text>
+<line x1="365" y1="196" x2="192" y2="196" style="stroke:var(--accent);stroke-width:1.8" marker-end="url(#f85-a)"/>
+<text x="278" y="188" class="t t-s" text-anchor="middle" style="fill:var(--accent)">4 desafío + origen real</text>
+<line x1="192" y1="218" x2="365" y2="218" style="stroke:var(--accent);stroke-width:1.8" stroke-dasharray="5 4" marker-end="url(#f85-a)"/>
+<text x="278" y="234" class="t t-s" text-anchor="middle" style="fill:var(--accent)">5 firma (con la llave privada)</text>
+<line x1="537" y1="218" x2="708" y2="218" style="stroke:var(--good);stroke-width:1.8" stroke-dasharray="5 4" marker-end="url(#f85-g)"/>
+<text x="622" y="234" class="t t-s" text-anchor="middle" style="fill:var(--good)">6 firma + origen</text>
+<text x="796" y="254" class="t t-xs t-b" text-anchor="end" style="fill:var(--good)">verifica firma, desafío y origen: entra</text>
+<text x="20" y="286" class="t t-xs t-b" text-anchor="start">INICIO DE SESIÓN EN EL SITIO FALSO (www.tienda-ejemplo.example)</text>
+<rect x="20" y="296" width="170" height="56" rx="6" class="caja" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.5"/>
+<text x="105.0" y="316" class="t t-s t-b" text-anchor="middle">Autenticador</text>
+<rect x="365" y="296" width="170" height="56" rx="6" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.5"/>
+<text x="450.0" y="316" class="t t-s t-b" text-anchor="middle">Navegador en el sitio falso</text>
+<rect x="710" y="296" width="170" height="56" rx="6" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.5"/>
+<text x="795.0" y="316" class="t t-s t-b" text-anchor="middle">Sitio del atacante</text>
+<line x1="710" y1="322" x2="537" y2="322" style="stroke:var(--warm);stroke-width:1.8" marker-end="url(#f85-w)"/>
+<text x="622" y="314" class="t t-s" text-anchor="middle" style="fill:var(--warm)">7 desafío reenviado</text>
+<line x1="365" y1="336" x2="192" y2="336" style="stroke:var(--warm);stroke-width:1.8" marker-end="url(#f85-w)"/>
+<text x="278" y="328" class="t t-s" text-anchor="middle" style="fill:var(--warm)">8 origen = sitio falso</text>
+<text x="105" y="372" class="t t-xs t-b" text-anchor="middle" style="fill:var(--warm)">no tiene ninguna llave</text>
+<text x="105" y="386" class="t t-xs t-b" text-anchor="middle" style="fill:var(--warm)">para ese origen: NO firma</text>
+<text x="622" y="372" class="t t-xs" text-anchor="middle">el atacante no recibe firma que sirva</text>
+<rect x="20" y="410" width="860" height="135" rx="6" class="caja" style="fill:var(--good-soft);stroke:var(--good);stroke-width:1.5"/>
+<text x="34" y="432" class="t t-s t-b" text-anchor="start" style="fill:var(--good)">Por qué resiste el phishing</text>
+<text x="34" y="454" class="t t-xs" text-anchor="start">La llave está ligada al identificador de la parte confiable (RP ID) y el navegador, no la persona, comprueba el origen.</text>
+<text x="34" y="473" class="t t-xs" text-anchor="start">No hay nada que la persona pueda teclear o aprobar por error: no es un secreto compartido ni un código.</text>
+<text x="34" y="492" class="t t-xs" text-anchor="start">Es lo que el NIST llama resistencia al phishing (SP 800-63B-4, §3.2.5): enlace de verificador (verifier name binding).</text>
+<text x="34" y="511" class="t t-xs" text-anchor="start">Un respaldo con SMS o con un código reabre la puerta: el atacante pedirá el método débil.</text>
+</svg></div><figcaption><b>Por qué WebAuthn resiste el phishing.</b> Al registrarse, el navegador crea un par de llaves ligado al identificador de la parte confiable (<i>Relying Party ID</i>, el dominio real de la tienda). Al iniciar sesión, la tienda manda un desafío al azar; el navegador —no la persona— añade el origen real de la página antes de pedirle al autenticador que firme, y la tienda comprueba la firma, el desafío y el origen. En el sitio falso, el navegador ve otro origen y el autenticador no tiene ninguna llave para él: no firma nada, por más que el atacante reenvíe el desafío.</figcaption></figure><div class="prose"><p>La clave está en quién comprueba el origen: <b>el navegador</b>, no la persona. Nada en el flujo pide escribir ni aprobar un valor que se pueda reenviar a mano: la firma está ligada criptográficamente al origen exacto que la pidió. El NIST (SP 800-63B-4, §3.2.5) llama a esto enlace del nombre del verificador (<i>verifier name binding</i>) y, junto con el enlace de canal (<i>channel binding</i>), lo pide para que un autenticador cuente como resistente al <i>phishing</i>. WebAuthn lo cumple porque es el navegador quien pone el origen en lo que se firma.</p><p>Una <b>llave de acceso</b> (<i>passkey</i>) es una credencial de WebAuthn pensada para sincronizarse entre los dispositivos de una persona (a través del gestor de contraseñas de su sistema o navegador) en vez de quedar atada a un único aparato: así no se pierde el acceso si se pierde el teléfono. El NIST, en el apéndice B de la misma guía, llama a esto un autenticador <b>sincronizable</b> y, precisamente porque la llave privada puede exportarse entre dispositivos del usuario, no lo permite en el nivel más alto de garantía del autenticador (<i>authenticator assurance level</i>, AAL3), reservado a llaves que nunca salen de un dispositivo físico; para el uso normal de una tienda, el nivel AAL2 es el objetivo, y ahí las llaves de acceso son la opción recomendada. La especificación completa de la API está en <a href="https://www.w3.org/TR/webauthn-3/" target="_blank" rel="noopener">WebAuthn Level 3 (W3C)</a> y una introducción sin tecnicismos en <a href="https://passkeys.dev/" target="_blank" rel="noopener">passkeys.dev</a> y <a href="https://webauthn.guide/" target="_blank" rel="noopener">webauthn.guide</a>.</p><p>Conviene cerrar con la advertencia que el propio laboratorio deja ver: una llave de acceso resiste el phishing solo si <b>no hay un respaldo débil a su lado</b>. Si el sitio ofrece «¿no tienes tu llave? usa un código por SMS», el atacante simplemente pide ese camino. La resistencia al phishing es una propiedad del <b>método más débil disponible</b>, no del más fuerte.</p></div><div class="ml"><b>En la práctica</b><p>Cuando una empresa migra de SMS a llaves de acceso no suele hacerlo de golpe: primero las ofrece como opción adicional, después las exige para las cuentas de más riesgo (administradores, finanzas) y solo al final retira el SMS como respaldo, una vez que la mayoría de las cuentas activas ya registraron una llave. Retirar el respaldo demasiado pronto bloquea a gente real; dejarlo para siempre mantiene abierta la puerta que este capítulo explica.</p></div></section>
+<section><h2>Implementar sesiones, JWT y OAuth está en Backend y APIs; las contraseñas para todos, en Protección de datos</h2><div class="prose"><p>Este capítulo explica el lado del atacante y la defensa conceptual; construir el mecanismo de sesiones de una aplicación real, con JWT (<i>JSON Web Token</i>), cookies firmadas y OAuth para iniciar sesión con terceros, está en <a href="https://aaramirez.github.io/backend/11-autenticacion.html" target="_blank" rel="noopener">Backend y APIs</a>. Lo que le toca a cualquier persona, no solo a quien programa (elegir un gestor de contraseñas, activar un segundo factor, reconocer un intento de phishing), es terreno del curso de Protección de datos, <a href="https://aaramirez.github.io/proteccion-de-datos/temario.html" target="_blank" rel="noopener">aún en preparación</a>.</p></div></section>
+<section><h2>La idea clave</h2><div class="prose"><p>La autenticación fuerte está <b>atada al origen</b>: lo que una persona puede escribir, aprobar o reenviar manualmente en un sitio falso, el atacante lo puede reenviar igual a tiempo al sitio real, y por eso un código de un solo uso o un SMS no resisten el <i>phishing</i> en tiempo real. F7 muestra que un hash rápido y sin sal convierte una filtración en las claves mismas: la sal obliga a atacar cada cuenta por separado y el hash lento sube el costo de cada intento. F8 muestra que una sesión sin identificador opaco ni límite de intentos se falsifica o se fuerza sin esfuerzo. Lo que de verdad frena el phishing en tiempo real no es un secreto más largo, sino que el propio navegador compruebe el origen antes de firmar: eso es lo que hace WebAuthn, y por eso una llave de acceso resiste donde un código no puede.</p></div></section>
+<section><h2>Pruébate</h2><div class="quiz"><h3>Pruébate</h3><details><summary>¿Qué diferencia hay entre fuerza bruta y relleno de credenciales?</summary><p>La fuerza bruta prueba muchas claves contra un usuario; el relleno de credenciales prueba pares usuario-clave ya filtrados en otro sitio, apostando a que se reutilizó la contraseña.</p></details><details><summary>Dos hashes MD5 idénticos en una tabla de usuarios revelan que dos personas tienen la misma clave. ¿Qué lo evita y por qué no basta con cambiar de algoritmo?</summary><p>Una sal distinta por usuario: con sal, dos claves iguales producen hashes distintos. Cambiar de algoritmo sin sal no lo evita, porque el problema es la falta de un valor aleatorio por cuenta, no la velocidad del hash.</p></details><details><summary>La cookie de sesión vulnerable de la tienda es <code>base64(id)</code>. ¿Por qué no basta con cifrarla en vez de hacerla opaca y firmada?</summary><p>Porque lo importante no es ocultar el id sino que el valor no sea algo que el atacante pueda calcular o adivinar; un identificador al azar que el servidor relaciona con el usuario no depende de mantener una clave de cifrado a salvo en el cliente.</p></details><details><summary>Un atacante con la clave de alguien activa fatiga de notificaciones. ¿Qué está atacando y qué lo frena?</summary><p>Ataca la paciencia de la persona que debe aprobar la notificación del segundo factor. Lo frena exigir un código que se muestra en el propio dispositivo que aprueba (no solo un botón «aprobar»), limitar cuántas solicitudes seguidas se permiten y alertar al equipo de seguridad ante una ráfaga.</p></details><details><summary>¿Por qué un código de un solo uso de 30 segundos no detiene un sitio de <i>phishing</i> en tiempo real?</summary><p>Porque el sitio falso lo reenvía a la tienda real dentro de esos 30 segundos: el código era válido, solo que se lo entregó la víctima al atacante en vez de a la tienda.</p></details><details><summary>¿Qué comprueba el navegador antes de firmar con una llave de acceso, y por qué eso no depende de que la persona note la URL?</summary><p>Comprueba el origen de la página contra el identificador de la parte confiable con el que se registró la llave; es una comprobación automática del navegador, no algo que la persona deba notar o verificar a simple vista.</p></details></div></section>
+<section><h2>Para investigar</h2><div class="investiga"><h3>Para investigar</h3><p class="hint">Estas preguntas no se responden en el capítulo: búscalas por tu cuenta.</p><ol><li>¿Qué es el enlace de canal (<i>channel binding</i>) de TLS (<i>Transport Layer Security</i>) y en qué se diferencia del enlace del nombre del verificador como forma de resistir el <i>phishing</i>?<small>Pista: busca «<a href="https://www.rfc-editor.org/rfc/rfc9266" target="_blank" rel="noopener">RFC 9266</a> channel bindings TLS 1.3».</small></li><li>¿Cómo calcula un código TOTP su valor a partir de la hora y el secreto compartido, y por qué un pequeño desfase de reloj entre el servidor y el teléfono todavía funciona?<small>Pista: busca «<a href="https://www.rfc-editor.org/rfc/rfc6238" target="_blank" rel="noopener">RFC 6238</a> TOTP ventana de tiempo».</small></li><li>¿Qué es una pimienta (<i>pepper</i>) en el almacenamiento de contraseñas y en qué se diferencia de la sal?<small>Pista: busca «OWASP password storage pepper».</small></li><li>Si una persona pierde el dispositivo con su llave de acceso, ¿cómo se recupera la cuenta sin abrir una puerta tan débil como una contraseña?<small>Pista: busca «passkeys account recovery best practices».</small></li><li>¿Cómo evitan los gestores de contraseñas que una herramienta de <i>phishing</i> en tiempo real capture el relleno automático, y qué papel juega el origen al autocompletar?<small>Pista: busca «password manager origin-bound autofill phishing».</small></li></ol></div></section>
+<section><h2>Para saber más</h2><div class="vids"><span>Para saber más</span><a class="vid" href="https://doi.org/10.6028/NIST.SP.800-63b-4" target="_blank" rel="noopener">NIST SP 800-63B-4: Digital Identity Guidelines, Authentication and Authenticator Management (julio de 2025) <small>la guía vigente sobre contraseñas, sesiones y niveles de garantía, en inglés</small></a><a class="vid" href="https://www.w3.org/TR/webauthn-3/" target="_blank" rel="noopener">Web Authentication (WebAuthn) Level 3 — W3C Recommendation <small>la especificación completa del protocolo, en inglés</small></a><a class="vid" href="https://passkeys.dev/" target="_blank" rel="noopener">passkeys.dev <small>guía práctica de llaves de acceso para quien va a implementarlas, en inglés</small></a><a class="vid" href="https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html" target="_blank" rel="noopener">Hoja de la OWASP sobre almacenamiento de contraseñas <small>parámetros recomendados para Argon2id, scrypt, bcrypt y PBKDF2, en inglés</small></a><a class="vid" href="https://cheatsheetseries.owasp.org/cheatsheets/Credential_Stuffing_Prevention_Cheat_Sheet.html" target="_blank" rel="noopener">Hoja de la OWASP sobre prevención del relleno de credenciales <small>defensas en capas contra este ataque, en inglés</small></a><a class="vid" href="https://gist.github.com/Chick3nman/32e662a5bb63bc4f51b847bb422222fd" target="_blank" rel="noopener">Benchmark público de hashcat 6.2.6 en una RTX 4090 <small>las velocidades usadas en este capítulo, en inglés</small></a></div></section>
+<label class="got"><input type="checkbox" id="got"> Lo tengo claro</label>
+<nav class="pager" id="pager" aria-label="Capítulo anterior y siguiente"></nav>
+</main>
+</div>
+<footer><span>Generado, editado y curado por <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">Alexander A. Ramírez M.</a></span><span>El contenido se comparte bajo la licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0, Atribución/Reconocimiento-CompartirIgual 4.0 Internacional</a>.</span><span>© 2002–<span data-anio>2026</span> Alexander A. Ramírez M. · <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">LinkedIn</a> · <a href="https://github.com/aaramirez" target="_blank" rel="noopener">GitHub</a></span><script>document.querySelectorAll('[data-anio]').forEach(function (e) { e.textContent = new Date().getFullYear(); });</script></footer>
+</div>
+<script src="assets/lab.js"></script>
+<script>
+(function(){
+const raiz=document.querySelector('[id="08-lab-1"]');
+const $=s=>raiz.querySelector(s);
+function md5(str){
+  const b=new TextEncoder().encode(str);
+  const K=new Int32Array(64),S=[7,12,17,22,7,12,17,22,7,12,17,22,7,12,17,22,5,9,14,20,5,9,14,20,5,9,14,20,5,9,14,20,4,11,16,23,4,11,16,23,4,11,16,23,4,11,16,23,6,10,15,21,6,10,15,21,6,10,15,21,6,10,15,21];
+  for(let i=0;i<64;i++)K[i]=Math.floor(Math.abs(Math.sin(i+1))*4294967296)|0;
+  const n=b.length,total=((n+8)>>6)+1<<6;
+  const m=new Uint8Array(total);m.set(b);m[n]=0x80;
+  const dv=new DataView(m.buffer);dv.setUint32(total-8,(n*8)>>>0,true);dv.setUint32(total-4,Math.floor(n*8/4294967296),true);
+  let a0=0x67452301|0,b0=0xefcdab89|0,c0=0x98badcfe|0,d0=0x10325476|0;
+  for(let o=0;o<total;o+=64){
+    let A=a0,B=b0,C=c0,D=d0;
+    for(let i=0;i<64;i++){
+      let F,g;
+      if(i<16){F=(B&C)|(~B&D);g=i;}
+      else if(i<32){F=(D&B)|(~D&C);g=(5*i+1)&15;}
+      else if(i<48){F=B^C^D;g=(3*i+5)&15;}
+      else{F=C^(B|~D);g=(7*i)&15;}
+      F=(F+A+K[i]+dv.getUint32(o+g*4,true))|0;
+      A=D;D=C;C=B;B=(B+((F<<S[i])|(F>>>(32-S[i]))))|0;
+    }
+    a0=(a0+A)|0;b0=(b0+B)|0;c0=(c0+C)|0;d0=(d0+D)|0;
+  }
+  const out=new Uint8Array(16),ov=new DataView(out.buffer);
+  ov.setInt32(0,a0,true);ov.setInt32(4,b0,true);ov.setInt32(8,c0,true);ov.setInt32(12,d0,true);
+  return Array.from(out).map(x=>x.toString(16).padStart(2,'0')).join('');
+}
+
+
+const USU=[["admin","0192023a7bbd73250516f069df18b500"],["soporte","4ec38c46ab13df45b8c5322cd4869fd4"],["renata.ortiz","216c1377697416eec1a8b52224c94966"],["martina.garcia","e6cec1f3c4141992ce397786f9e3b2b9"],["cliente.3001","e10adc3949ba59abbe56e057f20f883e"],["cliente.3002","5f4dcc3b5aa765d61d8327deb882cf99"],["cliente.3003","d8578edf8458ce06fbc5bb76a58c5ca4"],["cliente.3004","f25a2fc72690b780b2a14e140ef6a9e0"],["cliente.3005","8621ffdbc5698829397d97767ac13db3"],["cliente.3006","05bc92351509d7ed1505a9aee349b26a"],["cliente.3007","24abb82024c1a54c613cb0829c0d6988"],["cliente.3008","805da61981feaa93404455e51c15968c"]];
+const COMUNES=["123456","password","12345678","qwerty","abc123","monkey","letmein","dragon","111111","baseball","iloveyou","trustno1","sunshine","master","welcome","shadow","football","admin123","admin","1234567","princess","123123","mustang","superman","batman"];
+const BASES=["soporte","bloques","tienda","verano","clave","cliente","invierno","primavera","amor","futbol","casa","familia","gatito","ecuador","quito"];
+const DICC=COMUNES.concat(BASES);
+const N_REAL=14344391,VAR=72,N_REGLAS=N_REAL*VAR,N_FB=Math.pow(95,8);
+const VEL={md5:164.1e9,sha:21975.5e6,bcrypt:184.0e3/128,pbkdf2:8865.7e3*999/600000};
+const NOMBRE={md5:'MD5',sha:'SHA-256',bcrypt:'bcrypt (costo 12)',pbkdf2:'PBKDF2 (600.000)'};
+const OBJ={};USU.forEach(u=>{OBJ[u[1]]=u[0];});
+let etapa=0;let caidas={};/* usuario -> {clave, etapa} */
+function* variantes(w){
+  const suf=[''];for(let d=0;d<10;d++)suf.push(String(d));for(let a=2020;a<=2026;a++)suf.push(String(a));suf.push('!');
+  for(let a=2020;a<=2026;a++)suf.push(a+'!');for(let d=0;d<10;d++)suf.push(d+'!');
+  const cap=w.charAt(0).toUpperCase()+w.slice(1);
+  for(const f of [w,cap])for(const s of suf)yield f+s;
+}
+function ataca(e){
+  const cand=[];
+  if(e===1)DICC.forEach(w=>cand.push(w));
+  if(e===2)DICC.forEach(w=>{for(const v of variantes(w))cand.push(v);});
+  let probados=0;
+  cand.forEach(c=>{probados++;const h=md5(c);if(OBJ[h]&&!caidas[OBJ[h]])caidas[OBJ[h]]={clave:c,etapa:e};});
+  return probados;
+}
+function fmt(s){
+  if(s<0.001)return 'menos de 1 ms';
+  if(s<1)return (s*1000).toFixed(0)+' ms';
+  if(s<60)return s.toFixed(1)+' s';
+  if(s<3600)return (s/60).toFixed(1)+' min';
+  if(s<86400)return (s/3600).toFixed(1)+' h';
+  if(s<86400*365)return (s/86400).toFixed(1)+' días';
+  const a=s/(86400*365);return a>1e6?(a/1e6).toFixed(1)+' millones de años':a.toLocaleString('es',{maximumFractionDigits:0})+' años';
+}
+function costo(cand){
+  const alg=$('#c8l1-alg').value,sal=$('#c8l1-sal').value==='si';
+  return cand*(sal?12:1)/VEL[alg];
+}
+function pinta(){
+  const alg=$('#c8l1-alg').value,sal=$('#c8l1-sal').value==='si',pres=+$('#c8l1-pres').value;
+  const t=$('#c8l1-tbl');t.textContent='';
+  const h=document.createElement('tr');['usuario','hash','clave recuperada'].forEach(x=>{const th=document.createElement('th');th.textContent=x;h.appendChild(th);});t.appendChild(h);
+  let n=0,e1=0,e2=0;
+  USU.forEach(u=>{
+    const tr=document.createElement('tr');const c=caidas[u[0]];
+    const tdU=document.createElement('td');tdU.textContent=u[0];tr.appendChild(tdU);
+    const tdH=document.createElement('td');tdH.textContent=alg==='md5'?u[1].slice(0,16)+'…':'(hash con su propia sal)';tr.appendChild(tdH);
+    const tdP=document.createElement('td');tdP.className='p';
+    if(c){tdP.textContent=c.clave+(c.etapa===1?'  · diccionario':'  · reglas');tr.className='c'+c.etapa;n++;if(c.etapa===1)e1++;else e2++;}
+    else if(etapa>=2)tdP.textContent='resiste';
+    else tdP.textContent='…';
+    if(!c&&etapa>=2)tr.className='r';
+    tr.appendChild(tdP);t.appendChild(tr);
+  });
+  const tt=$('#c8l1-tiempos');tt.textContent='';
+  [['Diccionario de 14,3 millones',N_REAL],['Diccionario + 72 reglas por palabra (1.030 millones)',N_REGLAS],['Fuerza bruta: todas las claves de 8 caracteres (95^8)',N_FB]].forEach((x,i)=>{
+    const s=costo(x[1]);const p=document.createElement('p');p.className='c8l1-et';
+    const b=document.createElement('b');b.textContent=x[0]+': ';p.appendChild(b);p.appendChild(document.createTextNode(fmt(s)+' · '));
+    const k=document.createElement('span');k.className=s<=pres?'ok':'no';k.textContent=s<=pres?'cabe en el presupuesto':'no cabe en el presupuesto';p.appendChild(k);tt.appendChild(p);
+    const bar=document.createElement('div');bar.className='c8l1-barra';const i1=document.createElement('i');i1.className=s<=pres?'c':'a';i1.style.width=Math.max(1,Math.min(100,Math.round(100*s/Math.max(s,pres))))+'%';bar.appendChild(i1);tt.appendChild(bar);
+  });
+  const o=$('#c8l1-out');o.textContent='';const sp=document.createElement('span');
+  const base='Con '+NOMBRE[alg]+(sal?' y sal por usuario':' sin sal')+' y un presupuesto de '+fmt(pres)+': ';
+  if(etapa===0)sp.textContent='Pulsa «Paso 1». Los hashes de MD5 de la tabla son los reales de la tienda; el laboratorio los compara con los MD5 de cada palabra de una lista corta.';
+  else{
+    const c1=costo(N_REAL)<=pres,c2=costo(N_REGLAS)<=pres;
+    const vistos=Object.keys(caidas).filter(k=>true).length;
+    let txt='Caen '+n+' de 12';
+    if(etapa>=1)txt+=' ('+e1+' con el diccionario'+(etapa>=2?', '+e2+' más con las reglas':'')+')';
+    txt+='. ';
+    if(etapa>=3)txt+='Quedan 2 que ninguna etapa rompe: «clave-de-ejemplo» (16 caracteres, no es una palabra de la lista) y una clave al azar de 12 caracteres; la fuerza bruta de 8 caracteres no las alcanza por más que el hash sea rápido. ';
+    if(alg==='md5')txt+='Con MD5 sin sal, cada etapa dura menos de un segundo en una sola tarjeta: la filtración equivale a tener las claves. ';
+    else txt+=(c1?'El diccionario cabe en el presupuesto. ':'El diccionario no cabe en el presupuesto. ')+(c2?'Las reglas también. ':'Las reglas no caben: ')+(!c2?'el hash lento y la sal compraron tiempo, no inmunidad; una clave débil igual cae si el atacante espera.':'');
+    sp.textContent=txt;
+  }
+  o.appendChild(sp);
+}
+function paso(e){
+  if(e>etapa+1&&e!==3){}
+  if(e===1||e===2)ataca(e);
+  etapa=Math.max(etapa,e);
+  pinta();
+}
+$('#c8l1-e1').addEventListener('click',()=>paso(1));
+$('#c8l1-e2').addEventListener('click',()=>{if(etapa<1)ataca(1);etapa=Math.max(etapa,1);paso(2);});
+$('#c8l1-e3').addEventListener('click',()=>{if(etapa<1)ataca(1);if(etapa<2)ataca(2);etapa=Math.max(etapa,2);paso(3);});
+$('#c8l1-rs').addEventListener('click',()=>{etapa=0;caidas={};pinta();});
+['c8l1-alg','c8l1-sal','c8l1-pres'].forEach(i=>$('#'+i).addEventListener('change',pinta));
+pinta();
+})();
+</script>
+<script>
+(function(){
+const raiz=document.querySelector('[id="08-lab-2"]');
+const $=s=>raiz.querySelector(s);
+const NS='http://www.w3.org/2000/svg';
+const X={V:100,F:380,R:660};
+function guion(sitio,met,resp){
+  const P=[];
+  const add=(de,a,t,k,gana,det)=>P.push({de:de,a:a,t:t,k:k||'',gana:gana||'',det:det||t});
+  if(sitio==='real'){
+    add('V','R','abre https://tienda-ejemplo.example/login','');
+    add('V','R','usuario y clave','');
+    if(met==='codigo'){add('R','V','pide el código de un solo uso','d');add('V','R','código 482913','');}
+    if(met==='llave'){add('R','V','desafío al azar (WebAuthn)','d');add('V','R','firma con la llave, ligada al origen real','');}
+    add('R','V','Set-Cookie: sesion=… (la sesión es de ella)','g d','');
+    return {P:P,fin:'real'};
+  }
+  add('V','F','abre el enlace del correo (el sitio falso)','');
+  add('F','R','pide la página de entrada y la copia','w');
+  add('V','F','escribe usuario y clave','','clave');
+  add('F','R','reenvía usuario y clave','w');
+  if(met==='clave'){add('R','F','Set-Cookie: sesion=… (la sesión llega al atacante)','w d','sesion');return {P:P,fin:'entra'};}
+  if(met==='codigo'){
+    add('R','F','pide el código de un solo uso','d');
+    add('F','V','muestra «escribe tu código»','w d');
+    add('V','F','escribe 482913','','codigo');
+    add('F','R','reenvía 482913 dentro de los 30 s','w');
+    add('R','F','Set-Cookie: sesion=… (la sesión llega al atacante)','w d','sesion');
+    return {P:P,fin:'entra'};
+  }
+  add('R','F','desafío al azar (WebAuthn)','d');
+  add('F','V','pide firmar con la llave de acceso','w d');
+  add('V','V','el navegador ve el origen www.tienda-ejemplo.example: no hay ninguna llave para ese sitio, no firma','g');
+  if(resp==='si'){
+    add('F','V','«¿No tienes la llave? Usar otro método»: código','w d');
+    add('V','F','escribe 482913','','codigo');
+    add('F','R','reenvía 482913 dentro de los 30 s','w');
+    add('R','F','Set-Cookie: sesion=… (la sesión llega al atacante)','w d','sesion');
+    return {P:P,fin:'entra'};
+  }
+  return {P:P,fin:'frena'};
+}
+let G,k=0;
+function el(n,a,t){const e=document.createElementNS(NS,n);for(const x in a)e.setAttribute(x,a[x]);if(t!==undefined)e.textContent=t;return e;}
+function pinta(){
+  const sitio=$('#c8l2-sitio').value;
+  const svg=$('#c8l2-svg');svg.textContent='';
+  const H=90+G.P.length*44;svg.setAttribute('viewBox','0 0 760 '+H);
+  const nom={V:['Víctima',''],F:[sitio==='falso'?'Sitio falso':'(sin intermediario)',sitio==='falso'?'www.tienda-ejemplo.example':''],R:['Tienda real','tienda-ejemplo.example']};
+  ['V','F','R'].forEach(c=>{
+    const off=c==='F'&&sitio==='real';
+    svg.appendChild(el('rect',{x:X[c]-90,y:8,width:180,height:44,rx:8,class:'c8l2-part'+(c==='F'&&sitio==='falso'?' w':'')+(off?' off':'')}));
+    svg.appendChild(el('text',{x:X[c],y:28,'text-anchor':'middle',class:'c8l2-tx'},nom[c][0]));
+    svg.appendChild(el('text',{x:X[c],y:43,'text-anchor':'middle',class:'c8l2-ts'},nom[c][1]));
+    svg.appendChild(el('line',{x1:X[c],y1:54,x2:X[c],y2:H-8,class:'c8l2-vida'}));
+  });
+  for(let i=0;i<k;i++){
+    const p=G.P[i];const y=84+i*44;
+    const cls='c8l2-f '+(p.k.indexOf('w')>=0?'w ':'')+(p.k.indexOf('g')>=0?'g ':'')+(p.k.indexOf('d')>=0?'d':'');
+    if(p.de===p.a){
+      svg.appendChild(el('path',{d:'M'+(X[p.de]+3)+' '+(y-6)+' h60 v22 h-60',class:cls,fill:'none'}));
+      const t=el('text',{x:X[p.de]+70,y:y+6,class:'c8l2-ts'},'no firma: no hay llave para este origen');svg.appendChild(t);
+      svg.appendChild(el('text',{x:X[p.de]+70,y:y+19,class:'c8l2-ts'},'(el navegador comprueba el origen)'));
+    }else{
+      const dir=X[p.a]>X[p.de]?1:-1;
+      svg.appendChild(el('line',{x1:X[p.de]+3*dir,y1:y+8,x2:X[p.a]-6*dir,y2:y+8,class:cls}));
+      svg.appendChild(el('polygon',{points:(X[p.a]-dir)+','+(y+8)+' '+(X[p.a]-dir*9)+','+(y+3)+' '+(X[p.a]-dir*9)+','+(y+13),fill:p.k.indexOf('w')>=0?'var(--warm)':p.k.indexOf('g')>=0?'var(--good)':'var(--muted)'}));
+      svg.appendChild(el('text',{x:(X[p.de]+X[p.a])/2,y:y-3,'text-anchor':'middle',class:'c8l2-ts'},p.t));
+    }
+    svg.appendChild(el('circle',{cx:Math.min(X[p.de],X[p.a])+(p.de===p.a?-14:16),cy:y+8,r:9,class:'c8l2-n'}));
+    svg.appendChild(el('text',{x:Math.min(X[p.de],X[p.a])+(p.de===p.a?-14:16),y:y+12,'text-anchor':'middle',class:'c8l2-nt'},String(i+1)));
+  }
+  const sabe=$('#c8l2-sabe');sabe.textContent='';
+  const ganado=G.P.slice(0,k).map(p=>p.gana).filter(Boolean);
+  [['clave','La clave de la víctima'],['codigo','Un código de un solo uso válido'],['sesion','La cookie de sesión (entra como ella)']].forEach(x=>{
+    const li=document.createElement('li');const si=ganado.indexOf(x[0])>=0;li.className=si?'si':'no';li.textContent=(si?'✔ ':'· ')+x[1];sabe.appendChild(li);});
+  const log=$('#c8l2-log');log.textContent='';
+  for(let i=k-1;i>=0;i--){const li=document.createElement('li');li.textContent=(i+1)+'. '+G.P[i].det;log.appendChild(li);}
+  if(!k){const li=document.createElement('li');li.className='no';li.textContent='Pulsa «Paso».';log.appendChild(li);}
+  const out=$('#c8l2-out');out.textContent='';const sp=document.createElement('span');
+  if(k<G.P.length)sp.textContent='Paso '+k+' de '+G.P.length+'. '+(k?'':'Elige el sitio y el método, y avanza.');
+  else if(G.fin==='real')sp.textContent='En la tienda real todo funciona como debe: la sesión es de la persona que se autenticó.';
+  else if(G.fin==='entra')sp.textContent='El atacante entró. '+($('#c8l2-met').value==='clave'?'La clave sola no resiste ni una filtración ni un phishing.':$('#c8l2-met').value==='codigo'?'El código era correcto y fue válido durante 30 segundos: lo que una persona puede teclear en un sitio falso, el atacante lo puede reenviar a la tienda real. El segundo factor mejoró el robo masivo de claves, no el phishing en tiempo real.':'La llave de acceso era fuerte, pero la tienda ofrecía un método de respaldo débil y el sitio falso pidió ese: el atacante elige el eslabón más débil.');
+  else sp.textContent='El atacante tiene la clave, pero no la sesión. La llave de acceso está ligada al origen: el navegador no la usó para www.tienda-ejemplo.example, y no hay nada que la víctima pueda teclear ni aprobar por error. Esa es la resistencia al phishing de WebAuthn.';
+  out.appendChild(sp);
+  $('#c8l2-paso').disabled=k>=G.P.length;
+}
+function nuevo(){G=guion($('#c8l2-sitio').value,$('#c8l2-met').value,$('#c8l2-resp').value);k=0;pinta();}
+$('#c8l2-paso').addEventListener('click',()=>{if(k<G.P.length){k++;pinta();}});
+$('#c8l2-todo').addEventListener('click',()=>{k=G.P.length;pinta();});
+$('#c8l2-rs').addEventListener('click',nuevo);
+['c8l2-sitio','c8l2-met','c8l2-resp'].forEach(i=>$('#'+i).addEventListener('change',nuevo));
+nuevo();
+})();
+</script>
+</body>
+</html>

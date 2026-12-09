@@ -1,0 +1,421 @@
+<!doctype html>
+<html lang="es">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-KX76XF8R');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Explotación · Seguridad informática · Seguridad informática</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Vulnerabilidades, ataques y defensas en el software, la web, las redes y los sistemas: modelo de amenazas, errores de memoria y su explotación, inyección, autenticación, privilegios, cadena de suministro, *fuzzing* y respuesta a incidentes.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400;1,8..60,600&display=swap">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KX76XF8R"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<div class="wrap" data-page="explotacion">
+<header class="topbar"><a class="brand" href="index.html">Seguridad <b>informática</b></a><span class="eyebrow">Curso visual e interactivo · Computación</span><a class="al-sitio" href="https://aaramirez.github.io/">← Todos los cursos</a></header>
+<div class="layout">
+<nav class="toc" id="toc" aria-label="Ruta de aprendizaje"></nav>
+<main>
+<header class="page-head"><span class="num">CAPÍTULO 04 DE 14</span><h1>De la falla al control: explotación</h1><p class="lede">El capítulo anterior terminó con un hallazgo incómodo: basta con 40 bytes de relleno y una dirección para que `etiqueta.c` salte a donde el atacante decida. Ahí apareció `abrir_bodega`, una función que ya existía en el binario, lista para ser llamada. Pero no siempre hay una función así de conveniente esperando. Este capítulo recorre lo que hace un atacante cuando tiene que construirse su propio destino: inyectar su propio código, reutilizar el que ya está en el programa o en sus bibliotecas, y encadenar fragmentos diminutos de instrucciones hasta que, juntos, hacen cualquier cosa que quiera.</p></header>
+<p class="aviso-curado" role="note">El material de Computación está en proceso de curado: puede tener errores.</p>
+<section><h2>El objetivo del atacante: desviar el flujo de control</h2><div class="prose"><p>El <a href="03-errores-de-memoria.html">capítulo anterior</a> mostró que un desbordamiento de búfer en la pila puede sobrescribir la dirección de retorno de una función. Ahora toca preguntar qué gana de verdad un atacante con eso, y la respuesta tiene un nombre preciso.</p></div><div class="enunciado enunciado-definicion" id="c4-flujo"><p class="enunciado-t"><b>Definición 4.1</b> <span class="nombre">(secuestro del flujo de control)</span></p><p>El <b>flujo de control</b> (<i>control flow</i>) de un programa es la secuencia de instrucciones que en verdad se ejecutan, que no siempre coincide con el orden en que están escritas en el archivo: los saltos, las llamadas y los retornos la desvían todo el tiempo, de forma legítima. <b>Secuestrar el flujo de control</b> (<i>control-flow hijacking</i>) es lograr que el procesador salte a una dirección que el programador nunca puso ahí, eligiendo esa dirección el atacante.</p></div><div class="prose"><p>Un programa normal salta solo a direcciones que su propio código, compilado, ya decidió: el cuerpo de una función, el destino de un <code>if</code>, la siguiente iteración de un bucle. Cada uno de esos saltos sale de un valor que el compilador fijó de antemano o que calculó con datos que el programa valida. El desbordamiento de pila ataca justo el único salto que depende, al cien por ciento, de un dato que vive en memoria donde el programa escribe: la dirección de retorno, que el procesador toma de la pila sin volver a comprobar nada. Si el atacante controla qué hay ahí, controla a qué dirección salta el procesador cuando la función actual termina.</p></div><figure class="fig fig-esquema" id="04-diagrama-1"><div class="lienzo"><svg viewBox="0 0 860 340" style="min-width:620px" role="img" aria-label="Flujo normal frente a flujo secuestrado. A la izquierda, main llama a imprimir_etiqueta, que al terminar vuelve exactamente a la instrucción siguiente al call, en main. A la derecha, el mismo binario con la dirección de retorno pisada: imprimir_etiqueta termina igual, con la misma instrucción ret, pero esta vez salta a una dirección que el atacante escribió en la pila con el desbordamiento. El procesador no distingue un caso del otro: en los dos ejecuta un ret y salta a lo que está en la pila." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f4d1-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker><marker id="f4d1-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">FLUJO NORMAL FRENTE A FLUJO SECUESTRADO</text>
+<text x="200" y="48" class="t t-s t-b" text-anchor="middle">flujo normal</text>
+<text x="650" y="48" class="t t-s t-b" text-anchor="middle">flujo secuestrado</text>
+<line x1="420" y1="40" x2="420" y2="320" class="ln ln-d"/>
+<rect x="100" y="64" width="200" height="34" class="caja"/>
+<text x="200" y="86" class="t t-s t-b" text-anchor="middle">main</text>
+<path d="M200 98 L200 150" class="ln" marker-end="url(#f4d1-m)"/>
+<text x="235" y="128" class="t t-xs t-m" text-anchor="start">call imprimir_etiqueta</text>
+<rect x="100" y="152" width="200" height="34" class="caja"/>
+<text x="200" y="174" class="t t-s t-b" text-anchor="middle">imprimir_etiqueta</text>
+<text x="200" y="210" class="t t-xs t-m" text-anchor="middle">ret: saca de la pila la dirección</text>
+<text x="200" y="226" class="t t-xs t-m" text-anchor="middle">que call dejó ahí</text>
+<path d="M200 186 Q140 240 200 282" style="fill:none;stroke:var(--muted)" marker-end="url(#f4d1-m)"/>
+<rect x="100" y="284" width="200" height="34" style="fill:var(--good-soft,#dff3ea);stroke:var(--good)"/>
+<text x="200" y="306" class="t t-s t-b" text-anchor="middle" style="fill:var(--good)">0x401235, dentro de main</text>
+<rect x="550" y="64" width="200" height="34" class="caja"/>
+<text x="650" y="86" class="t t-s t-b" text-anchor="middle">main</text>
+<path d="M650 98 L650 150" class="ln" marker-end="url(#f4d1-m)"/>
+<text x="685" y="128" class="t t-xs t-m" text-anchor="start">call imprimir_etiqueta</text>
+<rect x="550" y="152" width="200" height="34" class="caja"/>
+<text x="650" y="174" class="t t-s t-b" text-anchor="middle">imprimir_etiqueta</text>
+<text x="650" y="210" class="t t-xs" text-anchor="middle" style="fill:var(--warm)">el desbordamiento pisó</text>
+<text x="650" y="226" class="t t-xs" text-anchor="middle" style="fill:var(--warm)">lo que call había dejado</text>
+<path d="M650 186 Q590 240 650 282" style="fill:none;stroke:var(--warm);stroke-width:2.4" marker-end="url(#f4d1-w)"/>
+<rect x="550" y="284" width="200" height="34" style="fill:var(--card);stroke:var(--warm);stroke-width:3"/>
+<text x="650" y="306" class="t t-s t-b" text-anchor="middle" style="fill:var(--warm)">dirección elegida por el atacante</text>
+</svg></div><figcaption><b>Flujo normal frente a flujo secuestrado.</b> A la izquierda, el flujo que el programador escribió: <code>main</code> llama a <code>imprimir_etiqueta</code>, que al terminar vuelve exactamente a la instrucción siguiente al <code>call</code>, en <code>main</code>. A la derecha, el mismo binario con la dirección de retorno pisada: <code>imprimir_etiqueta</code> termina igual, con la misma instrucción <code>ret</code>, pero esta vez salta a una dirección que el atacante escribió en la pila con el desbordamiento. El procesador no distingue un caso del otro: en los dos ejecuta un <code>ret</code> y salta a lo que está en la pila.</figcaption></figure><div class="prose"><p>El capítulo anterior ya usó la forma más simple de este ataque, llamada <b>ret2win</b>: el binario tiene, en alguna parte, una función que hace algo que el atacante quiere (<code>abrir_bodega</code>, que en la tienda real nunca se llama desde ningún camino legítimo) y basta con apuntar la dirección de retorno ahí. Es el caso de laboratorio, pensado para enseñar el mecanismo con el mínimo de piezas. Casi ningún programa real tiene una función «ábreme la bodega» esperando. Lo que sí tiene casi cualquier programa es procesador, memoria y una biblioteca estándar cargada en ella: con eso alcanza, y el resto del capítulo muestra cómo.</p></div></section>
+<section><h2>Inyectar código: <i>shellcode</i> y el trineo de NOP</h2><div class="prose"><p>La idea más directa, históricamente la primera que se usó en los años noventa, es no limitarse a saltar dentro del programa que ya existe: <b>escribir instrucciones propias</b> en la memoria del proceso y saltar ahí.</p></div><div class="enunciado enunciado-definicion" id="c4-shellcode"><p class="enunciado-t"><b>Definición 4.2</b> <span class="nombre">(shellcode)</span></p><p>Un <b>shellcode</b> es un fragmento pequeño de código máquina, escrito a mano o generado con una herramienta, que un exploit inyecta en la memoria del proceso atacado para que el procesador lo ejecute. El nombre viene de su objetivo clásico: abrir un intérprete de comandos (<i>shell</i>) con los privilegios del proceso atacado, aunque un shellcode puede hacer cualquier otra cosa (abrir un archivo, conectarse a una red, modificar un permiso).</p></div><div class="prose"><p>Si el búfer que se desborda es lo bastante grande, el atacante puede meter el shellcode <b>dentro del propio búfer</b>, junto con el relleno y la dirección de retorno: el truco es que esa dirección de retorno, en vez de apuntar a una función existente, apunta a un lugar <b>dentro de la pila</b>, donde está el shellcode recién escrito. El problema práctico es que el atacante casi nunca sabe la dirección exacta donde va a caer su búfer, porque depende de detalles del entorno (el tamaño de las variables de entorno, la versión exacta del binario). Para no fallar por un byte, se usa un <b>trineo de NOP</b> (<i>NOP sled</i>): una fila larga de instrucciones <code>NOP</code> («no operación», que no hacen nada salvo avanzar al byte siguiente) colocada justo antes del shellcode. Si la dirección de retorno cae en cualquier punto dentro del trineo, el procesador se desliza por los <code>NOP</code> hasta llegar al shellcode real: el trineo convierte un salto que tiene que acertar un byte exacto en un salto que acierta con acertar <b>cualquier punto</b> de un rango de cientos de bytes.</p></div><figure class="fig fig-esquema" id="04-diagrama-2"><div class="lienzo"><svg viewBox="0 0 860 240" style="min-width:620px" role="img" aria-label="Un búfer con trineo de NOP. El búfer extendido del laboratorio, de 200 bytes: primero el relleno hasta la dirección de retorno, luego un tramo largo de instrucciones NOP, luego el shellcode al final del búfer, y la dirección de retorno apuntando a un punto dentro del trineo, no al principio exacto del shellcode. El procesador, al saltar a cualquier NOP del trineo, avanza instrucción por instrucción hasta entrar al shellcode." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f4d2-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">BÚFER DE 200 BYTES CON TRINEO DE NOP</text>
+<rect x="40" y="50" width="140" height="60" style="fill:var(--line);opacity:.5;stroke:var(--muted)"/>
+<text x="110" y="76" class="t t-s t-b" text-anchor="middle">relleno</text>
+<text x="110" y="94" class="t t-xs t-m" text-anchor="middle">40 bytes</text>
+<rect x="180" y="50" width="420" height="60" style="fill:var(--paper);stroke:var(--muted);stroke-dasharray:3 3"/>
+<text x="390" y="76" class="t t-s t-b" text-anchor="middle">trineo de NOP</text>
+<text x="390" y="94" class="t t-xs t-m" text-anchor="middle">hasta 130 bytes: NOP NOP NOP…</text>
+<rect x="600" y="50" width="180" height="60" style="fill:var(--card);stroke:var(--warm);stroke-width:2.4"/>
+<text x="690" y="76" class="t t-s t-b" text-anchor="middle" style="fill:var(--warm)">shellcode</text>
+<text x="690" y="94" class="t t-xs" text-anchor="middle" style="fill:var(--warm)">24 bytes, al final</text>
+<path d="M330 50 L330 160" style="fill:none;stroke:var(--warm);stroke-width:2.4" marker-end="url(#f4d2-w)"/>
+<rect x="296" y="160" width="68" height="28" style="fill:var(--card);stroke:var(--warm);stroke-width:3"/>
+<text x="330" y="180" class="t t-xs t-b" text-anchor="middle" style="fill:var(--warm)">retorno</text>
+<text x="330" y="208" class="t t-xs t-m" text-anchor="middle">apunta a un punto cualquiera dentro del trineo</text>
+<path d="M330 162 L600 80" style="fill:none;stroke:var(--muted);stroke-dasharray:2 4" marker-end="url(#f4d2-w)"/>
+<text x="500" y="224" class="t t-xs t-m" text-anchor="middle">el procesador se desliza por los NOP hasta entrar al shellcode</text>
+</svg></div><figcaption><b>Un búfer con trineo de NOP.</b> El búfer extendido del laboratorio, de 200 bytes, dibujado como una fila: primero el relleno hasta la dirección de retorno (<code>--line</code>), luego un tramo largo de instrucciones <code>NOP</code> (gris claro), luego el shellcode (<code>--warm</code>) al final del búfer, y la dirección de retorno (borde <code>--warm</code>) apuntando a un punto <i>dentro</i> del trineo, no al principio exacto del shellcode. Una flecha muestra cómo el procesador, al saltar a cualquier <code>NOP</code> del trineo, avanza instrucción por instrucción hasta entrar al shellcode.</figcaption></figure><div class="lab" id="04-lab-2"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Con y sin trineo de NOP: mueve la dirección de salto dentro del búfer de 200 bytes y mira cuántas veces acierta el exploit</h3></div><p class="hint">El búfer extendido del modelo tiene 200 bytes: 40 de relleno hasta la dirección de retorno, un shellcode de 24 bytes al final y, entre los dos, espacio para un trineo de NOP de hasta 130 bytes (los 8 bytes de la dirección de retorno van aparte y no se cuentan en los 200). Con «Sin trineo» (trineo de 0 bytes) y el deslizador «error de puntería» (cuántos bytes se equivoca la dirección de retorno respecto al inicio exacto del shellcode) en 0, el exploit funciona; con cualquier valor mayor que 0 falla, porque el procesador salta a mitad de una instrucción o a memoria sin sentido. Sube el trineo a 100 bytes y repite: ahora el exploit sigue funcionando con un error de puntería de hasta 100 bytes, porque cualquier punto del trineo conduce igual al shellcode. El panel de la derecha repite el experimento 200 veces con el error de puntería al azar, uniforme entre 0 y un rango que tú eliges (80 bytes por omisión), y muestra cuántas veces acierta: sin trineo, solo los intentos con error exactamente 0 aciertan (con un rango de 80, 1 de cada 81, así que unos 2 ó 3 de los 200); con 100 bytes de trineo, todo error de hasta 80 queda dentro del trineo y acierta siempre, 200 de 200. Sube el rango por encima de 100 y el trineo también empieza a fallar algunas veces.</p><style>
+[id="04-lab-2"] .c4l2-rot{font:700 .7rem var(--f-display);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);display:block;margin:8px 0 4px}
+[id="04-lab-2"] .c4l2-fig{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--card);padding:8px}
+[id="04-lab-2"] .c4l2-fig svg{display:block;width:100%;min-width:560px;height:auto;font-family:var(--f-display)}
+[id="04-lab-2"] .c4l2-fig .t{fill:var(--ink);font-size:12px}
+[id="04-lab-2"] .c4l2-fig .tm{fill:var(--muted);font-size:11px}
+[id="04-lab-2"] .split{align-items:start}
+[id="04-lab-2"] .c4l2-bar{height:28px;border-radius:6px;overflow:hidden;border:1px solid var(--line);background:var(--paper);display:flex}
+[id="04-lab-2"] .c4l2-bar i{display:block;height:100%}
+</style>
+<div class="split">
+<div>
+<span class="c4l2-rot">Un solo intento</span>
+<div class="opciones">
+  <label>Trineo de NOP
+    <select id="c4l2-trineo">
+      <option value="0">Sin trineo (0 bytes)</option>
+      <option value="100" selected>Con trineo de 100 bytes</option>
+    </select>
+  </label>
+  <label>Error de puntería: <output id="c4l2-err-o">0</output> bytes
+    <input type="range" id="c4l2-err" min="0" max="130" step="1" value="0">
+  </label>
+</div>
+<div class="c4l2-fig"><svg id="c4l2-svg" viewBox="0 0 560 150" role="img" aria-label="Búfer de 200 bytes con relleno, trineo y shellcode, y la dirección de retorno marcada según el error de puntería"></svg></div>
+<div class="readout texto" id="c4l2-out" aria-live="polite"><span>Mueve el error de puntería.</span></div>
+</div>
+<div>
+<span class="c4l2-rot">200 intentos con el error al azar</span>
+<div class="opciones">
+  <label>Rango del error al azar: <output id="c4l2-rango-o">80</output> bytes
+    <input type="range" id="c4l2-rango" min="10" max="130" step="5" value="80">
+  </label>
+</div>
+<div class="btns"><button type="button" class="primary" id="c4l2-correr">Repetir 200 veces</button></div>
+<div class="readout" id="c4l2-stat" aria-live="polite">
+  <div>Sin trineo: <output id="c4l2-r0">—</output></div>
+  <div class="c4l2-bar"><i id="c4l2-b0" style="width:0%;background:var(--warm)"></i></div>
+  <div>Con trineo de 100 bytes: <output id="c4l2-r1">—</output></div>
+  <div class="c4l2-bar"><i id="c4l2-b1" style="width:0%;background:var(--good)"></i></div>
+</div>
+</div>
+</div></div><div class="prose"><p>Inyectar código tiene un enemigo directo, que el <a href="05-defensas-del-sistema.html">capítulo 5</a> explica a fondo: la <b>memoria no ejecutable</b> (<i>NX</i>, de <i>No-eXecute</i>, también llamada <i>DEP</i>, <i>data execution prevention</i>, en Windows o <i>W^X</i> en OpenBSD: una página de memoria es escribible o ejecutable, pero nunca las dos cosas). <code>etiqueta.c</code> se compila con <code>-z execstack</code> justamente para desactivar esa defensa y que el laboratorio de shellcode funcione: sin esa bandera, la pila es escribible pero no ejecutable, el procesador se niega a ejecutar lo que el atacante escribió ahí, y el programa recibe una señal de error en vez de correr el shellcode. En un binario moderno, sin <code>-z execstack</code>, inyectar código propio ya no alcanza, y ahí es donde entran las dos técnicas siguientes.</p></div></section>
+<section><h2><i>Return-to-libc</i>: usar el código que ya está</h2><div class="prose"><p>Si la pila no es ejecutable, la salida más simple es no escribir código nuevo: <b>usar el que ya está cargado en memoria</b>. Todo programa en C enlazado dinámicamente carga, al arrancar, la biblioteca estándar de C (<b>libc</b>, o en Linux casi siempre <b>glibc</b>), y esa biblioteca ya tiene, entre cientos de funciones, una muy conveniente para un atacante: <code>system(cadena)</code>, que ejecuta <code>cadena</code> como si se hubiera escrito en una terminal.</p></div><div class="enunciado enunciado-definicion" id="c4-ret2libc"><p class="enunciado-t"><b>Definición 4.3</b> <span class="nombre">(return-to-libc)</span></p><p><b>Return-to-libc</b> (o <i>ret2libc</i>) es una técnica de explotación que, en vez de inyectar código propio, hace que la dirección de retorno apunte a una función que <b>ya existe</b> en una biblioteca cargada por el programa, como <code>system</code>, pasándole los argumentos que el atacante quiere.</p></div><div class="prose"><p>En x86-64 esto exige un paso adicional frente a lo que bastaba en arquitecturas de 32 bits: la convención de llamada de System V pasa el primer argumento entero de una función en el registro <code>rdi</code>, no en la pila. Para que saltar a <code>system</code> haga lo que el atacante quiere, hace falta que <code>rdi</code> contenga, al momento del salto, la dirección de una cadena como <code>"/bin/sh"</code> (que ya existe dentro de la propia libc, porque la biblioteca la usa para sus propios fines internos). Poner un valor en un registro específico antes de saltar a una función ya no es «sobrescribir una dirección y listo»: hace falta una instrucción intermedia que mueva el dato de la pila al registro. Esa necesidad —ejecutar una instrucción pequeña y reutilizable antes del salto final— es exactamente lo que lleva a la técnica de la próxima sección; <i>ret2libc</i> puro, sin ese paso, solo alcanza en una arquitectura donde los argumentos van por la pila (como x86 de 32 bits), y por eso en x86-64 casi siempre aparece ya combinado con uno o dos fragmentos de instrucciones ajenos, en la frontera con la técnica de la próxima sección.</p><p>La ventaja de fondo frente al shellcode es clara: <code>system</code> es código legítimo del programa, en una página marcada como ejecutable desde siempre, así que la memoria no ejecutable no estorba en absoluto. La desventaja es que el atacante necesita conocer <b>la dirección exacta</b> donde libc quedó cargada en esa ejecución del programa, y esa dirección cambia con cada arranque en un sistema con aleatorización (el tema de la próxima sección y del capítulo siguiente). El modelo de este curso, sin esa aleatorización activada, tiene esa dirección fija: libc carga siempre en <code>0x7ffff7c00000</code>, con <code>system</code> en <code>0x7ffff7c58740</code> y la cadena <code>"/bin/sh"</code> en <code>0x7ffff7dcb42f</code>.</p></div></section>
+<section><h2>Programación orientada al retorno (ROP): <i>gadgets</i> encadenados, Turing completo</h2><div class="prose"><p>El paso que faltaba en <i>ret2libc</i> —ejecutar una instrucción corta, como «pon este valor en <code>rdi</code>», antes de saltar a la función final— tiene una solución elegante: <b>el binario y sus bibliotecas ya están llenos de instrucciones cortas seguidas de un <code>ret</code></b>, sembradas ahí por el compilador sin que nadie las haya puesto a propósito con ese fin, y un atacante puede encadenarlas.</p></div><div class="enunciado enunciado-definicion" id="c4-rop"><p class="enunciado-t"><b>Definición 4.4</b> <span class="nombre">(programación orientada al retorno)</span></p><p>Un <b><i>gadget</b></i> es una secuencia corta de instrucciones de máquina, ya presente en el binario o en una biblioteca cargada, que termina en una instrucción <code>ret</code> (o equivalente). La <b>programación orientada al retorno</b> (<i>return-oriented programming</i>, ROP) construye un exploit encadenando las direcciones de varios <i>gadgets</i> en la pila, uno detrás de otro, de modo que cada <code>ret</code> no vuelve al programa original sino que <b>salta al siguiente <i>gadget</b></i> de la cadena.</p></div><div class="analogia"><b>Imagínalo así</b><p>Imagina una biblioteca enorme donde no puedes escribir un libro nuevo, pero sí puedes dejar, en el mostrador, una lista de páginas sueltas de libros que ya existen, en el orden que quieras: «página 340 del libro A, después la página 12 del libro B, después la página 900 del libro C». Un lector que solo sabe seguir instrucciones del tipo «lee esta página y, al final, ve a la página que te diga la lista» termina leyendo exactamente la historia que armaste, aunque cada página individual ya existiera para otro propósito. Eso es ROP: cada <i>gadget</i> es una «página» (unas pocas instrucciones) que ya está en el binario, y la dirección de retorno de cada una se saca de la pila, donde el atacante dejó la lista completa de antemano.</p></div><div class="prose"><p>El mecanismo funciona porque cada <i>gadget</i> termina en <code>ret</code>, y <code>ret</code> siempre hace lo mismo: saca 8 bytes del tope de la pila y salta ahí. Si el atacante llenó la pila, de antemano, con una lista de direcciones de <i>gadgets</i> uno detrás de otro, cada <code>ret</code> consume la dirección que le toca y salta al siguiente <i>gadget</i>, que a su vez termina en otro <code>ret</code>, que salta al siguiente, y así sucesivamente. La pila deja de ser solo el lugar donde vive la dirección de retorno pisada: se convierte en el <b>programa entero</b> del atacante, escrito como una secuencia de saltos.</p><p>El modelo de este curso usa dos <i>gadgets</i> del propio binario <code>etiqueta</code>, encontrados (en un binario real) con una herramienta como <code>objdump -d</code>, <code>ROPgadget</code> o <code>ropper</code> sobre el ejecutable y sus bibliotecas:</p><ul><li><code>pop rdi ; ret</code>, en <code>0x40115a</code>: saca el siguiente valor de la pila, lo pone en <code>rdi</code> (el registro del primer argumento) y sigue con un <code>ret</code>, que a su vez saca el valor de después y salta ahí.</li><li><code>ret</code>, solo, en <code>0x40101a</code>: no hace nada más que saltar a lo que sigue en la pila. Sirve para <b>alinear la pila a 16 bytes</b> antes de llamar a <code>system</code>: la convención de llamada de x86-64 exige que <code>rsp</code> sea múltiplo de 16 en el momento de un <code>call</code>, y como la dirección de retorno pisada ocupa un múltiplo de 8 pero no necesariamente de 16, intercalar un <code>ret</code> extra que no hace nada corrige el desfase de 8 bytes.</li></ul><p>La cadena completa del modelo, después de los 40 bytes de relleno habituales, tiene cuatro direcciones de 8 bytes cada una, 72 bytes en total:</p></div><figure class="fig fig-esquema" id="04-diagrama-3"><div class="lienzo"><svg viewBox="0 0 760 420" style="min-width:460px" role="img" aria-label="La cadena ROP del modelo, 72 bytes en la pila. Primero 40 bytes de relleno. Después, cuatro celdas de 8 bytes cada una con su dirección: 0x40101a, el ret de alineación; 0x40115a, pop rdi ret; 0x7ffff7dcb42f, la dirección de bin sh en libc; y 0x7ffff7c58740, la dirección de system en libc. Flechas curvas conectan cada ret con la celda siguiente, mostrando que el procesador nunca vuelve al código del programa: salta de dirección en dirección dentro de la propia pila." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f4d3-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">LA CADENA ROP DEL MODELO (72 BYTES)</text>
+<rect x="40" y="40" width="340" height="40" style="fill:var(--line);opacity:.5;stroke:var(--muted)"/>
+<text x="210" y="65" class="t t-s t-b" text-anchor="middle">relleno · 40 bytes</text>
+<rect x="40" y="90" width="340" height="56" style="fill:var(--card);stroke:var(--warm);stroke-width:2.4"/>
+<text x="210" y="112" class="t t-mono" text-anchor="middle">0x40101a</text>
+<text x="210" y="132" class="t t-xs" text-anchor="middle" style="fill:var(--warm)">ret (alinea la pila a 16 bytes)</text>
+<rect x="40" y="156" width="340" height="56" style="fill:var(--card);stroke:var(--warm);stroke-width:2.4"/>
+<text x="210" y="178" class="t t-mono" text-anchor="middle">0x40115a</text>
+<text x="210" y="198" class="t t-xs" text-anchor="middle" style="fill:var(--warm)">pop rdi ; ret</text>
+<rect x="40" y="222" width="340" height="56" style="fill:var(--card);stroke:var(--warm);stroke-width:2.4"/>
+<text x="210" y="244" class="t t-mono" text-anchor="middle">0x7ffff7dcb42f</text>
+<text x="210" y="264" class="t t-xs" text-anchor="middle" style="fill:var(--warm)">dirección de "/bin/sh" en libc</text>
+<rect x="40" y="288" width="340" height="56" style="fill:var(--card);stroke:var(--warm);stroke-width:2.4"/>
+<text x="210" y="310" class="t t-mono" text-anchor="middle">0x7ffff7c58740</text>
+<text x="210" y="330" class="t t-xs" text-anchor="middle" style="fill:var(--warm)">dirección de system en libc</text>
+<path d="M420 118 Q480 150 420 184" style="fill:none;stroke:var(--muted);stroke-width:1.6" marker-end="url(#f4d3-w)"/>
+<text x="470" y="150" class="t t-xs t-m" text-anchor="middle">ret salta</text>
+<path d="M420 184 Q480 216 420 250" style="fill:none;stroke:var(--muted);stroke-width:1.6" marker-end="url(#f4d3-w)"/>
+<text x="470" y="216" class="t t-xs t-m" text-anchor="middle">pop rdi = "/bin/sh"; ret salta</text>
+<path d="M420 250 Q480 282 420 316" style="fill:none;stroke:var(--muted);stroke-width:1.6" marker-end="url(#f4d3-w)"/>
+<text x="470" y="282" class="t t-xs t-m" text-anchor="middle">ret salta a system</text>
+<text x="420" y="320" class="t t-s t-b" text-anchor="start">system("/bin/sh")</text>
+<text x="380" y="396" class="t t-xs t-m" text-anchor="middle">El procesador nunca vuelve al código de imprimir_etiqueta: cada ret salta a la celda siguiente de la propia pila.</text>
+</svg></div><figcaption><b>La cadena ROP del modelo, 72 bytes en la pila.</b> Primero 40 bytes de relleno (<code>--line</code>), igual que en el capítulo anterior. Después, cuatro celdas de 8 bytes con borde <code>--warm</code>, cada una con su dirección: <code>0x40101a</code> (el <code>ret</code> de alineación), <code>0x40115a</code> (<code>pop rdi ; ret</code>), <code>0x7ffff7dcb42f</code> (la dirección de <code>"/bin/sh"</code> en libc) y <code>0x7ffff7c58740</code> (la dirección de <code>system</code> en libc). Flechas curvas debajo conectan cada <code>ret</code> con la celda siguiente, mostrando que el procesador nunca vuelve al código del programa: salta de dirección en dirección dentro de la propia pila.</figcaption></figure><div class="lab" id="04-lab-1"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Arma una cadena ROP: arrastra <i>gadgets</i> del binario a la pila y mira cómo el procesador salta de uno a otro hasta llamar a <code>system</code></h3></div><p class="hint">Un panel de la izquierda lista los <i>gadgets</i> y direcciones disponibles (el <code>ret</code> de alineación en <code>0x40101a</code>, <code>pop rdi ; ret</code> en <code>0x40115a</code>, la dirección de <code>"/bin/sh"</code> y la de <code>system</code>, más algunos de relleno que no sirven, para que elijas). Arrástralos, en el orden que quieras, a las cuatro celdas vacías de la pila, después de los 40 bytes de relleno que ya están puestos. Pulsa «Ejecutar»: una animación mueve un cursor por la pila, mostrando en cada celda qué instrucción se ejecuta y a qué registro o salto afecta, paso a paso. Con el orden correcto del modelo (<code>0x40101a</code>, <code>0x40115a</code>, dirección de <code>"/bin/sh"</code>, dirección de <code>system</code>), el panel termina mostrando <code>rdi = 0x7ffff7dcb42f</code> justo antes de saltar a <code>system</code>, y el mensaje final: «<code>system("/bin/sh")</code> se ejecutó». Si inviertes el orden de las dos primeras direcciones, el <code>pop rdi</code> termina sacando la dirección de alineación en vez de la de <code>"/bin/sh"</code>, y el <code>pop rdi</code> deja la dirección de alineación en <code>rdi</code> y el panel avanza a la celda siguiente, donde avisa de que el procesador intentaría ejecutar los bytes de <code>"/bin/sh"</code> como si fueran código. Prueba también a dejar una celda vacía o repetir un <i>gadget</i>: el panel explica por qué la cadena se rompe ahí.</p><style>
+[id="04-lab-1"] .c4l1-rot{font:700 .7rem var(--f-display);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);display:block;margin:8px 0 4px}
+[id="04-lab-1"] .c4l1-pool{display:flex;flex-wrap:wrap;gap:6px}
+[id="04-lab-1"] .c4l1-chip{font:600 .78rem var(--f-mono);padding:6px 10px;border:1.5px solid var(--line);border-radius:7px;background:var(--card);cursor:pointer;color:var(--ink)}
+[id="04-lab-1"] .c4l1-chip[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft)}
+[id="04-lab-1"] .c4l1-pila{display:grid;gap:6px;max-width:460px}
+[id="04-lab-1"] .c4l1-celda{min-height:52px;border:1.5px dashed var(--line);border-radius:8px;display:flex;align-items:center;gap:8px;padding:6px 10px;cursor:pointer;background:var(--paper);font:600 .8rem var(--f-mono)}
+[id="04-lab-1"] .c4l1-celda.llena{border-style:solid;border-color:var(--warm);background:var(--card)}
+[id="04-lab-1"] .c4l1-celda.activa{outline:2px solid var(--accent);outline-offset:2px}
+[id="04-lab-1"] .c4l1-celda small{font:500 .68rem var(--f-display);color:var(--muted)}
+[id="04-lab-1"] .c4l1-fijo{min-height:44px;border-radius:8px;background:var(--line);opacity:.55;display:flex;align-items:center;padding:6px 10px;font:600 .8rem var(--f-display)}
+[id="04-lab-1"] .c4l1-reg{list-style:none;margin:0;padding:0;display:grid;gap:3px;font:500 .82rem var(--f-mono);max-height:220px;overflow:auto}
+[id="04-lab-1"] .c4l1-reg li{padding:4px 8px;border-radius:6px;background:var(--paper)}
+</style>
+<p class="hint">Elige una celda de la pila (clic o Intro/Espacio) y después un <em>gadget</em> del panel para colocarlo ahí; o elige primero el <em>gadget</em> y después la celda. Hay 4 celdas, después de los 40 bytes de relleno.</p>
+<span class="c4l1-rot">Gadgets y direcciones disponibles</span>
+<div class="c4l1-pool" id="c4l1-pool" role="group" aria-label="Gadgets disponibles"></div>
+<span class="c4l1-rot">La pila después del relleno</span>
+<div class="c4l1-fijo">relleno · 40 bytes</div>
+<div class="c4l1-pila" id="c4l1-pila" aria-label="Cuatro celdas vacías de la pila" style="margin-top:6px"></div>
+<div class="btns" role="group" aria-label="Controles" style="margin-top:12px">
+  <button type="button" class="primary" id="c4l1-ejecutar">Ejecutar</button>
+  <button type="button" id="c4l1-modelo">Usar la cadena del modelo</button>
+  <button type="button" id="c4l1-rs">Vaciar</button>
+</div>
+<span class="c4l1-rot">Traza de ejecución</span>
+<ul class="c4l1-reg" id="c4l1-reg" aria-label="Traza paso a paso"></ul>
+<div class="readout texto" id="c4l1-out" aria-live="polite"><span>Coloca los cuatro gadgets y pulsa «Ejecutar».</span></div></div><div class="prose"><p>Que la pila pueda convertirse en un «programa» con tan solo direcciones y ningún código propio nuevo no es una curiosidad menor: en 2007, Hovav Shacham publicó «The Geometry of Innocent Flesh on the Bone», donde demostró que los <i>gadgets</i> que ya existen en una libc típica de x86 bastan para construir <b>cualquier cálculo posible</b> (el resultado se llama ser <b>Turing completo</b>: con suficientes <i>gadgets</i> bien elegidos, un atacante puede expresar bucles, condicionales y aritmética arbitraria, sin ejecutar jamás una sola instrucción que no estuviera ya en el binario). En la práctica, la mayoría de los exploits de ROP no necesitan tanta generalidad: les basta una cadena corta, como la del modelo, para llamar a una función del sistema con los argumentos que quieren, y dejar que esa función haga el resto.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Resuelve un reto de ROP en tu computador y mira qué protecciones te obliga a esquivar</h3></div><p>Vas a resolver uno o más retos de ROP de <b>pwn.college</b> o de <b>ROP Emporium</b>, dos conjuntos de retos públicos hechos para practicar exactamente esto, en tu propio computador (solo Linux, o <b>WSL</b> —<i>Windows Subsystem for Linux</i>, el subsistema de Linux para Windows— en Windows; en macOS, con <code>clang</code>/<code>lldb</code> y sin <code>checksec</code>). ROP Emporium, en particular, publica sus binarios para descargar y resolver sin conexión.</p><div class="cmds"><div class="cmd-panel" data-so="linux"><p class="cmd-nota">Linux y WSL</p><div class="cmd-l"><code>curl -L -o ret2win.zip https://ropemporium.com/binary/ret2win.zip</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>mkdir ret2win</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>unzip -q ret2win.zip -d ret2win</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>cd ret2win</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>chmod +x ret2win</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>checksec --file=ret2win</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps"><li><span>Corre <code>checksec</code> (lista las protecciones con que se compiló un binario) sobre el del reto y anota cuáles tiene activas (canario o <i>stack canary</i>, el valor secreto que detecta una pila pisada; NX, PIE, <b>RELRO</b> —<i>RELocation Read-Only</i>, que vuelve de solo lectura ciertas tablas internas del programa tras cargarlo—: el <a href="05-defensas-del-sistema.html">capítulo 5</a> explica cada una).</span></li><li><span>Ábrelo con <code>gdb ./ret2win</code> y usa <code>disassemble main</code> para ubicar dónde está la llamada a la función vulnerable y cuántos bytes separan su búfer de la dirección de retorno (el mismo método que usaste con <code>etiqueta.c</code> en el capítulo anterior).</span></li><li><span>Busca con <code>objdump -d ret2win | grep -A2 '&lt;ret2win&gt;'</code> (o el nombre de la función objetivo que indique el reto) la dirección a la que tienes que saltar, y arma tu entrada con Python (<code>pwn.college</code> y ROP Emporium dan ejemplos en su propia documentación de cómo enviarla al binario).</span></li></ol><p><b>Qué observar:</b> qué protecciones tiene activas el binario del reto (en <code>ret2win</code>, normalmente NX activo pero sin canario, sin PIE y sin ASLR relevante dentro del propio ejecutable, para que el reto se concentre en una sola idea a la vez) y cómo cada una, si estuviera activa, te habría obligado a una técnica distinta: sin NX harías <i>shellcode</i> directo; con PIE tendrías que filtrar una dirección antes de construir la cadena, como se explica en la sección siguiente.</p></div></section>
+<section><h2>Filtrar direcciones para vencer la aleatorización</h2><div class="prose"><p>Todo lo anterior —<i>ret2libc</i> y ROP— depende de una condición que el modelo de este curso da por sentada para poder enseñar el mecanismo con calma: que las direcciones de los <i>gadgets</i>, de <code>system</code> y de <code>"/bin/sh"</code> sean <b>siempre las mismas</b>. Un sistema real activa, por omisión, <b>ASLR</b> (<i>Address Space Layout Randomization</i>, aleatorización del espacio de direcciones): cada vez que el programa arranca, la pila, el montículo y las bibliotecas cargadas (incluida libc) se ubican en direcciones base distintas, elegidas al azar. El <a href="05-defensas-del-sistema.html">capítulo 5</a> explica ASLR a fondo, con su entropía y sus límites; aquí interesa solo una consecuencia directa: si las direcciones cambian en cada arranque, la cadena del laboratorio, escrita con las direcciones fijas del modelo, falla contra un binario con ASLR activo, porque esas direcciones ya no apuntan a lo que el atacante cree.</p><p>La respuesta del atacante no es adivinar: es <b>filtrar</b> (<i>leak</i>) una dirección real. Cualquier error que deje leer memoria sirve: una cadena de formato que imprime valores de la pila (el <a href="03-errores-de-memoria.html">capítulo anterior</a> la mostró), un mensaje de error que deja ver un puntero interno o una lectura fuera de los límites como Heartbleed. Pero un puntero filtrado solo revela la <b>región a la que apunta</b>, porque ASLR mueve cada región por separado. La dirección de retorno guardada en la pila apunta dentro de <code>main</code>: revela dónde quedó el <b>binario</b> (eso importa si se compiló con <b>PIE</b>, <i>position-independent executable</i>, ejecutable independiente de la posición, la opción que deja recolocar también al programa; sin PIE el binario no se mueve y no hace falta filtrarlo). Para saber dónde quedó <b>libc</b>, el atacante necesita un puntero que apunte dentro de libc, como los que guarda la tabla de direcciones de las funciones importadas. Conocida la base de una región, las demás direcciones de esa región salen de sumar desplazamientos que no cambian entre ejecuciones.</p><p>Hay una condición más: la dirección filtrada solo vale mientras el proceso siga vivo, porque la siguiente ejecución elige bases nuevas. Por eso estos ataques necesitan un programa que filtre y después siga recibiendo datos, como un servidor que atiende varias peticiones en la misma conexión. <code>etiqueta</code>, el binario del modelo, lee una sola vez y termina: con ASLR activo, lo que filtre ya no sirve para la ejecución siguiente. Los retos públicos de la práctica (pwn.college y ROP Emporium) traen programas pensados para practicar esta técnica.</p></div><figure class="fig fig-flujo" id="04-diagrama-4"><div class="lienzo"><svg viewBox="0 0 860 330" style="min-width:620px" role="img" aria-label="ASLR mueve cada región por separado. En dos ejecuciones del mismo programa, el binario (si se compiló con PIE), libc y la pila arrancan en bases distintas elegidas al azar, cada una con su propio corrimiento. Un puntero filtrado revela solo la base de la región a la que apunta: la dirección de retorno guardada apunta al binario y revela la base del binario; un puntero hacia libc revela la base de libc; un puntero de la pila revela la pila. Conocer una región no dice dónde están las otras." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f4d4-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">ASLR MUEVE CADA REGIÓN POR SEPARADO</text>
+<text x="200" y="50" class="t t-s t-b" text-anchor="middle">ejecución 1</text>
+<text x="450" y="50" class="t t-s t-b" text-anchor="middle">ejecución 2</text>
+<text x="700" y="50" class="t t-s t-b" text-anchor="middle">un puntero filtrado revela…</text>
+<rect x="110" y="70" width="180" height="50" class="caja"/>
+<text x="200" y="92" class="t t-s t-b" text-anchor="middle">pila</text>
+<text x="200" y="110" class="t t-s" text-anchor="middle">base A</text>
+<rect x="360" y="70" width="180" height="50" class="caja"/>
+<text x="450" y="92" class="t t-s t-b" text-anchor="middle">pila</text>
+<text x="450" y="110" class="t t-s" text-anchor="middle">base A′</text>
+<rect x="110" y="150" width="180" height="50" class="caja"/>
+<text x="200" y="172" class="t t-s t-b" text-anchor="middle">libc</text>
+<text x="200" y="190" class="t t-s" text-anchor="middle">base B</text>
+<rect x="360" y="150" width="180" height="50" class="caja"/>
+<text x="450" y="172" class="t t-s t-b" text-anchor="middle">libc</text>
+<text x="450" y="190" class="t t-s" text-anchor="middle">base B′</text>
+<rect x="110" y="230" width="180" height="50" class="caja"/>
+<text x="200" y="252" class="t t-s t-b" text-anchor="middle">binario (con PIE)</text>
+<text x="200" y="270" class="t t-s" text-anchor="middle">base C</text>
+<rect x="360" y="230" width="180" height="50" class="caja"/>
+<text x="450" y="252" class="t t-s t-b" text-anchor="middle">binario (con PIE)</text>
+<text x="450" y="270" class="t t-s" text-anchor="middle">base C′</text>
+<path d="M545 95 L600 95" style="fill:none;stroke:var(--warm);stroke-width:2" marker-end="url(#f4d4-w)"/>
+<text x="610" y="92" class="t t-s" text-anchor="start">un puntero de la pila:</text>
+<text x="610" y="110" class="t t-s" text-anchor="start">solo la base de la pila</text>
+<path d="M545 175 L600 175" style="fill:none;stroke:var(--warm);stroke-width:2" marker-end="url(#f4d4-w)"/>
+<text x="610" y="172" class="t t-s" text-anchor="start">un puntero hacia libc:</text>
+<text x="610" y="190" class="t t-s" text-anchor="start">solo la base de libc</text>
+<path d="M545 255 L600 255" style="fill:none;stroke:var(--warm);stroke-width:2" marker-end="url(#f4d4-w)"/>
+<text x="610" y="252" class="t t-s" text-anchor="start">el retorno guardado:</text>
+<text x="610" y="270" class="t t-s" text-anchor="start">solo la base del binario</text>
+<text x="430" y="315" class="t t-s t-m" text-anchor="middle">Cada región tiene su propio corrimiento: conocer una no dice dónde están las otras.</text>
+</svg></div><figcaption><b>ASLR mueve cada región por separado.</b> En dos ejecuciones del mismo programa, la pila, libc y el binario (con PIE) arrancan en bases distintas, cada una con su propio corrimiento. Un puntero filtrado revela solo la base de la región a la que apunta: el retorno guardado, la del binario; un puntero hacia libc, la de libc; un puntero de la pila, la de la pila.</figcaption></figure><div class="prose"><p>Esta necesidad de dos pasos (primero filtrar, después construir) es la razón por la que ASLR, sin ser una defensa perfecta, sube mucho el costo de un exploit: convierte «escribir una cadena fija» en «encontrar primero una falla de lectura, usarla para calcular direcciones, y recién después construir la cadena verdadera», y cada paso de más es una oportunidad para que la defensa del capítulo siguiente lo frene.</p></div></section>
+<section><h2>Explotación del montículo a grandes rasgos</h2><div class="prose"><p>El <a href="03-errores-de-memoria.html">capítulo anterior</a> mostró que un desbordamiento de montículo corrompe los metadatos del bloque siguiente, y que un uso tras liberar deja dos punteros apuntando al mismo bloque. Llevar cualquiera de los dos hasta el control del flujo de ejecución exige, en un asignador moderno, bastantes pasos técnicos propios de un curso de posgrado; aquí alcanza con el esquema general, porque la idea de fondo es la misma de toda la pila: <b>lo que el atacante controla termina donde el programa confía en que hay otra cosa</b>.</p><p>Dos caminos típicos, ambos muy simplificados:</p><ul><li><b>Corromper un puntero a función.</b> Si una estructura de C++ asignada en el montículo contiene un puntero a función (o, más común, una tabla de funciones virtuales, el mecanismo detrás del polimorfismo de C++), y un desbordamiento o un uso tras liberar permite sobrescribir ese puntero, la próxima vez que el programa llame a esa función a través del objeto corrupto, salta a donde el atacante puso.</li><li><b>Convertir una liberación en una escritura.</b> Los asignadores enlazan los bloques libres entre sí con punteros guardados dentro de la propia memoria liberada (es la manera más barata de llevar la cuenta, sin tablas aparte). Si un atacante corrompe esos punteros internos antes de que el asignador los use, puede lograr que una llamada a <code>malloc</code> posterior devuelva un puntero que el atacante eligió, en vez de uno que el asignador escogió por su cuenta: desde ahí, cualquier escritura del programa a través de ese puntero escribe donde el atacante quiere.</li></ul><p>Las versiones modernas de glibc agregaron comprobaciones específicas contra varios de estos patrones (por ejemplo, que un puntero de bloque libre no apunte a un lugar absurdo antes de usarlo), así que un exploit de montículo real suele tener que esquivar también esas comprobaciones, no solo el error original. El detalle completo de esas protecciones y de cómo se las rodea queda fuera del alcance de este curso; lo que importa retener es que el montículo es un objetivo de explotación tan válido como la pila, con la misma lección de fondo y con su propio vocabulario (<i>tcache</i>, <i>unlink</i>, <i>house of</i> seguido de un nombre propio en la literatura especializada) que vale la pena reconocer si aparece en un reto.</p></div></section>
+<section><h2>De la prueba de concepto al exploit fiable</h2><div class="prose"><p>Todo lo anterior describe cómo se <b>construye</b> un exploit; falta decir qué distingue uno que funciona una vez, en el escritorio de quien lo escribió, de uno que un equipo de seguridad clasifica como explotable de verdad.</p></div><div class="enunciado enunciado-definicion" id="c4-poc"><p class="enunciado-t"><b>Definición 4.5</b> <span class="nombre">(prueba de concepto y exploit fiable)</span></p><p>Una <b>prueba de concepto</b> (<i>proof of concept</i>, PoC) demuestra que una falla existe y se puede disparar, sin que el resultado tenga que ser útil ni repetible: basta con hacer caer el programa de forma controlada o imprimir un valor que no debería verse. Un <b>exploit fiable</b> (<i>reliable exploit</i>) logra el resultado buscado (ejecutar una orden, leer un archivo, escalar un privilegio) <b>de forma consistente</b>, en el entorno real donde se va a usar, no solo en una máquina de pruebas preparada a mano.</p></div><div class="prose"><p>La distancia entre las dos es, casi siempre, más grande que la distancia entre «no hay falla» y «hay una PoC». Una PoC escrita contra un binario compilado sin ASLR, sin canario y sin PIE —como el modelo de este curso, a propósito— puede fallar por completo contra el mismo código fuente compilado con las banderas de serie de una distribución de Linux moderna, porque las direcciones ya no son fijas, hay un canario que detectar o evitar, y el ejecutable mismo puede estar recolocado. Hacerla fiable exige, entre otras cosas: tolerar que el exploit falle alguna vez y que el programa simplemente se reinicie (en vez de dejarlo en un estado a medias que delate el intento), filtrar las direcciones que hagan falta en cada ejecución en vez de asumirlas fijas, y probarla muchas veces en un entorno lo más parecido posible al real. Esa distancia es, también, la razón de fondo de la regla ética del curso: una prueba de concepto contra el binario propio o un reto público enseña el mecanismo sin cruzar la línea de construir algo listo para usar contra software de producción ajeno, que es, precisamente, lo que un exploit fiable necesita y lo que este curso nunca entrega.</p></div></section>
+<section><h2>La idea clave</h2><div class="prose"><p>Cuando un atacante controla la dirección de retorno, tiene tres caminos, de más simple a más robusto frente a las defensas modernas: <b>inyectar su propio código</b> (shellcode, con un trineo de NOP si no puede acertar la dirección exacta, bloqueado por la memoria no ejecutable), <b>reutilizar una función que ya existe</b> (<i>return-to-libc</i>, bloqueado si no conoce la dirección real de la biblioteca) o <b>encadenar fragmentos diminutos de instrucciones que ya están en el binario</b> (programación orientada al retorno, capaz en principio de expresar cualquier cálculo, y la técnica que mejor resiste cuando la pila no es ejecutable). Contra la aleatorización del espacio de direcciones, la respuesta es filtrar una dirección real antes de construir la cadena, no adivinarla. <b>Si el atacante no puede inyectar código, reutiliza el que ya está: la defensa tiene que proteger el flujo, no solo la memoria.</b> Eso es exactamente lo que hace el capítulo siguiente: canarios, memoria no ejecutable, ASLR y las defensas que, juntas, suben el costo de cada uno de estos pasos hasta volverlo poco rentable.</p></div></section>
+<section><h2>Pruébate</h2><div class="quiz"><h3>Pruébate</h3><details><summary>¿Por qué un desbordamiento de búfer en la pila no sirve de nada si el atacante no puede, además, controlar a dónde salta el programa?</summary><p>Porque sobrescribir memoria por sí solo, sin tocar la dirección de retorno (o algún otro puntero que el programa use para saltar o llamar), como mucho corrompe datos: no cambia qué instrucciones ejecuta el procesador. El objetivo de la explotación es el flujo de control, no el dato en sí.</p></details><details><summary>¿Para qué sirve el trineo de NOP, y qué defensa del capítulo 5 lo vuelve inútil incluso si la puntería es perfecta?</summary><p>Sirve para que el exploit funcione aunque la dirección de retorno no acierte el byte exacto del shellcode, porque cualquier punto del trineo conduce igual a él. La memoria no ejecutable (NX) lo vuelve inútil: si la pila no se puede ejecutar, no importa cuán bien apunte el salto, el procesador se niega a correr lo que hay ahí.</p></details><details><summary>En la cadena ROP del modelo, ¿para qué sirve el <code>ret</code> en <code>0x40101a</code>, si no hace nada por sí mismo?</summary><p>Para alinear la pila a 16 bytes antes de llamar a <code>system</code>, un requisito de la convención de llamada de x86-64; sin él, <code>system</code> podría fallar aunque el resto de la cadena esté bien construida.</p></details><details><summary>Un atacante filtra, con una cadena de formato, una dirección que sabe que está dentro de libc. ¿Qué hace con ese dato antes de poder llamar a <code>system</code>?</summary><p>Le resta el desplazamiento conocido de esa dirección dentro de libc para obtener la base real de libc en esa ejecución, y después le suma los desplazamientos, también conocidos, de <code>system</code>, de <code>"/bin/sh"</code> y de los <i>gadgets</i> que necesite.</p></details><details><summary>¿Qué distingue una prueba de concepto de un exploit fiable?</summary><p>La PoC solo demuestra que la falla existe y se puede disparar, aunque sea una sola vez en un entorno preparado a mano; el exploit fiable logra el resultado buscado de forma consistente en el entorno real, tolerando fallos ocasionales y sin depender de condiciones que no estarán ahí fuera del laboratorio.</p></details></div></section>
+<section><h2>Para investigar</h2><div class="investiga"><h3>Para investigar</h3><p class="hint">Estas preguntas no se responden en el capítulo: búscalas por tu cuenta.</p><ol><li>¿Qué es <i>return-oriented programming</i> con «gadgets JOP» (<i>jump-oriented programming</i>) y en qué se diferencia de usar solo <code>ret</code>?<small>Pista: busca «jump-oriented programming JOP gadgets».</small></li><li>¿Cómo encuentra una herramienta como ROPgadget o ropper los <i>gadgets</i> útiles dentro de un binario grande, y qué heurísticas usa para no ahogarse en falsos positivos?<small>Pista: busca «ROPgadget tool algorithm gadget search».</small></li><li>¿Qué es el <i>stack pivoting</i> y por qué un atacante lo necesita cuando el espacio de la pila que controla es demasiado chico para toda su cadena ROP?<small>Pista: busca «ROP stack pivoting technique».</small></li><li>El estudio de Shacham de 2007 mostró que la libc de una distribución de Linux de la época bastaba para ser Turing completo. ¿Sigue siendo cierto con las libc modernas y sus defensas?<small>Pista: busca «Shacham geometry innocent flesh Turing complete libc».</small></li></ol></div></section>
+<section><h2>Para saber más</h2><div class="vids"><span>Para saber más</span><a class="vid" href="https://hovav.net/ucsd/dist/geometry.pdf" target="_blank" rel="noopener">Shacham, «The Geometry of Innocent Flesh on the Bone» (2007) <small>el artículo que define ROP y demuestra su completitud Turing, en inglés</small></a><a class="vid" href="https://ropemporium.com/" target="_blank" rel="noopener">ROP Emporium <small>retos de ROP públicos y gratuitos, con binarios descargables, en inglés</small></a><a class="vid" href="https://pwn.college/" target="_blank" rel="noopener">pwn.college <small>el curso público de explotación de binarios de la Universidad Estatal de Arizona, en inglés</small></a><a class="vid" href="https://hovav.net/ucsd/dist/asrandom.pdf" target="_blank" rel="noopener">Shacham y otros, «On the Effectiveness of Address-Space Randomization» (2004) <small>el ataque contra PaX de 32 bits citado en el capítulo 5, en inglés</small></a></div></section>
+<label class="got"><input type="checkbox" id="got"> Lo tengo claro</label>
+<nav class="pager" id="pager" aria-label="Capítulo anterior y siguiente"></nav>
+</main>
+</div>
+<footer><span>Generado, editado y curado por <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">Alexander A. Ramírez M.</a></span><span>El contenido se comparte bajo la licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0, Atribución/Reconocimiento-CompartirIgual 4.0 Internacional</a>.</span><span>© 2002–<span data-anio>2026</span> Alexander A. Ramírez M. · <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">LinkedIn</a> · <a href="https://github.com/aaramirez" target="_blank" rel="noopener">GitHub</a></span><script>document.querySelectorAll('[data-anio]').forEach(function (e) { e.textContent = new Date().getFullYear(); });</script></footer>
+</div>
+<script src="assets/lab.js"></script>
+<script>
+(function(){
+const raiz=document.querySelector('[id="04-lab-2"]');
+const $=s=>raiz.querySelector(s);
+const TOTAL=200, RELLENO=40, SHELL=24;
+
+function dibujar(trineo,err){
+  const s=$('#c4l2-svg'); s.textContent='';
+  const w=560,x0=10,x1=w-10, escala=(x1-x0)/TOTAL;
+  const X=b=>x0+b*escala;
+  function rect(a,b,color,texto){
+    const r=document.createElementNS('http://www.w3.org/2000/svg','rect');
+    r.setAttribute('x',X(a));r.setAttribute('y',40);r.setAttribute('width',Math.max(1,X(b)-X(a)));r.setAttribute('height',46);
+    r.setAttribute('style','fill:'+color+';stroke:var(--line)');
+    s.appendChild(r);
+    if(texto){
+      const t=document.createElementNS('http://www.w3.org/2000/svg','text');
+      t.setAttribute('x',(X(a)+X(b))/2);t.setAttribute('y',68);t.setAttribute('class','t tm');t.setAttribute('text-anchor','middle');
+      t.textContent=texto; s.appendChild(t);
+    }
+  }
+  rect(0,RELLENO,'var(--line)','relleno');
+  rect(RELLENO,RELLENO+trineo,'var(--paper)',trineo?'trineo de NOP':'');
+  rect(TOTAL-SHELL,TOTAL,'var(--card)','shellcode');
+  // marca el shellcode con borde warm
+  const r2=document.createElementNS('http://www.w3.org/2000/svg','rect');
+  r2.setAttribute('x',X(TOTAL-SHELL));r2.setAttribute('y',40);r2.setAttribute('width',X(TOTAL)-X(TOTAL-SHELL));r2.setAttribute('height',46);
+  r2.setAttribute('style','fill:none;stroke:var(--warm);stroke-width:2');
+  s.appendChild(r2);
+  // flecha del salto: objetivo ideal es el inicio del shellcode (byte 176), el error lo mueve hacia atrás
+  const objetivo=TOTAL-SHELL-err;
+  const l=document.createElementNS('http://www.w3.org/2000/svg','line');
+  l.setAttribute('x1',X(objetivo));l.setAttribute('y1',10);l.setAttribute('x2',X(objetivo));l.setAttribute('y2',40);
+  l.setAttribute('style','stroke:var(--accent);stroke-width:2.4');
+  s.appendChild(l);
+  const t=document.createElementNS('http://www.w3.org/2000/svg','text');
+  t.setAttribute('x',X(objetivo));t.setAttribute('y',8);t.setAttribute('class','t t-b');t.setAttribute('text-anchor','middle');
+  t.textContent='salto (byte '+Math.max(0,objetivo)+')'; s.appendChild(t);
+}
+
+function acierta(trineo,err){
+  if(err===0) return true;          // cae exactamente al inicio del shellcode
+  return err<=trineo;               // cae dentro del trineo, que conduce al shellcode
+}
+
+function actualizarUno(){
+  const trineo=parseInt($('#c4l2-trineo').value,10);
+  const err=parseInt($('#c4l2-err').value,10);
+  $('#c4l2-err-o').textContent=err;
+  dibujar(trineo,err);
+  const ok=acierta(trineo,err);
+  const o=$('#c4l2-out span');
+  if(ok) o.innerHTML='<b class="ok">El exploit funciona.</b> '+(err===0?'La dirección de retorno cae exactamente al inicio del shellcode.':'La dirección de retorno cae dentro del trineo de NOP: el procesador se desliza hasta el shellcode.');
+  else o.innerHTML='<b class="warn">El exploit falla.</b> La dirección de retorno cae '+err+' bytes antes del inicio del shellcode, fuera de cualquier trineo'+(trineo?(' (que solo cubre '+trineo+' bytes)'):'')+': el procesador salta a mitad de una instrucción o a memoria sin sentido.';
+}
+$('#c4l2-trineo').addEventListener('change',actualizarUno);
+$('#c4l2-err').addEventListener('input',actualizarUno);
+actualizarUno();
+
+function rng(s){let a=s>>>0;return function(){a=(a+0x6D2B79F5)>>>0;let t=a;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296;};}
+function correr(){
+  const rango=parseInt($('#c4l2-rango').value,10);
+  $('#c4l2-rango-o').textContent=rango;
+  const R=rng(42);
+  let hit0=0,hit1=0;
+  for(let i=0;i<TOTAL;i++){
+    const err=Math.floor(R()*(rango+1));
+    if(acierta(0,err)) hit0++;
+    if(acierta(100,err)) hit1++;
+  }
+  $('#c4l2-r0').textContent=hit0+' de '+TOTAL+' ('+(hit0/TOTAL*100).toFixed(1)+' %)';
+  $('#c4l2-r1').textContent=hit1+' de '+TOTAL+' ('+(hit1/TOTAL*100).toFixed(1)+' %)';
+  $('#c4l2-b0').style.width=(hit0/TOTAL*100)+'%';
+  $('#c4l2-b1').style.width=(hit1/TOTAL*100)+'%';
+}
+$('#c4l2-correr').addEventListener('click',correr);
+$('#c4l2-rango').addEventListener('input',()=>{$('#c4l2-rango-o').textContent=$('#c4l2-rango').value;});
+correr();
+})();
+</script>
+<script>
+(function(){
+const raiz=document.querySelector('[id="04-lab-1"]');
+const $=s=>raiz.querySelector(s);
+const GADGETS=[
+  {addr:'0x40101a', label:'ret', kind:'align'},
+  {addr:'0x40115a', label:'pop rdi ; ret', kind:'popret'},
+  {addr:'0x7ffff7dcb42f', label:'"/bin/sh" (dato)', kind:'binsh'},
+  {addr:'0x7ffff7c58740', label:'system', kind:'system'},
+  {addr:'0x401176', label:'abrir_bodega', kind:'bodega'},
+  {addr:'0x401235', label:'retorno normal a main', kind:'mainret'},
+  {addr:'0x4011a7', label:'basura (no es un gadget conocido)', kind:'basura'},
+];
+let seleccionGadget=null, seleccionCelda=null;
+let slots=[null,null,null,null];
+
+function construirPool(){
+  const p=$('#c4l1-pool'); p.textContent='';
+  GADGETS.forEach(g=>{
+    const b=document.createElement('button');
+    b.type='button'; b.className='c4l1-chip'; b.setAttribute('aria-pressed','false');
+    b.innerHTML=g.addr+' <small style="display:block;font-family:var(--f-display);color:var(--muted)">'+g.label+'</small>';
+    b.addEventListener('click',()=>{
+      [...p.children].forEach(c=>c.setAttribute('aria-pressed','false'));
+      if(seleccionGadget===g){seleccionGadget=null;return;}
+      seleccionGadget=g; b.setAttribute('aria-pressed','true');
+      if(seleccionCelda!==null) colocar(seleccionCelda,g);
+    });
+    p.appendChild(b);
+  });
+}
+function construirPila(){
+  const c=$('#c4l1-pila'); c.textContent='';
+  for(let i=0;i<4;i++){
+    const d=document.createElement('div');
+    d.className='c4l1-celda';
+    d.tabIndex=0; d.setAttribute('role','button');
+    d.dataset.i=i;
+    d.innerHTML='<small>celda '+(i+1)+'</small><span>— vacía —</span>';
+    const act=()=>{
+      if(slots[i]){slots[i]=null;d.classList.remove('llena');d.querySelector('span').textContent='— vacía —';dibujarPila();return;}
+      if(seleccionGadget){colocar(i,seleccionGadget);}
+      else{seleccionCelda=(seleccionCelda===i)?null:i;dibujarPila();}
+    };
+    d.addEventListener('click',act);
+    d.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();act();}});
+    c.appendChild(d);
+  }
+}
+function colocar(i,g){slots[i]=g;seleccionGadget=null;seleccionCelda=null;
+  [...$('#c4l1-pool').children].forEach(c=>c.setAttribute('aria-pressed','false'));
+  dibujarPila();
+}
+function dibujarPila(){
+  [...$('#c4l1-pila').children].forEach((d,i)=>{
+    d.classList.toggle('llena',!!slots[i]);
+    d.classList.toggle('activa',seleccionCelda===i);
+    d.querySelector('span').textContent=slots[i]?(slots[i].addr+' — '+slots[i].label):'— vacía —';
+  });
+}
+construirPool(); construirPila();
+
+function decir(html){$('#c4l1-out span').innerHTML=html;}
+function registrar(lineas){
+  const ul=$('#c4l1-reg'); ul.textContent='';
+  lineas.forEach(l=>{const li=document.createElement('li');li.innerHTML=l;ul.appendChild(li);});
+}
+
+function ejecutar(){
+  if(slots.some(s=>!s)){decir('<b class="warn">Faltan celdas por llenar.</b>');return;}
+  const log=[]; let rdi=null, i=0, exito=false;
+  while(i<4){
+    const g=slots[i];
+    if(g.kind==='align'){
+      log.push('celda '+(i+1)+' ('+g.addr+'): <code>ret</code> de alineación. No hace nada más, salta a la celda siguiente.');
+      i+=1;
+    }else if(g.kind==='popret'){
+      if(i+1>=4){log.push('celda '+(i+1)+' ('+g.addr+'): <code>pop rdi ; ret</code>, pero no queda una celda siguiente para sacar: la cadena se corta aquí.');break;}
+      rdi=slots[i+1];
+      log.push('celda '+(i+1)+' ('+g.addr+'): <code>pop rdi ; ret</code>. Saca la celda '+(i+2)+' (<code>'+rdi.addr+'</code>) y la pone en <code>rdi</code>; después salta a la celda '+(i+3<=4?(i+3):'siguiente')+'.');
+      i+=2;
+    }else if(g.kind==='system'){
+      if(rdi && rdi.kind==='binsh'){
+        log.push('celda '+(i+1)+' ('+g.addr+'): el procesador llama a <code>system</code> con <code>rdi = '+rdi.addr+'</code> ("/bin/sh").');
+        exito=true;
+      }else{
+        log.push('celda '+(i+1)+' ('+g.addr+'): llama a <code>system</code>, pero <code>rdi</code> '+(rdi?('vale '+rdi.addr+', no la dirección de "/bin/sh"'):'nunca se puso')+': <code>system</code> no abre una terminal con ese argumento.');
+      }
+      i=4;
+    }else if(g.kind==='binsh'){
+      log.push('celda '+(i+1)+' ('+g.addr+'): el procesador trata de <b>ejecutar</b> los bytes de la cadena "/bin/sh" como si fueran instrucciones: no son código válido. El programa se cae aquí.');
+      i=4;
+    }else if(g.kind==='bodega'){
+      log.push('celda '+(i+1)+' ('+g.addr+'): salta a <code>abrir_bodega</code>, que imprime su mensaje y llama a <code>exit(0)</code>. La cadena termina aquí, nunca llega a <code>system</code>.');
+      i=4;
+    }else if(g.kind==='mainret'){
+      log.push('celda '+(i+1)+' ('+g.addr+'): es la dirección de retorno normal dentro de <code>main</code>. El programa sigue como si no hubiera pasado nada: no hay exploit.');
+      i=4;
+    }else{
+      log.push('celda '+(i+1)+' ('+g.addr+'): no es un gadget reconocido por este laboratorio; el procesador intenta ejecutar basura y se cae.');
+      i=4;
+    }
+  }
+  registrar(log);
+  if(exito) decir('<b class="ok">«system("/bin/sh")» se ejecutó.</b> La cadena saltó de gadget en gadget hasta llamar a system con "/bin/sh" en rdi.');
+  else decir('<b class="warn">La cadena no llegó a ejecutar system("/bin/sh").</b> Mira la traza: el orden de los gadgets importa tanto como cuáles elijas.');
+}
+$('#c4l1-ejecutar').addEventListener('click',ejecutar);
+$('#c4l1-modelo').addEventListener('click',()=>{
+  slots=[GADGETS[0],GADGETS[1],GADGETS[2],GADGETS[3]];
+  dibujarPila(); registrar([]); decir('Cadena del modelo colocada. Pulsa «Ejecutar».');
+});
+$('#c4l1-rs').addEventListener('click',()=>{slots=[null,null,null,null];seleccionGadget=null;seleccionCelda=null;dibujarPila();registrar([]);decir('Celdas vacías.');});
+})();
+</script>
+</body>
+</html>

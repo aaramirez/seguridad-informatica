@@ -1,0 +1,408 @@
+<!doctype html>
+<html lang="es">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-KX76XF8R');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Errores de memoria · Seguridad informática · Seguridad informática</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Vulnerabilidades, ataques y defensas en el software, la web, las redes y los sistemas: modelo de amenazas, errores de memoria y su explotación, inyección, autenticación, privilegios, cadena de suministro, *fuzzing* y respuesta a incidentes.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400;1,8..60,600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous" referrerpolicy="no-referrer">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KX76XF8R"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<div class="wrap" data-page="errores-de-memoria">
+<header class="topbar"><a class="brand" href="index.html">Seguridad <b>informática</b></a><span class="eyebrow">Curso visual e interactivo · Computación</span><a class="al-sitio" href="https://aaramirez.github.io/">← Todos los cursos</a></header>
+<div class="layout">
+<nav class="toc" id="toc" aria-label="Ruta de aprendizaje"></nav>
+<main>
+<header class="page-head"><span class="num">CAPÍTULO 03 DE 14</span><h1>Errores de memoria: desbordamientos, uso tras liberar y compañía</h1><p class="lede">Cada etiqueta de envío de la tienda del curso la imprime un binario pequeño, `etiqueta.c`, escrito a propósito con dos fallas de C. Este capítulo abre la primera: un programa que copia una entrada sin mirar cuánto mide el lugar donde la copia. Vas a ver, byte por byte, qué hay justo después del búfer en la memoria del programa, por qué basta escribir un poco más para pisarlo, y cómo esa misma clase de error, con nombres distintos, reaparece en el montículo, en los números enteros y en una de las fugas más grandes de la historia de Internet.</p></header>
+<p class="aviso-curado" role="note">El material de Computación está en proceso de curado: puede tener errores.</p>
+<section><h2>El marco de pila: variables locales, puntero de marco y dirección de retorno</h2><div class="prose"><p><code>etiqueta.c</code> es el programa en C que imprime la etiqueta de envío del pedido 59521 de la tienda del curso: lee el nombre del destinatario por la entrada estándar (<i>stdin</i>, el canal por el que el programa recibe lo que se le escribe o se le canaliza) y lo copia a una variable local antes de imprimir la etiqueta completa. Es deliberadamente pequeño, porque lo que va a fallar en él es lo mismo que falla en programas de millones de líneas: dónde vive una variable local y qué hay justo al lado.</p></div><div class="analogia"><b>Imagínalo así</b><p>Piensa en la pila como un mostrador de atención angosto que solo tiene espacio para una fila de bandejas. Cada vez que un empleado (una función) empieza una tarea, pone su propia bandeja encima de la última: ahí deja sus notas (las variables locales), un papelito con el nombre de quien lo llamó (para avisarle cuándo vuelva) y el número de mostrador al que debe volver cuando termine. Si un cliente le entrega un papel más largo de lo que cabe en la bandeja y el empleado lo copia entero sin medirlo, el papel se derrama sobre la bandeja de arriba, tapa el papelito de «a quién avisar» y escribe encima del número de mostrador de vuelta. Cuando el empleado termina, sigue las instrucciones de ese número, aunque ya no diga lo que decía antes.</p></div><div class="prose"><p>Cuando un programa llama a una función, el procesador reserva un tramo de la <b>pila</b> (<i>stack</i>) para ella: su <b>marco de pila</b> (<i>stack frame</i>). Ahí viven las variables locales de la función, dos direcciones que sirven para volver a donde estaba el programa, y (si la función recibe más argumentos de los que caben en registros) una copia de esos argumentos. La pila crece hacia las direcciones de memoria más bajas: cada llamada nueva empieza unos bytes <i>por debajo</i> de donde terminó la anterior, así que, dibujada con las direcciones altas arriba, la pila crece hacia abajo en el dibujo, lo mismo que las bandejas de la analogía se apilan hacia arriba del escritorio pero la cuenta de memoria baja.</p><p>En la arquitectura de este curso, <b>x86-64</b> con la convención de llamada de <b>System V</b> (la que usan Linux y macOS), dos piezas del marco importan para lo que sigue:</p><ul><li>El <b>puntero de marco</b> (<i>frame pointer</i>), guardado en el registro <code>rbp</code> mientras la función corre, apunta al principio de su propio marco: ahí la función anota, antes de usar <code>rbp</code> para lo suyo, el valor que <code>rbp</code> tenía en la función que la llamó (el <b><code>rbp</code> guardado</b>, para poder restaurarlo al volver).</li><li>La <b>dirección de retorno</b> (<i>return address</i>): cuando el programa ejecuta una instrucción <code>call</code>, el procesador empuja a la pila la dirección de la instrucción siguiente a la del <code>call</code>, y la función nueva la deja ahí, justo arriba de lo que guardó de <code>rbp</code>. Al terminar, la instrucción <code>ret</code> saca esa dirección de la pila y salta ahí: es la manera en que la función sabe, sin que nadie se lo diga aparte de la propia pila, a qué instrucción volver.</li></ul><p>El marco de pila completo, el apuntador de pila <code>rsp</code>, los registros y las instrucciones <code>call</code>/<code>ret</code> están explicados con calma, y con la convención de llamada de <b>RISC-V</b> (un repertorio de instrucciones abierto y gratuito, sin licencia, distinto de x86-64) en vez de x86-64, en <a href="https://aaramirez.github.io/arquitectura-del-computador/07-funciones-y-pila.html" target="_blank" rel="noopener">Arquitectura del computador: funciones y la pila</a>; aquí solo hace falta saber dónde está cada cosa para ver qué pasa cuando se escribe de más.</p><p><code>imprimir_etiqueta</code>, la función de <code>etiqueta.c</code> que arma la etiqueta, declara una variable local <code>char nombre[32]</code>: 32 bytes para el nombre del destinatario. Compilada sin canario (<i>stack canary</i>, un valor secreto que el compilador pone antes de la dirección de retorno para detectar que alguien la pisó; bandera <code>-fno-stack-protector</code>) y sin aleatorización (ASLR, <i>address space layout randomization</i>, cambiar de lugar la memoria en cada ejecución, y PIE, <i>position-independent executable</i>, el programa mismo reubicable; sin él, <code>-no-pie</code>), su marco de pila sigue siempre el mismo plano, y ese plano es <b>el modelo que usa todo el curso</b> desde aquí hasta el capítulo 6: las cifras reales dependen del compilador, su versión y sus banderas, y se miden con <code>gdb</code> sobre el binario propio, pero la forma —un búfer, después el <code>rbp</code> guardado, después la dirección de retorno— es la misma en cualquier función de C sin protecciones sobre x86-64.</p></div><figure class="fig fig-esquema" id="03-diagrama-1"><div class="lienzo"><svg viewBox="0 0 680 500" style="min-width:420px" role="img" aria-label="El marco de pila de imprimir_etiqueta sin canario. Columna de seis celdas de 8 bytes, direcciones altas arriba y bajas abajo. Arriba, la dirección de retorno, desplazamiento 40 a 47, con borde de advertencia, 0x401235 dentro de main. Debajo, el rbp guardado, desplazamiento 32 a 39. Las cuatro celdas de abajo, desplazamiento 0 a 31, son el búfer nombre. Una nota indica que 40 bytes separan el inicio de nombre de la dirección de retorno." xmlns="http://www.w3.org/2000/svg">
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">MARCO DE PILA DE IMPRIMIR_ETIQUETA (SIN CANARIO)</text>
+<text x="56" y="52" class="t t-xs t-m" text-anchor="middle">desplaz.</text>
+<text x="300" y="52" class="t t-xs t-m" text-anchor="middle">contenido</text>
+<text x="560" y="52" class="t t-xs t-m" text-anchor="middle">dirección</text>
+<g>
+<rect x="150" y="64" width="300" height="56" style="fill:var(--card);stroke:var(--warm);stroke-width:3"/>
+<text x="56" y="98" class="t t-s t-mono" text-anchor="middle">40–47</text>
+<text x="300" y="98" class="t t-mono t-b" text-anchor="middle">dirección de retorno</text>
+<text x="560" y="92" class="t t-s t-mono" text-anchor="middle">0x7fffffffe0e8</text>
+<text x="560" y="110" class="t t-xs t-mono" text-anchor="middle" style="fill:var(--warm)">valor: 0x401235</text>
+</g>
+<g>
+<rect x="150" y="120" width="300" height="56" style="fill:var(--line);opacity:.55;stroke:var(--muted)"/>
+<text x="56" y="154" class="t t-s t-mono" text-anchor="middle">32–39</text>
+<text x="300" y="154" class="t t-mono" text-anchor="middle">rbp guardado</text>
+<text x="560" y="154" class="t t-s t-mono" text-anchor="middle">0x7fffffffe0e0</text>
+</g>
+<g>
+<rect x="150" y="176" width="300" height="56" style="fill:var(--accent-soft);stroke:var(--accent)"/>
+<text x="56" y="210" class="t t-s t-mono" text-anchor="middle">24–31</text>
+<text x="300" y="210" class="t t-mono" text-anchor="middle">nombre[24..31]</text>
+<text x="560" y="210" class="t t-s t-mono" text-anchor="middle">0x7fffffffe0d8</text>
+</g>
+<g>
+<rect x="150" y="232" width="300" height="56" style="fill:var(--accent-soft);stroke:var(--accent)"/>
+<text x="56" y="266" class="t t-s t-mono" text-anchor="middle">16–23</text>
+<text x="300" y="266" class="t t-mono" text-anchor="middle">nombre[16..23]</text>
+<text x="560" y="266" class="t t-s t-mono" text-anchor="middle">0x7fffffffe0d0</text>
+</g>
+<g>
+<rect x="150" y="288" width="300" height="56" style="fill:var(--accent-soft);stroke:var(--accent)"/>
+<text x="56" y="322" class="t t-s t-mono" text-anchor="middle">8–15</text>
+<text x="300" y="322" class="t t-mono" text-anchor="middle">nombre[8..15]</text>
+<text x="560" y="322" class="t t-s t-mono" text-anchor="middle">0x7fffffffe0c8</text>
+</g>
+<g>
+<rect x="150" y="344" width="300" height="56" style="fill:var(--accent-soft);stroke:var(--accent)"/>
+<text x="56" y="378" class="t t-s t-mono" text-anchor="middle">0–7</text>
+<text x="300" y="378" class="t t-mono" text-anchor="middle">nombre[0..7]</text>
+<text x="560" y="378" class="t t-s t-mono" text-anchor="middle">0x7fffffffe0c0</text>
+</g>
+<rect x="150" y="64" width="300" height="336" style="fill:none;stroke:var(--ink);stroke-width:1.5"/>
+<text x="462" y="76" class="t t-xs t-m" text-anchor="start">↑ direcciones más altas</text>
+<text x="462" y="412" class="t t-xs t-m" text-anchor="start">↓ direcciones más bajas</text>
+<path d="M140 122 Q120 122 120 142 L120 378 Q120 398 140 398" style="fill:none;stroke:var(--muted);stroke-width:1.5"/>
+<text x="95" y="260" class="t t-s t-b" text-anchor="middle" transform="rotate(-90 95 260)">40 bytes hasta el retorno</text>
+<text x="300" y="440" class="t t-s" text-anchor="middle">Dirección de retorno (40–47, borde de advertencia) · <tspan class="t-mono">rbp</tspan> guardado (32–39, gris) · búfer <tspan class="t-mono">nombre</tspan> (0–31, azul)</text>
+<text x="300" y="462" class="t t-xs t-m" text-anchor="middle">Valores del modelo del curso; los reales se miden con gdb (info frame, x/8gx $rsp).</text>
+</svg></div><figcaption><b>El marco de pila de <code>imprimir_etiqueta</code>, sin canario.</b> Direcciones altas arriba, la pila crece hacia abajo. Seis celdas de 8 bytes cada una, con su desplazamiento desde el principio de <code>nombre</code>. Arriba, 40–47, con borde <code>--warm</code>, la dirección de retorno, <code>0x401235</code> dentro de <code>main</code>; debajo, 32–39, el <code>rbp</code> guardado (en <code>--line</code>); y abajo, 0–7, 8–15, 16–23 y 24–31, los 32 bytes de <code>nombre</code> (en <code>--accent-soft</code>). Una nota a la derecha marca que 40 bytes separan el inicio de <code>nombre</code> de la dirección de retorno.</figcaption></figure></section>
+<section><h2>Desbordamiento de búfer en la pila: <code>gets</code>, <code>strcpy</code> y la dirección de retorno pisada</h2><div class="enunciado enunciado-definicion" id="c3-desbordamiento"><p class="enunciado-t"><b>Definición 3.1</b> <span class="nombre">(desbordamiento de búfer)</span></p><p>Un <b>desbordamiento de búfer</b> (<i>buffer overflow</i>) ocurre cuando un programa escribe en un búfer más bytes de los que reservó para él, y esos bytes de más terminan escribiendo en la memoria que seguía al búfer: otra variable, metadatos del asignador o, en la pila, el <code>rbp</code> guardado y la dirección de retorno.</p></div><div class="prose"><p>La causa de fondo es que C no comprueba límites por sí solo: un <code>char nombre[32]</code> es, para el compilador, una dirección y un tamaño que <b>el programador</b> debe respetar; nada en el lenguaje impide escribir en <code>nombre[32]</code>, <code>nombre[40]</code> o más allá. Tres funciones clásicas de la biblioteca estándar de C facilitan el error porque no reciben el tamaño del destino:</p><ul><li><code>gets(buf)</code>: lee una línea de la entrada estándar sin límite, hasta el salto de línea. Tan peligrosa que el estándar de C la eliminó en C11 y los compiladores actuales ni la ofrecen.</li><li><code>strcpy(dst, src)</code>: copia <code>src</code> a <code>dst</code> hasta encontrar un byte cero, sin mirar cuánto mide <code>dst</code>.</li><li><code>sprintf(buf, formato, ...)</code> sin el límite de <code>snprintf</code>: igual que <code>strcpy</code>, sin tope.</li></ul><p><code>etiqueta.c</code> no usa ninguna de las tres: usa <code>memcpy(nombre, entrada, largo)</code>, y esa elección es parte de la falla, no un descuido. La función recibe el largo exacto que <code>read()</code> leyó de la entrada estándar y copia exactamente esa cantidad de bytes, sin mirar que <code>nombre</code> solo tiene 32, y sin agregar ningún terminador (el arreglo arranca en ceros, <code>char nombre[32] = {0}</code>, solo para que una entrada corta quede terminada). Con <code>strcpy</code> la demostración de este capítulo sería imposible: <code>strcpy</code> copia hasta el primer byte cero, y la dirección de retorno que el ataque necesita escribir, como cualquier dirección de 64 bits en un programa compilado sin aleatorización ni posición independiente, trae bytes en cero en su mitad alta (<code>0x401176</code> son los bytes <code>76 11 40 00 00 00 00 00</code>: los últimos cinco son cero). <code>strcpy</code> cortaría la copia en el primer <code>0x00</code> y la entrada nunca llegaría completa a la dirección de retorno. <code>memcpy</code> no mira el contenido, solo el largo, así que una entrada que lleva bytes cero en el medio —como una dirección de memoria— se copia entera. Por eso el binario de la tienda usa <code>memcpy</code>: para que el laboratorio pueda escribir una dirección real, no solo texto.</p><p>La segunda falla de <code>etiqueta.c</code>, <code>printf(nombre)</code> en vez de <code>printf("%s", nombre)</code>, es una <b>cadena de formato</b> y se explica más adelante en este mismo capítulo; aquí interesa solo la primera, la del <code>memcpy</code>.</p></div><div class="lab" id="03-lab-1"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Escribe un nombre cada vez más largo en el binario de la tienda y mira, byte a byte, cómo pisa el <code>rbp</code> guardado y la dirección de retorno</h3></div><p class="hint">Con el modelo del curso (marco de <code>imprimir_etiqueta</code> sin canario: <code>nombre</code> en los bytes 0–31, <code>rbp</code> guardado en 32–39, retorno en 40–47) mueve el deslizador de «bytes escritos» de 0 a 48. Con 0 a 31, la entrada cabe en <code>nombre</code> y no pasa nada raro. De 32 a 39 empieza a pisar el <code>rbp</code> guardado, byte por byte: la etiqueta sale (con basura al final, porque <code>nombre</code> ya no termina en cero) y el programa se cae al volver de <code>main</code> (error de segmento, <i>segmentation fault</i>: accedió a memoria que no le corresponde), porque <code>main</code> usa ese <code>rbp</code> para cerrar su propio marco. Con exactamente 40 bytes, el relleno llena <code>nombre</code> y el <code>rbp</code> guardado por completo (los bytes escritos cubren los offsets 0 a 39) pero todavía no toca la dirección de retorno, que empieza en el offset 40: <code>imprimir_etiqueta</code> vuelve a <code>0x401235</code>, y el programa cae poco después, al salir de <code>main</code>, por el <code>rbp</code> pisado. Con 41 bytes, el primero de los 8 bytes de la dirección de retorno (su byte más bajo, por el orden little-endian) pasa a valer <code>0x41</code>: el programa salta a <code>0x401241</code> (dentro de <code>main</code>, pero a media instrucción) y cae. Pulsa «Escribir la dirección de <code>abrir_bodega</code>» para poner, después de 40 bytes de relleno, los 8 bytes de <code>0x401176</code> en little-endian (<code>76 11 40 00 00 00 00 00</code>): el <code>ret</code> de <code>imprimir_etiqueta</code> salta ahí y el panel muestra la salida real del binario, «Acceso a la bodega concedido.», aunque <code>abrir_bodega</code> nunca se llama en el código fuente. Estas cifras son del modelo del curso: las de tu propio binario se miden con <code>gdb</code> (<code>disassemble</code>, <code>info frame</code>) y pueden cambiar con el compilador.</p><style>
+[id="03-lab-1"] .c3l1-rot{font:700 .7rem var(--f-display);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);display:block;margin:8px 0 4px}
+[id="03-lab-1"] .c3l1-pila{display:flex;flex-wrap:wrap;gap:3px;font-family:var(--f-mono);font-size:.8rem}
+[id="03-lab-1"] .c3l1-byte{width:34px;height:40px;display:grid;place-items:center;border-radius:5px;border:1px solid var(--line);background:var(--paper);position:relative}
+[id="03-lab-1"] .c3l1-byte.nom{background:var(--accent-soft);border-color:var(--accent)}
+[id="03-lab-1"] .c3l1-byte.rbp{background:var(--line);opacity:.65}
+[id="03-lab-1"] .c3l1-byte.ret{border-color:var(--warm);border-width:2px}
+[id="03-lab-1"] .c3l1-byte.mod{background:var(--warm-soft);color:var(--warm);font-weight:700}
+[id="03-lab-1"] .c3l1-byte small{position:absolute;bottom:-16px;font-size:.62rem;color:var(--muted)}
+[id="03-lab-1"] .c3l1-leyenda{display:flex;flex-wrap:wrap;gap:14px;font:500 .8rem var(--f-display);color:var(--muted);margin-top:18px}
+[id="03-lab-1"] .c3l1-leyenda i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+</style>
+<div class="opciones">
+  <label>Bytes escritos (relleno de «A»): <output id="c3l1-n-o">0</output>
+    <input type="range" id="c3l1-n" min="0" max="48" step="1" value="0">
+  </label>
+</div>
+<div class="btns" role="group" aria-label="Acciones rápidas">
+  <button type="button" id="c3l1-bodega">Escribir la dirección de abrir_bodega (40 A + dirección)</button>
+  <button type="button" id="c3l1-reset">Reiniciar (0 bytes)</button>
+</div>
+<span class="c3l1-rot">La pila de imprimir_etiqueta, byte a byte (offset 0 = inicio de nombre)</span>
+<div class="c3l1-pila" id="c3l1-pila" aria-label="48 bytes del marco de pila" style="margin-bottom:18px"></div>
+<div class="c3l1-leyenda">
+  <span><i style="background:var(--accent-soft);border:1px solid var(--accent)"></i>nombre (0–31)</span>
+  <span><i style="background:var(--line)"></i>rbp guardado (32–39)</span>
+  <span><i style="background:var(--card);border:2px solid var(--warm)"></i>dirección de retorno (40–47)</span>
+  <span><i style="background:var(--warm-soft);color:var(--warm);border:1px solid var(--warm)"></i>byte escrito por el atacante</span>
+</div>
+<div class="readout texto" id="c3l1-out" aria-live="polite"><span></span></div>
+<p class="hint">Dirección de retorno normal del modelo: <code>0x401235</code> (dentro de <code>main</code>). <code>abrir_bodega</code> está en <code>0x401176</code>. Las direcciones de 64 bits se escriben en la pila en orden little-endian: el byte más bajo va primero.</p></div><div class="prose"><p>Lo que el laboratorio muestra con un deslizador, un atacante lo hace con una sola entrada construida a mano: 40 bytes de relleno (pueden ser cualquier valor, porque nunca se leen como instrucciones, solo rellenan hasta llegar a la dirección de retorno) seguidos de los 8 bytes de la dirección a la que quiere saltar, en el orden de bytes <b>little-endian</b> de x86-64 (el byte menos significativo primero). Esta construcción —medir cuántos bytes separan el búfer de la dirección de retorno y escribir una dirección ahí— es el esqueleto de todos los exploits del capítulo siguiente; lo único que cambia es <b>a qué dirección</b> se salta y qué hay en ella.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Mide, con tu propio binario y <code>gdb</code>, cuántos bytes separan un búfer de la dirección de retorno</h3></div><p>Vas a compilar <code>etiqueta.c</code> sin protecciones (solo en Linux, o en <b>WSL</b> —<i>Windows Subsystem for Linux</i>, el subsistema de Linux para Windows— si usas Windows: <code>wsl --install</code> instala Ubuntu; en macOS, con <code>clang</code> y <code>lldb</code> en vez de <code>gdb</code>, y sin <code>checksec</code>) y a confirmar con el depurador el desplazamiento que el modelo de este capítulo da por sentado.</p><div class="cmds"><div class="cmd-panel" data-so="linux"><p class="cmd-nota">Linux y WSL</p><div class="cmd-l"><code>curl -O https://aaramirez.github.io/seguridad-informatica/codigo/etiqueta.c</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>gcc -O0 -g -fno-stack-protector -z execstack -no-pie etiqueta.c -o etiqueta</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>gdb ./etiqueta</code><button type="button" class="copiar">Copiar</button></div></div></div><p>Prepara dos archivos de entrada y entra a <code>gdb</code>:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">printf 'Renata Ortiz' &gt; normal.txt</span>
+<span class="ln">python3 -c "print('A'*48)" &gt; entrada.txt</span>
+<span class="ln">gdb ./etiqueta</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Dentro de <code>gdb</code>:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">disassemble imprimir_etiqueta</span>
+<span class="ln">break *0xDIRECCION</span>
+<span class="ln">run &lt; normal.txt</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><ol class="steps"><li><span>En la salida de <code>disassemble</code> (que muestra los desplazamientos en decimal, como <code>&lt;+58&gt;</code>), busca la instrucción <code>ret</code> de <code>imprimir_etiqueta</code> y copia su dirección en hexadecimal, a la izquierda. Reemplaza <code>0xDIRECCION</code> por ella para poner el punto de ruptura justo en el <code>ret</code>.</span></li><li><span>Cuando el programa pare ahí, ejecuta <code>x/8gx $rsp</code> para ver los 8 bytes del tope de la pila: ahí está la dirección a la que <code>ret</code> va a saltar (con una entrada normal, una dirección dentro de <code>main</code>).</span></li><li><span>Sal con <code>quit</code>, vuelve a entrar a <code>gdb</code>, repite el <code>break</code> y ejecuta <code>run &lt; entrada.txt</code> (las 48 <code>A</code> que guardaste). Usa <code>x/8gx $rsp</code> en el mismo punto: la dirección de retorno queda completamente en <code>0x4141414141414141</code>. Prueba con menos <code>A</code> (41, 40) y compara cuántas hacen falta antes de que el retorno empiece a cambiar.</span></li></ol><p><b>Qué observar:</b> el número exacto de bytes que preceden a la dirección de retorno en tu compilador y tu sistema. Con las banderas del modelo del curso y <code>gcc</code>, debería dar 40, como en el capítulo; con otra versión de <code>gcc</code>, otra alineación o <code>-O1</code> en adelante puede cambiar, porque el compilador decide cuánto espacio extra reserva en la pila.</p></div></section>
+<section><h2>Desbordamiento en el montículo y metadatos del asignador</h2><div class="prose"><p>La pila no es el único lugar donde algo puede desbordarse. El <b>montículo</b> (<i>heap</i>) es la región de memoria que un programa pide en tiempo de ejecución con <code>malloc</code> (en C) o <code>new</code> (en C++), para datos cuyo tamaño no se conoce de antemano o que deben sobrevivir a la función que los creó. A diferencia de la pila, donde el compilador calcula los desplazamientos, en el montículo es el <b>asignador de memoria</b> (<i>memory allocator</i>, la parte de la biblioteca estándar que atiende <code>malloc</code> y <code>free</code>) quien decide dónde queda cada bloque, y para hacerlo guarda sus propios datos junto a cada bloque: sobre todo, el tamaño del bloque y a veces un enlace al bloque libre siguiente. A esos datos se les llama <b>metadatos del asignador</b> (<i>allocator metadata</i> o <i>chunk header</i>, en la terminología de glibc).</p></div><div class="analogia"><b>Imagínalo así</b><p>Un asignador de montículo se parece a un depósito de casilleros donde cada casillero lleva, pegada por fuera, una etiqueta con su propio tamaño: «este mide 64 bytes». Si guardas en el casillero más de lo que su etiqueta dice, lo que sobra no desaparece: se derrama sobre la etiqueta del casillero de al lado, y la próxima vez que alguien lea esa etiqueta para saber cuánto espacio tiene ese casillero, lee el número que tú escribiste encima.</p></div><div class="prose"><p>Un <b>desbordamiento de montículo</b> (<i>heap overflow</i>) escribe más allá de un bloque reservado con <code>malloc</code> y corrompe los metadatos del bloque siguiente, casi siempre su campo de tamaño. El asignador confía ciegamente en ese campo la próxima vez que lo usa: al liberar o reutilizar el bloque corrompido, puede terminar tratando un número que el atacante eligió como si fuera un tamaño o un puntero legítimos, y desde ahí escribir en una dirección arbitraria. La explotación completa del montículo (encadenar una corrupción de metadatos hasta una escritura controlada) es un tema de posgrado por sí solo; este curso la deja en lo esencial y la retoma, a grandes rasgos, en el capítulo siguiente. Lo que importa aquí es la idea común con el desbordamiento de pila: <b>escribir más de lo reservado corrompe lo que viene después</b>, solo que «lo que viene después» ya no es una dirección de retorno sino la contabilidad interna del asignador.</p></div><figure class="fig fig-esquema" id="03-diagrama-2"><div class="lienzo"><svg viewBox="0 0 860 300" style="min-width:620px" role="img" aria-label="Un desbordamiento de montículo. Dos bloques consecutivos reservados con malloc, cada uno con su cabecera de metadatos, con el tamaño de su propio bloque, seguida de su celda de datos. Un dato del atacante, escrito más allá del final de los datos del primer bloque, invade la cabecera del segundo bloque y le cambia el campo de tamaño. La próxima vez que el asignador usa esa cabecera, confía en el número que el atacante escribió." xmlns="http://www.w3.org/2000/svg">
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">DESBORDAMIENTO DE MONTÍCULO: LA CABECERA DEL BLOQUE SIGUIENTE</text>
+
+<rect x="40" y="60" width="90" height="70" class="caja"/>
+<text x="85" y="90" class="t t-s t-b" text-anchor="middle">cabecera A</text>
+<text x="85" y="110" class="t t-xs t-m" text-anchor="middle">tamaño: 64</text>
+<rect x="130" y="60" width="260" height="70" style="fill:var(--accent-soft);stroke:var(--accent)"/>
+<text x="260" y="90" class="t t-mono" text-anchor="middle">datos del bloque A</text>
+<text x="260" y="112" class="t t-xs t-m" text-anchor="middle">malloc(64) reservó 64 bytes</text>
+
+<rect x="130" y="150" width="350" height="46" style="fill:none;stroke:var(--warm);stroke-width:2.4;stroke-dasharray:5 4"/>
+<text x="305" y="178" class="t t-s t-b" text-anchor="middle" style="fill:var(--warm)">escritura del atacante: 96 bytes en un bloque de 64</text>
+<path d="M435 150 L435 138" style="fill:none;stroke:var(--warm);stroke-width:2" marker-end="url(#f3d2-warm)"/>
+
+<rect x="390" y="60" width="90" height="70" style="fill:var(--card);stroke:var(--warm);stroke-width:3"/>
+<text x="435" y="86" class="t t-s t-b" text-anchor="middle">cabecera B</text>
+<text x="435" y="106" class="t t-xs t-mono" text-anchor="middle" style="fill:var(--warm)">tamaño: ¿?</text>
+<rect x="480" y="60" width="260" height="70" style="fill:var(--accent-soft);stroke:var(--accent)"/>
+<text x="610" y="90" class="t t-mono" text-anchor="middle">datos del bloque B</text>
+<text x="610" y="112" class="t t-xs t-m" text-anchor="middle">el bloque reservado después de A</text>
+<defs><marker id="f3d2-warm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker></defs>
+<text x="430" y="230" class="t t-s" text-anchor="middle">El <tspan class="t-mono">memcpy</tspan> no se detiene en el límite de A: sigue escribiendo y sobrescribe el campo</text>
+<text x="430" y="250" class="t t-s" text-anchor="middle">«tamaño» de la cabecera de B con un valor que el atacante eligió.</text>
+<text x="430" y="278" class="t t-xs t-m" text-anchor="middle">La próxima vez que el programa libere o reutilice B, el asignador confía en ese tamaño falso.</text>
+</svg></div><figcaption><b>Un desbordamiento de montículo.</b> Dos bloques consecutivos del montículo, cada uno dibujado como una cabecera de metadatos (<code>--line</code>) con el tamaño de su propio bloque, seguida de su celda de datos (<code>--accent-soft</code>). Un dato del atacante (<code>--warm</code>) escrito más allá del primer bloque sobrescribe la cabecera del segundo: el campo de tamaño pasa de un valor legítimo a uno elegido por el atacante. A la derecha, qué hace el asignador la próxima vez que usa esa cabecera: confía en el número y escribe o libera memoria donde no debería.</figcaption></figure></section>
+<section><h2>Uso tras liberar y doble liberación</h2><div class="prose"><p>El montículo tiene una segunda familia de errores que no necesita ningún desbordamiento: basta con usar mal el ciclo de vida de un bloque.</p></div><div class="enunciado enunciado-definicion" id="c3-uaf"><p class="enunciado-t"><b>Definición 3.2</b> <span class="nombre">(uso tras liberar y doble liberación)</span></p><p>Un <b>uso tras liberar</b> (<i>use-after-free</i>) ocurre cuando un programa sigue usando un puntero después de haber llamado a <code>free</code> sobre la memoria a la que apunta. Una <b>doble liberación</b> (<i>double free</i>) ocurre cuando llama a <code>free</code> dos veces sobre el mismo bloque.</p></div><div class="prose"><p><code>free(p)</code> le dice al asignador «ya no necesito esta memoria», y el asignador queda libre de dársela a la próxima llamada a <code>malloc</code> que pida un tamaño parecido. El puntero <code>p</code>, sin embargo, sigue teniendo el mismo valor: nada en C lo borra ni lo pone en <code>NULL</code> automáticamente. Si el programa, por un error de lógica, vuelve a leer o escribir a través de <code>p</code> después del <code>free</code>, está tocando memoria que el asignador puede haber entregado ya a otra parte del programa para otra cosa completamente distinta.</p></div><div class="analogia"><b>Imagínalo así</b><p>Es el casillero de un gimnasio que devuelves en recepción al salir. Si, camino a la puerta, sigues usando la llave que no entregaste para abrirlo «una vez más», puede que el casillero ya tenga las cosas de otra persona adentro: sigues viendo un casillero, pero ya no es tuyo, y lo que guardes o leas ahí interfiere con quien lo recibió.</p></div><div class="prose"><p>El peligro concreto es que <b>dos punteros del programa terminan apuntando al mismo bloque de memoria con significados distintos</b>: el puntero viejo, que el programador cree inválido pero sigue usando, y el puntero nuevo que el asignador entregó de buena fe tras el <code>malloc</code> siguiente. Si el tipo de dato del puntero viejo incluye, por ejemplo, un puntero a función (una tabla de funciones virtuales en C++, o un campo de función en una estructura de C), y el atacante controla qué se escribe en el bloque reutilizado, puede terminar logrando que el programa salte a una dirección de su elección la próxima vez que use el puntero viejo. La doble liberación es un caso particular: llamar a <code>free</code> dos veces sobre el mismo puntero dos veces corrompe la lista interna de bloques libres del asignador, porque la segunda llamada vuelve a insertar un bloque que ya estaba insertado, y el asignador puede terminar entregando el mismo bloque de memoria a dos partes del programa a la vez (<b>fragmentación interna</b> que un atacante dirige a propósito).</p></div><div class="lab" id="03-lab-2"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Un asignador de montículo de juguete: libera un bloque, reutilízalo y mira cómo dos punteros terminan apuntando al mismo lugar</h3></div><p class="hint">Un montículo simulado de 8 casillas, cada una con su dueño (A, B o ninguno) y su contenido. Pide un bloque con «A = malloc(1)», libera «A» con el botón «free(A)», y antes de pedir nada más, el programa de prueba sigue leyendo a través de A: el panel muestra qué contenido devuelve (el que quedó, no un error). Pide ahora «B = malloc(1)»: el asignador, por su política de «primer bloque libre», entrega el mismo casillero que tenía A. Escribe un valor en B y mira cómo, al volver a leer a través de A, el valor que aparece es el que B acaba de escribir: A y B son, en ese instante, el mismo casillero con dos nombres. Prueba también «free(A)» dos veces seguidas (doble liberación) y mira cómo la lista de casillas libres del asignador termina con la misma casilla anotada dos veces.</p><style>
+[id="03-lab-2"] .c3l2-rot{font:700 .7rem var(--f-display);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);display:block;margin:8px 0 4px}
+[id="03-lab-2"] .c3l2-fila{display:flex;flex-wrap:wrap;gap:6px}
+[id="03-lab-2"] .c3l2-cas{width:76px;min-height:64px;border:1.5px solid var(--line);border-radius:8px;background:var(--paper);display:grid;place-items:center;text-align:center;padding:4px;font:600 .78rem var(--f-display)}
+[id="03-lab-2"] .c3l2-cas b{display:block;font-size:.68rem;color:var(--muted);font-weight:600}
+[id="03-lab-2"] .c3l2-cas.a{background:var(--accent-soft);border-color:var(--accent)}
+[id="03-lab-2"] .c3l2-cas.b{background:var(--good-soft);border-color:var(--good)}
+[id="03-lab-2"] .c3l2-cas.ambos{background:var(--warm-soft);border-color:var(--warm)}
+[id="03-lab-2"] .c3l2-lista{display:flex;flex-wrap:wrap;gap:5px;font-family:var(--f-mono);font-size:.82rem}
+[id="03-lab-2"] .c3l2-lista span{padding:3px 8px;border-radius:6px;background:var(--paper);border:1px solid var(--line)}
+[id="03-lab-2"] .c3l2-lista span.dup{background:var(--warm-soft);border-color:var(--warm);color:var(--warm);font-weight:700}
+</style>
+<div class="btns" role="group" aria-label="Acciones sobre el montículo de juguete">
+  <button type="button" id="c3l2-mallocA">A = malloc(1)</button>
+  <button type="button" id="c3l2-freeA">free(A)</button>
+  <button type="button" id="c3l2-leerA">leer a través de A</button>
+  <button type="button" id="c3l2-mallocB">B = malloc(1)</button>
+  <button type="button" id="c3l2-escribirB">escribir 99 en B</button>
+  <button type="button" id="c3l2-rs">Reiniciar</button>
+</div>
+<span class="c3l2-rot">8 casillas del montículo de juguete</span>
+<div class="c3l2-fila" id="c3l2-casillas" aria-label="Ocho casillas del montículo"></div>
+<span class="c3l2-rot">Lista de casillas libres del asignador (primera = próxima en entregarse)</span>
+<div class="c3l2-lista" id="c3l2-libres" aria-label="Lista de casillas libres"></div>
+<div class="readout texto" id="c3l2-out" aria-live="polite"><span>Pulsa «A = malloc(1)» para reservar la primera casilla.</span></div>
+<p class="hint">El asignador de juguete entrega siempre la <b>primera</b> casilla libre de su lista. Un puntero (A o B) sigue teniendo el número de su casilla aunque se haya liberado: nada lo borra automáticamente.</p></div></section>
+<section><h2>Desbordamiento y truncamiento de enteros</h2><div class="prose"><p>No todo error de memoria empieza con un puntero: muchos empiezan con un número que se comporta distinto de lo que el programador esperaba. Los tipos enteros de C tienen un tamaño fijo en bits y se <b>envuelven</b> cuando el resultado de una operación no cabe.</p></div><div class="enunciado enunciado-definicion" id="c3-entero"><p class="enunciado-t"><b>Definición 3.3</b> <span class="nombre">(desbordamiento y truncamiento de enteros)</span></p><p>Un <b>desbordamiento de enteros</b> (<i>integer overflow</i>) ocurre cuando el resultado de una operación aritmética no cabe en el tipo que lo guarda y el valor «da la vuelta»: un <code>unsigned char</code> (8 bits, de 0 a 255) al que se le suma 1 estando en 255 pasa a 0. Un <b>truncamiento de enteros</b> (<i>integer truncation</i>) ocurre cuando un valor se convierte a un tipo más chico y pierde los bits altos: un entero de 32 bits con el valor 65.540 (<code>0x10004</code>), convertido a 16 bits, queda en 4 (<code>0x0004</code>).</p></div><div class="prose"><p>El peligro de seguridad aparece casi siempre en un cálculo de tamaño que alimenta a <code>malloc</code> o a una copia. Un patrón clásico: <code>malloc(n * sizeof(elemento))</code> donde <code>n</code> es un valor que llega del usuario. Si <code>n</code> es muy grande, <code>n * sizeof(elemento)</code> puede desbordar el tipo entero que usa la multiplicación y dar un número pequeño: el programa reserva un bloque chico creyendo que reservó uno grande, y la copia que sigue, hecha con el <code>n</code> original (grande), <b>desborda ese bloque chico</b>. El desbordamiento de enteros no es, por sí mismo, un error de memoria: se vuelve uno cuando su resultado se usa para decidir cuánta memoria reservar o cuánto copiar.</p><p>Un segundo patrón frecuente mezcla con y sin signo. Una función que recibe el largo de un dato como <code>int</code> (con signo) y lo compara con <code>if (largo &gt; tamaño_maximo)</code> parece segura hasta que <code>largo</code> llega en negativo: la comparación pasa (un número negativo nunca es mayor que uno positivo), pero si ese mismo <code>largo</code> negativo se pasa después a una función como <code>memcpy</code>, cuyo tercer parámetro es <code>size_t</code> (sin signo, 64 bits en x86-64), el valor negativo se reinterpreta como un número sin signo enorme —cerca de <span class="math">2^{64}</span>— y la copia intenta mover una cantidad de memoria descomunal, lo que en la práctica también termina en un desbordamiento o en una caída del programa.</p><div class="tbl"><table><thead><tr><th>Patrón</th><th>Qué falla</th></tr></thead><tbody><tr><td><code>malloc(n * tam)</code> con <code>n</code> grande</td><td>la multiplicación desborda y reserva menos de lo que el programa cree</td></tr><tr><td>largo con signo comparado y después usado sin signo</td><td>un valor negativo pasa la comprobación y se reinterpreta como un entero gigantesco</td></tr><tr><td>convertir un largo de 32 a 16 bits</td><td>se pierden los bits altos y un valor grande parece chico</td></tr></tbody></table></div></div></section>
+<section><h2>Cadenas de formato: <code>printf</code> con datos del usuario</h2><div class="prose"><p>La segunda falla de <code>etiqueta.c</code> no toca un búfer: toca cómo <code>printf</code> interpreta su primer argumento.</p></div><div class="enunciado enunciado-definicion" id="c3-formato"><p class="enunciado-t"><b>Definición 3.4</b> <span class="nombre">(vulnerabilidad de cadena de formato)</span></p><p>Una <b>vulnerabilidad de cadena de formato</b> (<i>format string vulnerability</i>) ocurre cuando un programa pasa un dato que viene del usuario como el argumento de <b>formato</b> de una función de la familia <code>printf</code>, en vez de pasarlo como un dato a imprimir.</p></div><div class="prose"><p>La forma correcta de imprimir una cadena arbitraria es <code>printf("%s", nombre)</code>: el primer argumento, el formato, es un texto fijo que el programador escribió (<code>"%s"</code>), y <code>nombre</code> es solo el dato que ese <code>%s</code> consume. <code>etiqueta.c</code> escribe <code>printf(nombre)</code>, sin ningún formato propio: si <code>nombre</code> contiene a su vez secuencias <code>%</code>, <code>printf</code> las interpreta como si el programador las hubiera puesto ahí.</p><p><code>printf</code> recibe sus argumentos extra (los que llenan los <code>%d</code>, <code>%s</code>, <code>%x</code>…) por la pila y por los registros que la convención de llamada reserva para argumentos, y los va tomando <b>en orden</b> a medida que encuentra cada <code>%</code> en el formato, confiando en que hay tantos argumentos como marcadores. Si el formato no trae ningún argumento propio (porque es la entrada del usuario, no el texto del programador) pero sí trae marcadores <code>%</code>, <code>printf</code> sigue leyendo esos lugares de todas formas: lee lo que había ahí antes de la llamada, que es memoria del programa que nadie le pasó a propósito.</p></div><figure class="fig fig-flujo" id="03-diagrama-3"><div class="lienzo"><svg viewBox="0 0 860 320" style="min-width:620px" role="img" aria-label="printf(nombre) con nombre igual a porcentaje x porcentaje x porcentaje x porcentaje n. Diagrama de secuencia: el programa llama a printf con un solo argumento. Printf lee el formato y, por cada marcador, toma el siguiente argumento de donde la convención de llamada los deja; como no hay más argumentos reales, lee registros y posiciones de la pila que quedaron de la llamada anterior. Los tres porcentaje x imprimen esos valores en hexadecimal. El porcentaje n no imprime nada: escribe, en la dirección que recibe como argumento, la cantidad de caracteres impresos hasta ese punto." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f3d3-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker><marker id="f3d3-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">PRINTF(NOMBRE) CON NOMBRE = "%x %x %x %n"</text>
+<rect x="60" y="34" width="140" height="30" class="caja"/>
+<text x="130" y="54" class="t t-s t-b" text-anchor="middle">el programa</text>
+<line x1="130" y1="64" x2="130" y2="300" class="vida"/>
+<rect x="620" y="34" width="180" height="30" class="caja"/>
+<text x="710" y="54" class="t t-s t-b" text-anchor="middle">printf (formato = nombre)</text>
+<line x1="710" y1="64" x2="710" y2="300" class="vida"/>
+<path d="M130 86 L710 86" class="ln" marker-end="url(#f3d3-m)"/>
+<text x="420" y="80" class="t t-s" text-anchor="middle">① llama a printf(nombre), un solo argumento</text>
+<rect x="520" y="98" width="300" height="34" style="fill:var(--warm-soft,#fde7e1);stroke:var(--warm)"/>
+<text x="670" y="119" class="t t-s" text-anchor="middle" style="fill:var(--warm)">② encuentra "%x": no hay más argumentos</text>
+<path d="M710 140 L560 140" class="ln ln-d" marker-end="url(#f3d3-m)"/>
+<text x="635" y="134" class="t t-xs t-m" text-anchor="middle">lee un registro/la pila que sobró de otra llamada</text>
+<text x="420" y="168" class="t t-s" text-anchor="middle">③ imprime ese valor en hexadecimal (dato que no le pertenece)</text>
+<path d="M710 178 L420 178" class="ln" marker-end="url(#f3d3-m)"/>
+<text x="420" y="196" class="t t-xs t-m" text-anchor="middle">(se repite con el segundo y el tercer "%x")</text>
+<rect x="500" y="208" width="320" height="50" style="fill:var(--warm-soft,#fde7e1);stroke:var(--warm);stroke-width:2"/>
+<text x="660" y="228" class="t t-s t-b" text-anchor="middle" style="fill:var(--warm)">④ encuentra "%n"</text>
+<text x="660" y="248" class="t t-xs" text-anchor="middle" style="fill:var(--warm)">toma otro valor de la pila como dirección y ESCRIBE ahí</text>
+<path d="M710 268 L420 268" style="fill:none;stroke:var(--warm);stroke-width:2.4" marker-end="url(#f3d3-w)"/>
+<text x="420" y="288" class="t t-s t-b" text-anchor="middle" style="fill:var(--warm)">si esa dirección también la eligió el atacante: escritura arbitraria</text>
+</svg></div><figcaption><b><code>printf(nombre)</code> con <code>nombre = "%x %x %x %n"</code>.</b> El programa llama a <code>printf</code> con un solo argumento, el propio <code>nombre</code>. <code>printf</code> lee el formato, encuentra cuatro marcadores (<code>%x %x %x %n</code>) y, para cada uno, toma «el siguiente argumento» de donde la convención de llamada los deja: como no hay más argumentos reales, lee registros y posiciones de la pila que quedaron de la llamada anterior. Los tres <code>%x</code> imprimen esos valores en hexadecimal: bytes de memoria del programa que el atacante no debería poder leer. El <code>%n</code>, el más peligroso de los especificadores, no imprime nada: <b>escribe</b> en la dirección que recibe como argumento la cantidad de caracteres impresos hasta ese punto. Si esa dirección también la controla el atacante (puesta a propósito más adelante en la misma cadena), <code>%n</code> se convierte en una escritura arbitraria en una dirección arbitraria.</figcaption></figure><div class="prose"><p>Con <code>%x</code> repetidos, un atacante puede leer la pila del programa, byte a byte, hasta encontrar algo útil: una dirección de retorno, un puntero a una cadena interesante, un valor que debería ser secreto. Con <code>%s</code>, puede hacer que <code>printf</code> trate un valor numérico cualquiera que esté en esa posición como si fuera un puntero a una cadena de texto, y si ese valor no es una dirección válida, el programa se cae leyendo memoria que no le pertenece. Con <code>%n</code>, el programa escribe en memoria arbitraria, y esa escritura puede apuntar, con el mismo espíritu que el desbordamiento de pila, a una dirección de retorno o a un puntero a función. Por eso los compiladores modernos (y herramientas de análisis estático, capítulo 6) marcan <code>printf(variable)</code> como una advertencia (<code>-Wformat-security</code> en GCC y Clang) y por eso el patrón correcto, <code>printf("%s", variable)</code>, cierra la falla por completo: ahí el formato siempre lo escribe el programador, nunca el usuario.</p></div></section>
+<section><h2>El caso Heartbleed (2014): una lectura fuera de los límites</h2><div class="prose"><p>No todos los errores de memoria escriben donde no deben; algunos <b>leen</b> donde no deben, y esa clase —la <b>lectura fuera de los límites</b> (<i>out-of-bounds read</i>)— protagonizó uno de los incidentes más citados de la seguridad informática.</p></div><div class="caso"><b>Un caso real</b><p>En 2014, un error en <b>OpenSSL</b>, la biblioteca de cifrado que usan la mayoría de los servidores web para <b>TLS</b> (<i>Transport Layer Security</i>, el protocolo que cifra la conexión entre un navegador y un servidor), permitió leer hasta 64 KB de la memoria de un servidor en cada petición, sin dejar rastro en los registros habituales: tan solo con conectarse y enviar un mensaje especialmente construido. El error vivió sin que nadie lo notara durante más de dos años.</p></div><div class="prose"><p>La causa fue la <b>extensión de latido</b> (<i>heartbeat extension</i>, definida en el <a href="https://www.rfc-editor.org/rfc/rfc6520" target="_blank" rel="noopener">RFC 6520</a>) de TLS: un mecanismo para que un lado de una conexión le pida al otro «mándame de vuelta estos mismos datos, para confirmar que la conexión sigue viva», con un mensaje que lleva los datos <b>y el largo que el que pregunta dice que tienen</b>. El error, registrado como <b>CVE-2014-0160</b> y conocido como <b>Heartbleed</b>, afectó a OpenSSL 1.0.1 hasta la versión 1.0.1f (las ramas 1.0.0 y 0.9.8 no tenían la extensión y no eran vulnerables): el servidor <b>confiaba en el largo que el cliente decía</b> sin comprobar que coincidiera con los datos que de verdad había enviado. Un cliente podía mandar un mensaje de un byte de datos reales diciendo «estos datos miden 65.535 bytes», y el servidor respondía copiando ese byte <b>más los 65.534 bytes siguientes de su propia memoria</b>, hasta 64 KB por petición, sin límite en cuántas veces se podía repetir la petición.</p></div><figure class="fig fig-flujo" id="03-diagrama-4"><div class="lienzo"><svg viewBox="0 0 860 330" style="min-width:620px" role="img" aria-label="Heartbleed: una petición de latido que miente sobre su largo. El cliente manda un mensaje de latido con un byte de datos reales y un campo de largo que dice 65535. El servidor, sin comprobar que el largo declarado coincida con lo recibido, arma la respuesta copiando el largo declarado de bytes a partir de donde empiezan los datos del cliente: un byte es el dato real y los otros 65534 son memoria del servidor que ya estaba ahí. El servidor responde con todo eso, convencido de que solo devuelve el latido." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f3d4-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker><marker id="f3d4-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">HEARTBLEED: UN LARGO DECLARADO QUE MIENTE (CVE-2014-0160)</text>
+<rect x="40" y="36" width="140" height="30" class="caja"/>
+<text x="110" y="56" class="t t-s t-b" text-anchor="middle">cliente</text>
+<line x1="110" y1="66" x2="110" y2="310" class="vida"/>
+<rect x="640" y="36" width="180" height="30" class="caja"/>
+<text x="730" y="56" class="t t-s t-b" text-anchor="middle">servidor (OpenSSL)</text>
+<line x1="730" y1="66" x2="730" y2="310" class="vida"/>
+<path d="M110 100 L730 100" class="ln" marker-end="url(#f3d4-m)"/>
+<text x="420" y="90" class="t t-s" text-anchor="middle">① mensaje de latido: 1 byte de datos reales ("h"), largo declarado = 65.535</text>
+<rect x="60" y="112" width="100" height="26" style="fill:var(--accent-soft);stroke:var(--accent)"/>
+<text x="110" y="130" class="t t-xs t-mono" text-anchor="middle">dato real: "h"</text>
+<rect x="170" y="112" width="140" height="26" style="fill:var(--card);stroke:var(--warm);stroke-width:2"/>
+<text x="240" y="130" class="t t-xs t-mono" text-anchor="middle" style="fill:var(--warm)">largo: 65535</text>
+<rect x="500" y="156" width="260" height="40" style="fill:var(--warm-soft,#fde7e1);stroke:var(--warm)"/>
+<text x="630" y="172" class="t t-s t-b" text-anchor="middle" style="fill:var(--warm)">② no comprueba el largo</text>
+<text x="630" y="190" class="t t-xs" text-anchor="middle" style="fill:var(--warm)">contra lo que de verdad llegó (1 byte)</text>
+<text x="420" y="224" class="t t-s" text-anchor="middle">③ arma la respuesta: copia 65.535 bytes desde donde empiezan los datos del cliente</text>
+<rect x="470" y="236" width="110" height="26" style="fill:var(--accent-soft);stroke:var(--accent)"/>
+<text x="525" y="253" class="t t-xs" text-anchor="middle">1 byte real</text>
+<rect x="590" y="236" width="170" height="26" style="fill:var(--card);stroke:var(--warm);stroke-width:2"/>
+<text x="675" y="253" class="t t-xs" text-anchor="middle" style="fill:var(--warm)">65.534 bytes del servidor</text>
+<path d="M730 268 L110 268" style="fill:none;stroke:var(--warm);stroke-width:2.4" marker-end="url(#f3d4-w)"/>
+<text x="420" y="288" class="t t-s t-b" text-anchor="middle" style="fill:var(--warm)">④ responde con todo eso: hasta 64 KB de memoria privada por petición</text>
+<text x="420" y="308" class="t t-xs t-m" text-anchor="middle">claves, cookies de sesión o contraseñas que pasaron por esa memoria momentos antes</text>
+</svg></div><figcaption><b>Heartbleed: una petición de latido que miente sobre su largo.</b> El cliente manda un mensaje de latido con un byte de datos reales («h») y un campo de largo que dice 65.535. El servidor, sin comprobar que el largo declarado coincida con lo recibido, arma la respuesta copiando «largo declarado» bytes a partir de donde empiezan los datos del cliente: un byte es el dato real, y los otros 65.534 son lo que ya estaba en esa región de memoria del servidor —en la práctica, fragmentos de claves privadas, cookies de sesión o contraseñas que pasaron por ahí momentos antes—. El servidor responde con todo eso, convencido de que solo está devolviendo el latido.</figcaption></figure><div class="prose"><p>Lo que hacía grave a Heartbleed no era una escritura corrupta sino la lectura misma: cualquier dato que hubiera pasado por la memoria del proceso de OpenSSL —claves privadas del certificado TLS del servidor, contraseñas en texto claro de sesiones recién cerradas, cookies de sesión de otros usuarios— podía terminar en esa respuesta, y el ataque no dejaba ningún registro inusual porque, para el servidor, era un latido de TLS perfectamente válido. El vector <b>CVSS</b> (<i>Common Vulnerability Scoring System</i>, el sistema estándar que puntúa de 0 a 10 la severidad de una falla) 3.1 de CVE-2014-0160, <code>AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N</code>, da 7,5 (severidad <b>alta</b>): red, sin complicación, sin privilegios ni interacción del usuario, y confidencialidad alta con integridad y disponibilidad intactas —exactamente el perfil de «leer todo, no tocar nada»—. El arreglo, en OpenSSL 1.0.1g (7 de abril de 2014, el mismo día en que se hizo público), agregó la comprobación que faltaba: que el largo declarado no pase del tamaño real del mensaje recibido. Las defensas de fondo frente a esta clase de error —comprobar siempre los límites, y los sanitizadores (<i>sanitizers</i>, instrumentación que comprueba los límites mientras el programa corre)— se ven en el <a href="06-analisis-y-fuzzing.html">capítulo 6</a>; las mitigaciones generales del sistema y del compilador, en el <a href="05-defensas-del-sistema.html">capítulo 5</a>.</p></div></section>
+<section><h2>La idea clave</h2><div class="prose"><p>Todo lo que este capítulo mostró —la pila, el montículo, los enteros, el formato, Heartbleed— es la misma idea con un disfraz distinto: C y C++ confían en que el programador respete los límites que declaró, y no hacen nada cuando no los respeta. Un <code>memcpy</code> sin comprobar el largo escribe sobre la dirección de retorno; un <code>malloc</code> mal calculado reserva menos de lo que el programa cree; un puntero usado después de su <code>free</code> apunta a memoria que ya es de otro; un <code>printf</code> con el formato equivocado lee y escribe donde el atacante decide; un largo que miente hace que un servidor entero devuelva su memoria privada. <b>Todo error de memoria es un dato que termina donde el programa esperaba otra cosa.</b> El próximo capítulo toma exactamente este punto de partida —una dirección de retorno que el atacante controla— y muestra hasta dónde se puede llevar: de pisar un valor a decidir, por completo, qué hace el programa a continuación.</p></div></section>
+<section><h2>Pruébate</h2><div class="quiz"><h3>Pruébate</h3><details><summary>¿Por qué <code>etiqueta.c</code> usa <code>memcpy</code> y no <code>strcpy</code> para copiar el nombre al búfer?</summary><p>Porque la entrada que el laboratorio necesita escribir incluye una dirección de 64 bits, y las direcciones traen bytes en cero; <code>strcpy</code> corta la copia en el primer byte cero y la dirección nunca llegaría completa. <code>memcpy</code> copia el largo exacto que se le indica, sin mirar su contenido.</p></details><details><summary>En el marco de pila del modelo (sin canario), ¿cuántos bytes hay que escribir para empezar a pisar la dirección de retorno, y por qué ese número?</summary><p>Más de 40: 32 del búfer <code>nombre</code> más 8 del <code>rbp</code> guardado. Con 40 bytes el retorno sigue intacto; el byte 41 es el primero de la dirección de retorno (el offset 40), y con 41 <code>A</code> su byte bajo ya cambia.</p></details><details><summary>Un programa valida <code>if (largo &gt; 1000)</code> antes de copiar <code>largo</code> bytes con <code>memcpy</code>, y <code>largo</code> es un <code>int</code> con signo. ¿Qué pasa si <code>largo</code> llega en −1?</summary><p>La comparación con signo pasa (−1 no es mayor que 1000), pero <code>memcpy</code> recibe su tercer argumento como <code>size_t</code> sin signo, así que −1 se reinterpreta como un número cercano a <span class="math">2^{64}</span>: la copia intenta mover una cantidad de memoria enorme.</p></details><details><summary>¿Qué hace distinto el especificador <code>%n</code> de <code>printf</code> frente a <code>%x</code> o <code>%s</code>, y por qué es el más peligroso de una cadena de formato?</summary><p><code>%x</code> y <code>%s</code> solo leen e imprimen memoria que no les corresponde; <code>%n</code> escribe en la dirección que recibe como argumento la cantidad de caracteres impresos hasta ese punto. Si el atacante controla esa dirección, logra una escritura arbitraria, no solo una lectura.</p></details><details><summary>¿Por qué Heartbleed no dejaba rastro en los registros habituales de un servidor?</summary><p>Porque, para el servidor, cada petición era un latido de TLS perfectamente válido: el error estaba en confiar en un campo de largo que no coincidía con los datos reales, no en una petición con una forma reconociblemente maliciosa.</p></details></div></section>
+<section><h2>Para investigar</h2><div class="investiga"><h3>Para investigar</h3><p class="hint">Estas preguntas no se responden en el capítulo: búscalas por tu cuenta.</p><ol><li>¿Qué hace exactamente la bandera <code>-fstack-protector</code> de GCC (el canario) y en qué orden coloca las variables locales para reducir el riesgo de un desbordamiento?<small>Pista: busca «GCC stack-protector variable reordering».</small></li><li>¿Por qué la convención de llamada de x86-64 de System V usa registros para los primeros seis argumentos enteros en vez de solo la pila, y qué cambia eso para un atacante que construye un exploit?<small>Pista: busca «System V AMD64 ABI calling convention registers».</small></li><li>AddressSanitizer detecta un uso tras liberar añadiendo una «zona de cuarentena» antes de reciclar un bloque. ¿Cómo funciona esa cuarentena?<small>Pista: busca «AddressSanitizer quarantine use-after-free».</small></li><li>El informe de Codenomicon y Neel Mehta que dio nombre a Heartbleed usó un logo y un sitio propios para explicarlo al público. ¿Qué otras vulnerabilidades famosas (Shellshock, Spectre) siguieron esa misma estrategia de comunicación, y qué se discutió sobre si conviene?<small>Pista: busca «branded vulnerabilities naming logo criticism».</small></li></ol></div></section>
+<section><h2>Para saber más</h2><div class="vids"><span>Para saber más</span><a class="vid" href="http://phrack.org/issues/49/14.html" target="_blank" rel="noopener">Aleph One, «Smashing the Stack for Fun and Profit» (Phrack 49, 1996) <small>el artículo que popularizó el desbordamiento de pila, en inglés</small></a><a class="vid" href="https://heartbleed.com/" target="_blank" rel="noopener">heartbleed.com <small>la explicación oficial de Heartbleed, con el mecanismo y la cronología, en inglés</small></a><a class="vid" href="https://nvd.nist.gov/vuln/detail/CVE-2014-0160" target="_blank" rel="noopener">NVD: CVE-2014-0160 <small>la ficha oficial, con el vector CVSS, en inglés</small></a><a class="vid" href="https://aaramirez.github.io/arquitectura-del-computador/07-funciones-y-pila.html" target="_blank" rel="noopener">Arquitectura del computador: funciones y la pila <small>el marco de pila y la convención de llamada, con RISC-V</small></a></div></section>
+<label class="got"><input type="checkbox" id="got"> Lo tengo claro</label>
+<nav class="pager" id="pager" aria-label="Capítulo anterior y siguiente"></nav>
+</main>
+</div>
+<footer><span>Generado, editado y curado por <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">Alexander A. Ramírez M.</a></span><span>El contenido se comparte bajo la licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0, Atribución/Reconocimiento-CompartirIgual 4.0 Internacional</a>.</span><span>© 2002–<span data-anio>2026</span> Alexander A. Ramírez M. · <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">LinkedIn</a> · <a href="https://github.com/aaramirez" target="_blank" rel="noopener">GitHub</a></span><script>document.querySelectorAll('[data-anio]').forEach(function (e) { e.textContent = new Date().getFullYear(); });</script></footer>
+</div>
+<script src="assets/lab.js"></script>
+<script>
+(function(){
+const raiz=document.querySelector('[id="03-lab-1"]');
+const $=s=>raiz.querySelector(s);
+const RET_NORMAL=[0x35,0x12,0x40,0x00,0x00,0x00,0x00,0x00];      // 0x401235, little-endian
+const RBP_CALLER=[0x20,0xe1,0xff,0xff,0xff,0x7f,0x00,0x00];       // rbp del llamador (ilustrativo)
+const BODEGA=[0x76,0x11,0x40,0x00,0x00,0x00,0x00,0x00];           // 0x401176, little-endian
+let modoBodega=false;
+
+function construirPila(){
+  const pila=$('#c3l1-pila');
+  pila.textContent='';
+  for(let i=0;i<48;i++){
+    const d=document.createElement('div');
+    let base;
+    if(i<32) base=0x00;                 // nombre: sin inicializar en el modelo, se muestra en 00
+    else if(i<40) base=RBP_CALLER[i-32];
+    else base=RET_NORMAL[i-40];
+    d.className='c3l1-byte '+(i<32?'nom':i<40?'rbp':'ret');
+    d.dataset.i=i;
+    if(i%8===0){const n=document.createElement('small');n.textContent=i;d.appendChild(n);}
+    const v=document.createElement('span');v.textContent=base.toString(16).padStart(2,'0');
+    d.appendChild(v);
+    pila.appendChild(d);
+  }
+}
+construirPila();
+
+function decir(html){const o=$('#c3l1-out span');o.innerHTML=html;}
+
+function pintar(n){
+  const celdas=[...$('#c3l1-pila').children];
+  let retBytes=RET_NORMAL.slice();
+  for(let i=0;i<48;i++){
+    const celda=celdas[i];
+    const span=celda.querySelector('span:last-child');
+    let valor;
+    if(modoBodega){
+      if(i<40) valor=0x41; else valor=BODEGA[i-40];
+      if(i>=40) retBytes=BODEGA;
+      celda.classList.toggle('mod', i<48);
+    }else{
+      const escrito=i<n;
+      valor=escrito?0x41:(i<32?0x00:(i<40?RBP_CALLER[i-32]:RET_NORMAL[i-40]));
+      celda.classList.toggle('mod', escrito);
+      if(i>=40) retBytes[i-40]=valor;
+    }
+    span.textContent=valor.toString(16).padStart(2,'0');
+  }
+  // dirección de retorno resultante (poco a poco, según cuántos bytes de la dirección se escribieron)
+  let hex='0x';
+  for(let i=7;i>=0;i--) hex+=retBytes[i].toString(16).padStart(2,'0');
+  hex=hex.replace(/^0x0+(?=[0-9a-f])/,'0x');
+  return hex;
+}
+
+function evaluar(n){
+  if(modoBodega){
+    pintar(n);
+    decir('<b class="ok">«Acceso a la bodega concedido.»</b> El <code>ret</code> de <code>imprimir_etiqueta</code> saltó a <code>0x401176</code>: la función <code>abrir_bodega</code>, que el código fuente nunca llama, se ejecutó porque su dirección quedó escrita en la pila, justo donde <code>ret</code> busca a dónde volver.');
+    return;
+  }
+  const dir=pintar(n);
+  if(n<=31){
+    decir('La entrada cabe dentro de <code>nombre</code> (bytes 0–'+Math.max(n-1,0)+'). El <code>rbp</code> guardado y la dirección de retorno siguen intactos: el programa imprime la etiqueta y vuelve con normalidad a <b>'+dir+'</b>.');
+  }else if(n<=39){
+    decir('<b class="warn">Empieza a pisar el <code>rbp</code> guardado</b> (bytes 32–'+(n-1)+' de 32–39). La dirección de retorno, en 40–47, todavía no se tocó: <code>imprimir_etiqueta</code> todavía vuelve a <b>'+dir+'</b>, y la etiqueta sale (con basura al final, porque <code>nombre</code> ya no termina en cero). Pero <code>main</code> usa ese <code>rbp</code> pisado para cerrar su marco: al salir de <code>main</code> el programa se cae (error de segmento).');
+  }else if(n===40){
+    decir('Con exactamente 40 bytes, el relleno llena <code>nombre</code> y el <code>rbp</code> guardado por completo, pero la dirección de retorno (offset 40 en adelante) sigue sin tocarse: <code>imprimir_etiqueta</code> vuelve a <b>'+dir+'</b> y la etiqueta sale. Pero el <code>rbp</code> guardado quedó en <code>0x4141414141414141</code> y <code>main</code> lo usa al terminar: el programa se cae al salir de <code>main</code>.');
+  }else{
+    const tocados=n-40;
+    if(hexToInt(dir)===0x401235){
+      decir('Byte '+tocados+' de la dirección de retorno pisado. Dirección resultante: <b>'+dir+'</b>.');
+    }else{
+      decir('<b class="warn">La dirección de retorno quedó corrompida</b>: '+tocados+' de sus 8 bytes ahora valen <code>0x41</code>. El <code>ret</code> de <code>imprimir_etiqueta</code> va a saltar a <b>'+dir+'</b>, que no es una instrucción válida de <code>main</code>: el programa recibe un error de segmento y se cae.');
+    }
+  }
+}
+function hexToInt(h){return parseInt(h,16);}
+
+function actualizar(){
+  const n=parseInt($('#c3l1-n').value,10);
+  $('#c3l1-n-o').textContent=n;
+  evaluar(n);
+}
+$('#c3l1-n').addEventListener('input',()=>{modoBodega=false;actualizar();});
+$('#c3l1-bodega').addEventListener('click',()=>{modoBodega=true;$('#c3l1-n').value=48;$('#c3l1-n-o').textContent=48;evaluar(48);});
+$('#c3l1-reset').addEventListener('click',()=>{modoBodega=false;$('#c3l1-n').value=0;$('#c3l1-n-o').textContent=0;actualizar();});
+actualizar();
+})();
+</script>
+<script>
+(function(){
+const raiz=document.querySelector('[id="03-lab-2"]');
+const $=s=>raiz.querySelector(s);
+const N=8;
+let casillas, libres, ptrA, ptrB, seq;
+
+function reiniciar(){
+  casillas=Array.from({length:N},()=>({ocupada:false,valor:'(vacía)'}));
+  libres=[0,1,2,3,4,5,6,7];
+  ptrA=null; ptrB=null; seq=0;
+  dibujar();
+  decir('Montículo reiniciado: 8 casillas libres, ningún puntero asignado.');
+}
+function decir(html){$('#c3l2-out span').innerHTML=html;}
+function dibujar(){
+  const fila=$('#c3l2-casillas'); fila.textContent='';
+  casillas.forEach((c,i)=>{
+    const d=document.createElement('div');
+    const dueños=[];
+    if(ptrA===i) dueños.push('A');
+    if(ptrB===i) dueños.push('B');
+    d.className='c3l2-cas'+(dueños.length===2?' ambos':dueños.length===1?(dueños[0]==='A'?' a':' b'):'');
+    d.innerHTML='<b>casilla '+i+'</b>'+(dueños.length?dueños.join('/'):(c.ocupada?'?':'libre'))+'<div style="font:500 .7rem var(--f-mono);margin-top:3px">'+c.valor+'</div>';
+    fila.appendChild(d);
+  });
+  const lb=$('#c3l2-libres'); lb.textContent='';
+  const vistos=new Set();
+  libres.forEach(i=>{
+    const s=document.createElement('span');
+    s.textContent='casilla '+i;
+    if(vistos.has(i)) s.classList.add('dup');
+    vistos.add(i);
+    lb.appendChild(s);
+  });
+  if(!libres.length){const s=document.createElement('span');s.textContent='(ninguna)';lb.appendChild(s);}
+}
+
+$('#c3l2-mallocA').addEventListener('click',()=>{
+  if(ptrA!==null && casillas[ptrA].ocupada && !libres.includes(ptrA)){decir('A ya está reservado, en la casilla '+ptrA+'.');return;}
+  if(!libres.length){decir('<b class="warn">No quedan casillas libres.</b>');return;}
+  const i=libres.shift();
+  casillas[i].ocupada=true; casillas[i].valor='dato de A';
+  ptrA=i; dibujar();
+  decir('<code>A = malloc(1)</code>: el asignador entregó la casilla <b>'+i+'</b>, la primera de su lista de libres.');
+});
+$('#c3l2-freeA').addEventListener('click',()=>{
+  if(ptrA===null){decir('A todavía no se reservó.');return;}
+  libres.unshift(ptrA);
+  dibujar();
+  decir('<code>free(A)</code>: la casilla '+ptrA+' vuelve a la lista de libres. <b>El puntero A sigue valiendo '+ptrA+'</b>: nada en el programa lo borró.');
+});
+$('#c3l2-leerA').addEventListener('click',()=>{
+  if(ptrA===null){decir('A todavía no se reservó.');return;}
+  const libre=libres.includes(ptrA);
+  const valor=casillas[ptrA].valor;
+  if(libre){
+    decir('<b class="warn">Uso tras liberar:</b> A sigue apuntando a la casilla '+ptrA+', que el asignador ya considera libre. Lo que se lee es lo que haya ahí: «'+valor+'».');
+  }else if(ptrB===ptrA){
+    decir('<b class="warn">A y B son, en este instante, la misma casilla ('+ptrA+')</b>. Leer a través de A devuelve «'+valor+'»: lo último que escribió B, no lo que A esperaba.');
+  }else{
+    decir('A lee «'+valor+'» de la casilla '+ptrA+', que sigue siendo suya.');
+  }
+});
+$('#c3l2-mallocB').addEventListener('click',()=>{
+  if(!libres.length){decir('<b class="warn">No quedan casillas libres.</b>');return;}
+  const i=libres.shift();
+  casillas[i].ocupada=true; if(casillas[i].valor==='(vacía)') casillas[i].valor='dato de B';
+  ptrB=i; dibujar();
+  if(i===ptrA) decir('<code>B = malloc(1)</code>: el asignador entregó la casilla <b>'+i+'</b>, la misma que A tenía liberada. <b class="warn">A y B apuntan ahora al mismo lugar.</b>');
+  else decir('<code>B = malloc(1)</code>: el asignador entregó la casilla <b>'+i+'</b>.');
+});
+$('#c3l2-escribirB').addEventListener('click',()=>{
+  if(ptrB===null){decir('B todavía no se reservó.');return;}
+  casillas[ptrB].valor='99 (de B)';
+  dibujar();
+  decir('B escribe 99 en la casilla '+ptrB+'. '+(ptrB===ptrA?'<b class="warn">Como A apunta ahí también, leer a través de A ahora devolvería «99 (de B)».</b>':'')+'');
+});
+$('#c3l2-rs').addEventListener('click',reiniciar);
+reiniciar();
+})();
+</script>
+</body>
+</html>

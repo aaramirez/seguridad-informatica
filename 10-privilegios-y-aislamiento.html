@@ -1,0 +1,921 @@
+<!doctype html>
+<html lang="es">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-KX76XF8R');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Privilegios y aislamiento · Seguridad informática · Seguridad informática</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Vulnerabilidades, ataques y defensas en el software, la web, las redes y los sistemas: modelo de amenazas, errores de memoria y su explotación, inyección, autenticación, privilegios, cadena de suministro, *fuzzing* y respuesta a incidentes.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400;1,8..60,600&display=swap">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KX76XF8R"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<div class="wrap" data-page="privilegios-y-aislamiento">
+<header class="topbar"><a class="brand" href="index.html">Seguridad <b>informática</b></a><span class="eyebrow">Curso visual e interactivo · Computación</span><a class="al-sitio" href="https://aaramirez.github.io/">← Todos los cursos</a></header>
+<div class="layout">
+<nav class="toc" id="toc" aria-label="Ruta de aprendizaje"></nav>
+<main>
+<header class="page-head"><span class="num">CAPÍTULO 10 DE 14</span><h1>Privilegios y aislamiento: control de acceso, escalada y *sandbox*</h1><p class="lede">El capítulo anterior terminó con el atacante dentro de la red. Este empieza con él dentro de una máquina, con la cuenta más pobre que encontró: la que usa el servicio de la tienda. Lo que sigue depende de los permisos. Aquí se mira cómo un sistema decide quién puede hacer qué, cómo el atacante consigue más (un programa con un permiso de sobra, una tarea programada descuidada, un núcleo sin parchar), por qué un programa honrado puede ser engañado para usar su autoridad por otro, y cómo se encierra lo que puede fallar para que una falla cueste un proceso y no la máquina.</p></header>
+<p class="aviso-curado" role="note">El material de Computación está en proceso de curado: puede tener errores.</p>
+<section><h2>Control de acceso discrecional, obligatorio y por capacidades</h2><div class="analogia"><b>Imagínalo así</b><p>Piensa en un edificio de oficinas. En una versión, <b>cada inquilino</b> decide quién entra a su oficina y puede darle copia de la llave a quien quiera. En otra, <b>la administración del edificio</b> fija una política que ningún inquilino puede cambiar: el sótano de archivo solo se abre con credencial roja, aunque el inquilino quiera regalar su llave. En una tercera, no hay lista en la puerta: quien lleva <b>la llave</b> entra, sin importar quién sea. Son los tres modelos clásicos de control de acceso.</p></div><div class="prose"><p>El <b>control de acceso</b> es la parte del sistema que, ante cada petición, responde sí o no: este sujeto (un usuario, un proceso) quiere esta operación (leer, escribir, ejecutar) sobre este objeto (un archivo, un puerto). Cómo se decide cambia mucho lo que el atacante puede lograr. El mecanismo de cada modelo está en <a href="https://aaramirez.github.io/sistemas-operativos/14-seguridad-del-sistema.html" target="_blank" rel="noopener">Sistemas operativos</a>; aquí importa qué le permite hacer al atacante.</p><ul><li><b>Control de acceso discrecional</b> (<i>DAC</i>, <i>discretionary access control</i>): el <b>dueño</b> del objeto decide quién lo toca. Es el de los permisos de Unix (<code>chmod</code>) y de las listas de control de acceso (<i>ACL</i>, <i>access control list</i>) de Windows. Su debilidad es de fondo: un programa que corre con tu cuenta <b>hereda toda tu autoridad</b>, y si ese programa es malicioso, o es honrado pero está comprometido, puede hacer con tus archivos lo que tú harías. Un atacante que entra al proceso de la tienda tiene la autoridad del usuario de la tienda y de nadie más, pero toda.</li><li><b>Control de acceso obligatorio</b> (<i>MAC</i>, <i>mandatory access control</i>): una <b>política central</b> que ni el dueño puede cambiar dice qué puede hacer cada sujeto. Los primeros modelos, de los años setenta, vienen del mundo militar: en el de Bell y LaPadula (1973), cada sujeto y objeto tiene un nivel de confianza y la regla es «no leer hacia arriba, no escribir hacia abajo», para que un secreto no pueda filtrarse a un nivel inferior. En Linux lo implementan <b>SELinux</b> (<i>Security-Enhanced Linux</i>, que etiqueta procesos y archivos) y <b>AppArmor</b> (<i>Application Armor</i>, que limita cada programa con un perfil de rutas), y con él <b>ni siquiera <code>root</code> puede salirse de la política</b> de su programa.</li><li><b>Capacidades</b> (<i>capabilities</i>): el permiso <b>es</b> una referencia que se posee, como un descriptor de archivo ya abierto, y Linux además reparte el poder de <code>root</code> en piezas sueltas (<a href="https://man7.org/linux/man-pages/man7/capabilities.7.html" target="_blank" rel="noopener"><code>capabilities(7)</code></a>). Para el atacante, lo que importa es lo que se entregó de más.</li></ul></div><figure class="fig fig-comparacion" id="10-diagrama-1"><div class="lienzo"><svg viewBox="0 0 900 470" style="min-width:760px" role="img" aria-label="Tres maneras de decidir un permiso. En el control discrecional decide el dueño del objeto y el permiso se guarda en el objeto; el riesgo es que cualquier programa de un usuario actúa con toda su autoridad. En el obligatorio, la política es del sistema y se aplica incluso a root; el costo es escribirla. En las capacidades, el permiso es una referencia que se posee y se puede entregar solo lo necesario. Abajo, la pregunta de si el servicio de la tienda puede leer el archivo de contraseñas en cada modelo." xmlns="http://www.w3.org/2000/svg">
+<defs></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">TRES MANERAS DE DECIDIR UN PERMISO: QUIÉN MANDA Y DÓNDE VIVE LA REGLA</text>
+<rect x="20" y="40" width="260" height="400" rx="10" class="caja" />
+<rect x="20" y="40" width="260" height="54" rx="10" class="c-apl" />
+<text x="150" y="64" class="t t-b" text-anchor="middle">Discrecional (DAC)</text>
+<text x="150" y="82" class="t t-s" text-anchor="middle">permisos de Unix, ACL de Windows</text>
+<text x="32" y="116" class="t t-xs t-b k-apl" text-anchor="start">¿QUIÉN DECIDE?</text>
+<text x="32" y="132" class="t t-s" text-anchor="start">El dueño decide quién entra</text>
+<text x="32" y="146" class="t t-s" text-anchor="start">y puede compartir su permiso.</text>
+<text x="32" y="204" class="t t-xs t-b k-apl" text-anchor="start">¿DÓNDE VIVE?</text>
+<text x="32" y="220" class="t t-s" text-anchor="start">La regla vive en el objeto:</text>
+<text x="32" y="234" class="t t-s" text-anchor="start">rwxr-x---, o su lista de acceso.</text>
+<text x="32" y="292" class="t t-xs t-b k-apl" text-anchor="start">RIESGO</text>
+<text x="32" y="308" class="t t-s" text-anchor="start">Un programa corre con toda la</text>
+<text x="32" y="322" class="t t-s" text-anchor="start">autoridad de su usuario: si lo</text>
+<text x="32" y="336" class="t t-s" text-anchor="start">controla un atacante, la hereda.</text>
+<rect x="28" y="354" width="244" height="78" rx="8" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)" />
+<text x="36" y="372" class="t t-xs t-b k-warm" text-anchor="start">¿PUEDE LA TIENDA LEER /ETC/SHADOW?</text>
+<text x="36" y="390" class="t t-s" text-anchor="start">0640 root:shadow, otros = 0:</text>
+<text x="36" y="404" class="t t-s" text-anchor="start">no. Pero si el proceso es root,</text>
+<text x="36" y="418" class="t t-s" text-anchor="start">se salta la comprobación.</text>
+<rect x="320" y="40" width="260" height="400" rx="10" class="caja" />
+<rect x="320" y="40" width="260" height="54" rx="10" class="c-red" />
+<text x="450" y="64" class="t t-b" text-anchor="middle">Obligatorio (MAC)</text>
+<text x="450" y="82" class="t t-s" text-anchor="middle">SELinux, AppArmor, Bell-LaPadula</text>
+<text x="332" y="116" class="t t-xs t-b k-red" text-anchor="start">¿QUIÉN DECIDE?</text>
+<text x="332" y="132" class="t t-s" text-anchor="start">El sistema decide con una</text>
+<text x="332" y="146" class="t t-s" text-anchor="start">política que nadie cambia solo.</text>
+<text x="332" y="204" class="t t-xs t-b k-red" text-anchor="start">¿DÓNDE VIVE?</text>
+<text x="332" y="220" class="t t-s" text-anchor="start">La regla vive en la política</text>
+<text x="332" y="234" class="t t-s" text-anchor="start">central: etiquetas o perfiles.</text>
+<text x="332" y="292" class="t t-xs t-b k-red" text-anchor="start">RIESGO</text>
+<text x="332" y="308" class="t t-s" text-anchor="start">Hay que escribir y mantener</text>
+<text x="332" y="322" class="t t-s" text-anchor="start">la política. Mal hecha, o se</text>
+<text x="332" y="336" class="t t-s" text-anchor="start">rompe todo o no protege nada.</text>
+<rect x="328" y="354" width="244" height="78" rx="8" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)" />
+<text x="336" y="372" class="t t-xs t-b k-warm" text-anchor="start">¿PUEDE LA TIENDA LEER /ETC/SHADOW?</text>
+<text x="336" y="390" class="t t-s" text-anchor="start">La política dice que httpd_t no</text>
+<text x="336" y="404" class="t t-s" text-anchor="start">lee shadow_t: no, ni siquiera</text>
+<text x="336" y="418" class="t t-s" text-anchor="start">siendo root.</text>
+<rect x="620" y="40" width="260" height="400" rx="10" class="caja" />
+<rect x="620" y="40" width="260" height="54" rx="10" class="c-enl" />
+<text x="750" y="64" class="t t-b" text-anchor="middle">Capacidades</text>
+<text x="750" y="82" class="t t-s" text-anchor="middle">descriptores de archivo, seL4</text>
+<text x="632" y="116" class="t t-xs t-b k-enl" text-anchor="start">¿QUIÉN DECIDE?</text>
+<text x="632" y="132" class="t t-s" text-anchor="start">Quien tiene la referencia</text>
+<text x="632" y="146" class="t t-s" text-anchor="start">tiene el permiso.</text>
+<text x="632" y="204" class="t t-xs t-b k-enl" text-anchor="start">¿DÓNDE VIVE?</text>
+<text x="632" y="220" class="t t-s" text-anchor="start">La regla vive en el sujeto:</text>
+<text x="632" y="234" class="t t-s" text-anchor="start">la lista de referencias que lleva.</text>
+<text x="632" y="292" class="t t-xs t-b k-enl" text-anchor="start">RIESGO</text>
+<text x="632" y="308" class="t t-s" text-anchor="start">Revocar una referencia ya</text>
+<text x="632" y="322" class="t t-s" text-anchor="start">repartida es difícil, y se pierde</text>
+<text x="632" y="336" class="t t-s" text-anchor="start">por descuido si se entrega de más.</text>
+<rect x="628" y="354" width="244" height="78" rx="8" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)" />
+<text x="636" y="372" class="t t-xs t-b k-warm" text-anchor="start">¿PUEDE LA TIENDA LEER /ETC/SHADOW?</text>
+<text x="636" y="390" class="t t-s" text-anchor="start">El servicio no recibió ningún</text>
+<text x="636" y="404" class="t t-s" text-anchor="start">descriptor de ese archivo:</text>
+<text x="636" y="418" class="t t-s" text-anchor="start">no.</text>
+</svg></div><figcaption><b>Tres maneras de decidir un permiso.</b> En el control discrecional, la decisión la toma el dueño y se guarda en el objeto (la lista de quién puede); el riesgo es que cualquier programa de un usuario actúa con toda su autoridad. En el obligatorio, la política es del sistema y se aplica incluso a <code>root</code>; el costo es escribirla. En las capacidades, el permiso viaja con la referencia: se puede entregar solo lo necesario a cada programa, y se pierde por descuido si se entrega de más. Abajo, cómo se vería la misma pregunta («¿puede el servicio de la tienda leer <code>/etc/shadow</code>?») en cada uno.</figcaption></figure><div class="prose"><p>Los tres modelos se combinan en un sistema real: una petición a un archivo pasa por los permisos de Unix (DAC), por la política de SELinux (MAC) y, si el programa recibió un descriptor ya abierto, por una capacidad. Basta con que una diga que no. También en las aplicaciones: el <b>control de acceso basado en roles</b> (<i>RBAC</i>, <i>role-based access control</i>) de <a href="https://aaramirez.github.io/backend/11-autenticacion.html" target="_blank" rel="noopener">Backend</a> es un DAC con una capa de indirección, el rol, entre el usuario y el permiso.</p></div></section>
+<section><h2>Usuarios, grupos, permisos y <code>setuid</code> en Unix; tokens y ACL en Windows</h2><div class="prose"><p>En Unix cada proceso tiene un <b>identificador de usuario</b> (<i>uid</i>) y cada archivo, un propietario, un grupo y nueve bits de permiso (<code>rwxr-x---</code>). El uid <code>0</code> es <code>root</code>, que se salta casi toda comprobación. Los servicios de la tienda no deberían correr como <code>root</code>: el del curso corre como <code>tienda</code>, el usuario con uid <code>1001</code> que aparece en el <code>passwd</code> falso de la falla F5 del <a href="07-inyeccion-y-web.html">capítulo 7</a>, con un directorio propio y sin intérprete de comandos de inicio (<code>/usr/sbin/nologin</code>). Si un atacante controla el proceso, lo único que tiene es eso: la cuenta <code>tienda</code>.</p><p>El problema es que a veces un usuario sin privilegios necesita hacer algo privilegiado, como cambiar su propia contraseña, que vive en un archivo que solo <code>root</code> puede escribir. Unix lo resuelve con el bit <b><code>setuid</code></b> (<i>set user ID</i>): un programa marcado con él se ejecuta con el uid de <b>su dueño</b>, no el de quien lo lanza (el mecanismo, con su uid real y su uid efectivo, está en <a href="https://aaramirez.github.io/sistemas-operativos/14-seguridad-del-sistema.html" target="_blank" rel="noopener">Sistemas operativos</a>). <code>/usr/bin/passwd</code> es de <code>root</code> con <code>setuid</code>, y <code>ls -l</code> lo muestra como <code>-rwsr-xr-x</code>. Es un permiso prestado, y un <b>préstamo es una superficie de ataque</b>: cada programa <code>setuid</code> de <code>root</code> es código que el atacante puede intentar llevar a hacer algo que su autor no previó.</p><p>En Windows el modelo es de otra familia con la misma idea. Cada proceso lleva un <b>token de acceso</b> (<i>access token</i>) con el <b>identificador de seguridad</b> (<i>SID</i>, <i>security identifier</i>) del usuario, los de sus grupos y sus <b>privilegios</b>, y los objetos tienen una <b>lista de control de acceso discrecional</b> (<i>DACL</i>, <i>discretionary access control list</i>); los detalles están en el mismo capítulo de <a href="https://aaramirez.github.io/sistemas-operativos/14-seguridad-del-sistema.html" target="_blank" rel="noopener">Sistemas operativos</a>. Dos ideas importan para el atacante. Primera, el <b>control de cuentas de usuario</b> (<i>UAC</i>, <i>User Account Control</i>) hace que un administrador corra con un token «partido», con los privilegios recortados hasta que aprueba la ventana de elevación. Segunda, ciertos privilegios son casi equivalentes a ser administrador: quien puede suplantar a otro usuario (<code>SeImpersonatePrivilege</code>, que tienen por omisión las cuentas de servicio) ha sido, durante años, el camino típico para pasar de una cuenta de servicio a <code>SYSTEM</code>. Se ve con <code>whoami /priv</code>.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Mira tus propios permisos y qué podría hacer un programa que corriera con tu cuenta</h3></div><p>Vas a mirar, de solo lectura, quién eres para el sistema, a qué grupos perteneces y qué privilegios tienes. Esto es lo que heredaría cualquier programa que corras, incluido uno malicioso. En Linux y macOS, <code>sudo -l</code> te puede pedir tu contraseña: si no quieres escribirla, omite esa línea.</p><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>whoami /user</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>whoami /groups</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>whoami /priv</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>id</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>sudo -l</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>find /usr/bin /usr/sbin /bin /sbin -perm -4000 -type f</code><button type="button" class="copiar">Copiar</button></div></div></div><p><b>Qué observar:</b> en Linux y macOS, <code>id</code> muestra tu uid, tu grupo principal y los adicionales: los permisos de todo lo que corras. <code>sudo -l</code> lista lo que puedes ejecutar como otro usuario; una entrada con <code>NOPASSWD</code> o con un programa capaz de abrir una terminal (un editor, un paginador) es un camino de escalada. El <code>find</code> lista los programas con <code>setuid</code> de dueño <code>root</code> en esos directorios: cuéntalos y busca <code>passwd</code> y <code>sudo</code> entre ellos; cada uno es código que se ejecuta como <code>root</code> a petición de cualquiera. En Windows, <code>whoami /groups</code> muestra el nivel de integridad y <code>whoami /priv</code> los privilegios del token; los que figuran como «Disabled» están en tu token pero apagados, y un programa puede encenderlos.</p></div></section>
+<section><h2>Escalada de privilegios: binarios mal configurados, servicios y núcleo vulnerable</h2><div class="prose"><p>Entrar a una máquina casi nunca da el control. Es lo que ocurre en la tienda del curso: el atacante, que llegó por la falla F5 al <code>passwd</code> falso, tiene la cuenta <code>tienda</code> (uid 1001). Lo siguiente es la <b>escalada de privilegios</b> (<i>privilege escalation</i>): pasar de esa cuenta a una con más poder. Si pasa a otro usuario del mismo nivel es <b>horizontal</b>; si pasa a <code>root</code> o a <code>SYSTEM</code>, <b>vertical</b>. En ATT&amp;CK (<i>Adversarial Tactics, Techniques, and Common Knowledge</i>, el catálogo público de tácticas y técnicas de atacantes de MITRE) es la táctica <i>Privilege Escalation</i>.</p><p>El atacante empieza por <b>enumerar</b>: quién es (<code>id</code>), qué puede ejecutar con <code>sudo -l</code>, qué programas tienen <code>setuid</code>, qué archivos y directorios puede escribir, qué tareas programadas corren como <code>root</code>, qué versión de núcleo hay (<code>uname -r</code>). Existen guiones que lo automatizan (LinPEAS es el más conocido) y una base de consulta pública, <b>GTFOBins</b>, que lista programas comunes y la manera de abusar de cada uno cuando están en <code>sudo</code> o con <code>setuid</code>. Las familias de caminos son cuatro.</p><p><b>1. Un binario con <code>setuid</code> mal escrito.</b> Es el camino que recorre el laboratorio. En el Linux simulado hay un programa, <code>/usr/local/bin/respaldo</code>, de <code>root</code> con <code>setuid</code>, que el equipo de la tienda dejó para hacer copias. Su código, simplificado (no lo compilamos en este curso: se lee):</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">#include &lt;stdlib.h&gt;</span>
+<span class="ln">#include &lt;unistd.h&gt;</span>
+<span class="ln"></span>
+<span class="ln">int main(void) {</span>
+<span class="ln">    setuid(0);   /* pasar a ser root de verdad (uid real, efectivo y guardado) */</span>
+<span class="ln">    return system("tar czf /var/respaldos/tienda.tgz /srv/tienda");</span>
+<span class="ln">}</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p><code>system</code> lanza un intérprete de comandos que busca <code>tar</code> <b>en la variable <code>PATH</code></b>, la lista de directorios donde se buscan los programas, y esa variable la <b>controla quien invoca el programa</b>: el entorno se hereda. Si el atacante pone un directorio suyo (como <code>/tmp</code>) al principio del <code>PATH</code> y deja ahí un archivo ejecutable llamado <code>tar</code>, el programa de <code>root</code> ejecuta el del atacante, con <code>root</code>. El programa llama a <code>setuid(0)</code> antes porque los intérpretes como bash suelen devolver el uid efectivo al real al arrancar, y es un patrón típico en estos programas. Linux sanea el entorno de los programas con <code>setuid</code> (el cargador de bibliotecas quita variables como <code>LD_PRELOAD</code>, en lo que su manual llama modo de ejecución segura), pero <b>no toca <code>PATH</code></b>: asegurarlo es trabajo del programa. Hay corrección doble, y las dos están en el laboratorio: no necesitar el <code>setuid</code> (el respaldo se programa con <code>cron</code> o con un servicio con un usuario de respaldo, sin salirse de su carpeta), o, si hace falta, invocar <code>/usr/bin/tar</code> con ruta absoluta, con <code>execv</code> en lugar de <code>system</code>, y con el entorno limpio.</p></div><figure class="fig fig-flujo" id="10-diagrama-2"><div class="lienzo"><svg viewBox="0 0 900 500" style="min-width:760px" role="img" aria-label="Escalada por PATH contra un programa setuid. El atacante, como tienda con uid 1001, crea un archivo ejecutable llamado tar en la carpeta tmp y pone tmp primero en su PATH. Ejecuta el programa de respaldo, que el núcleo arranca con uid efectivo 0 por el bit setuid. El programa llama a setuid(0) y luego a system con la orden tar. El intérprete busca tar en el PATH heredado y encuentra primero el del atacante, que se ejecuta como root y abre una terminal con uid 0. Abajo, las dos correcciones: quitar el setuid, o usar la ruta absoluta con el entorno limpio." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="e102-warm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-warm"/></marker><marker id="e102-tra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-tra"/></marker><marker id="e102-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-red"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">ESCALADA POR PATH: EL PROGRAMA DE ROOT EJECUTA EL TAR DEL ATACANTE</text>
+<rect x="20.0" y="36" width="180" height="40" rx="6" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)" />
+<text x="110.0" y="52.5" class="t t-b" text-anchor="middle">Atacante</text>
+<text x="110.0" y="67.5" class="t" text-anchor="middle">terminal de tienda, uid 1001</text>
+<line x1="110" y1="76" x2="110" y2="382" class="vida"/>
+<rect x="255.0" y="36" width="150" height="40" rx="6" class="caja" />
+<text x="330.0" y="52.5" class="t t-b" text-anchor="middle">Núcleo</text>
+<text x="330.0" y="67.5" class="t" text-anchor="middle"></text>
+<line x1="330" y1="76" x2="330" y2="382" class="vida"/>
+<rect x="465.0" y="36" width="170" height="40" rx="6" class="c-apl" />
+<text x="550.0" y="52.5" class="t t-b" text-anchor="middle">respaldo</text>
+<text x="550.0" y="67.5" class="t" text-anchor="middle">setuid, de root</text>
+<line x1="550" y1="76" x2="550" y2="382" class="vida"/>
+<rect x="695.0" y="36" width="170" height="40" rx="6" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)" />
+<text x="780.0" y="52.5" class="t t-b" text-anchor="middle">/tmp/tar</text>
+<text x="780.0" y="67.5" class="t" text-anchor="middle">el del atacante</text>
+<line x1="780" y1="76" x2="780" y2="382" class="vida"/>
+<circle cx="20" cy="104" r="10" class="c-apl"/>
+<text x="20" y="108" class="t t-s t-b" text-anchor="middle">1</text>
+<rect x="40" y="96" width="170" height="40" rx="6" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)" />
+<text x="125.0" y="113.0" class="t t-s" text-anchor="middle">crea /tmp/tar (abre una terminal)</text>
+<text x="125.0" y="127.0" class="t t-s" text-anchor="middle">PATH=/tmp:$PATH</text>
+<circle cx="20" cy="170" r="10" class="c-red"/>
+<text x="20" y="174" class="t t-s t-b" text-anchor="middle">2</text>
+<line x1="110" y1="170" x2="326" y2="170" class="ln s-warm" style="stroke-width:2" marker-end="url(#e102-warm)"/>
+<text x="218.0" y="163" class="t t-s" text-anchor="middle">exec /usr/local/bin/respaldo</text>
+<circle cx="20" cy="204" r="10" class="c-red"/>
+<text x="20" y="208" class="t t-s t-b" text-anchor="middle">3</text>
+<line x1="330" y1="204" x2="546" y2="204" class="ln s-red" style="stroke-width:2" marker-end="url(#e102-red)"/>
+<text x="438.0" y="197" class="t t-s" text-anchor="middle">arranca con uid efectivo 0 (setuid)</text>
+<circle cx="20" cy="244" r="10" class="c-red"/>
+<text x="20" y="248" class="t t-s t-b" text-anchor="middle">4</text>
+<rect x="445" y="232" width="210" height="48" rx="6" class="caja" />
+<text x="550.0" y="253.0" class="t t-s t-mono" text-anchor="middle">setuid(0)</text>
+<text x="550.0" y="267.0" class="t t-s t-mono" text-anchor="middle">system("tar czf …")</text>
+<circle cx="20" cy="306" r="10" class="c-apl"/>
+<text x="20" y="310" class="t t-s t-b" text-anchor="middle">5</text>
+<line x1="550" y1="306" x2="776" y2="306" class="ln s-warm" style="stroke-width:2" marker-end="url(#e102-warm)"/>
+<text x="663.0" y="299" class="t t-s" text-anchor="middle">busca tar en el PATH: /tmp primero</text>
+<text x="780" y="326" class="t t-s k-warm" text-anchor="middle">se ejecuta con uid 0</text>
+<circle cx="20" cy="358" r="10" class="c-apl"/>
+<text x="20" y="362" class="t t-s t-b" text-anchor="middle">6</text>
+<line x1="780" y1="358" x2="114" y2="358" class="ln s-warm" style="stroke-width:3" marker-end="url(#e102-warm)"/>
+<text x="450" y="350" class="t t-s t-b k-warm" text-anchor="middle">terminal de root (uid 0)</text>
+<rect x="20" y="396" width="420" height="90" rx="8" class="c-enl" />
+<text x="34" y="416" class="t t-b k-enl" text-anchor="start">Corrección 1: no necesitar el setuid</text>
+<text x="34" y="436" class="t t-s" text-anchor="start">Quitar el bit (chmod u-s) y hacer el respaldo con una tarea</text>
+<text x="34" y="450" class="t t-s" text-anchor="start">de cron o un servicio con un usuario de respaldo.</text>
+<rect x="460" y="396" width="420" height="90" rx="8" class="c-enl" />
+<text x="474" y="416" class="t t-b k-enl" text-anchor="start">Corrección 2: ruta absoluta y entorno limpio</text>
+<text x="474" y="436" class="t t-s" text-anchor="start">Llamar a /usr/bin/tar con execv (no system) y vaciar el</text>
+<text x="474" y="450" class="t t-s" text-anchor="start">entorno: el PATH del atacante ya no cuenta.</text>
+</svg></div><figcaption><b>La escalada por <code>PATH</code>, paso a paso.</b> (1) El atacante, como <code>tienda</code> (uid 1001), crea <code>/tmp/tar</code>, un script que abre una terminal, y pone <code>/tmp</code> primero en su <code>PATH</code>. (2) Ejecuta <code>/usr/local/bin/respaldo</code>: el núcleo, por el <code>setuid</code>, le da uid efectivo 0. (3) El programa llama <code>setuid(0)</code> y luego <code>system("tar …")</code>. (4) El intérprete busca <code>tar</code> recorriendo el <code>PATH</code> heredado y encuentra primero <code>/tmp/tar</code>. (5) Se ejecuta el <code>tar</code> del atacante, con uid 0. (6) El atacante tiene una terminal de <code>root</code>. Abajo, las dos correcciones: quitar el <code>setuid</code>, o ruta absoluta y entorno limpio.</figcaption></figure><div class="prose"><p><b>2. Un servicio o una tarea programada descuidada.</b> Una tarea de <code>cron</code> que corre como <code>root</code> un script que cualquiera puede escribir es una puerta: el atacante añade una línea y espera al próximo minuto. Lo mismo con una unidad de <code>systemd</code> que apunta a un ejecutable escribible, o, en Windows, un servicio cuya ruta con espacios no está entre comillas y el atacante crea un programa con el nombre justo en la carpeta correcta. La corrección es de permisos: lo que corre con más privilegio solo lo puede modificar quien ya lo tiene. El laboratorio incluye una tarea de este tipo, <code>/etc/cron.d/limpieza</code>.</p><p><b>3. Credenciales expuestas.</b> Claves de SSH sin contraseña en un directorio personal, archivos de configuración con contraseñas, el historial de la terminal, un <code>sudo</code> con <code>NOPASSWD</code> sobre un programa que abre una terminal. No es una falla de código: es lo que alguien dejó a la vista, como el <code>secretos.env</code> de la falla F5.</p><p><b>4. Un núcleo o un programa del sistema con una falla conocida.</b> El atacante busca el número de versión y lo compara con las vulnerabilidades publicadas. Hay casos famosos. <b>Dirty COW</b> (CVE-2016-5195, 2016; <b>CVE</b>, <i>Common Vulnerabilities and Exposures</i>, es el identificador público de cada vulnerabilidad) permitía a un usuario local escribir en memorias de solo lectura por una condición de carrera en el núcleo de Linux. <b>Dirty Pipe</b> (CVE-2022-0847, marzo de 2022) permitía a un usuario sin privilegios sobrescribir datos de archivos de solo lectura. <b>PwnKit</b> (CVE-2021-4034), en <code>pkexec</code>, un programa <code>setuid</code> de <code>root</code> de polkit que, según Qualys, tenía la falla desde su creación en mayo de 2009 y estaba instalado por omisión en las distribuciones principales. <b>Baron Samedit</b> (CVE-2021-3156) fue un desbordamiento de memoria en <code>sudo</code> mismo. Las cuatro tienen un puntaje <b>CVSS</b> 3.1 (<i>Common Vulnerability Scoring System</i>, sistema de puntuación de vulnerabilidades) de 7,0 u 7,8 en el <b>NVD</b> (<i>National Vulnerability Database</i>, la base de vulnerabilidades del gobierno de EE. UU.), con vector de ataque <i>local</i> (<code>AV:L</code>): no se explotan desde fuera, sino <b>después</b> de entrar. La defensa es la de siempre y no tiene truco: parchear, y tener el menor número de programas <code>setuid</code> posible.</p></div><div class="lab" id="10-lab-1"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Escalada de privilegios en un Linux simulado: explora permisos y binarios <code>setuid</code> hasta llegar a <i>root</i>, y después corrige la configuración</h3></div><p class="hint">Entras como <code>tienda</code> (uid 1001). Escribe comandos o pulsa los botones de ejemplo: <code>id</code>, <code>find / -perm -4000</code>, <code>ls -l /usr/local/bin</code>, <code>strings /usr/local/bin/respaldo</code>. Cuando encuentres el programa <code>respaldo</code>, arma tu propio <code>tar</code> en <code>/tmp</code>, ponlo primero en el <code>PATH</code> y ejecútalo: la terminal pasa a uid 0. También hay un segundo camino por una tarea de <code>cron</code>. Después elige una corrección en el menú (quitar el <code>setuid</code>, o usar ruta absoluta y entorno limpio), reinicia la máquina y repite el ataque: verás qué cambia en cada caso.</p><style>
+[id="10-lab-1"] .opciones label.c10l1-chk{display:flex;gap:8px;align-items:center;font:600 .82rem var(--f-display);color:var(--muted)}
+[id="10-lab-1"] .c10l1-term{background:#0f1523;color:#d9e1f2;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:500 .82rem var(--f-mono);line-height:1.45;min-height:260px;max-height:420px;overflow:auto}
+[id="10-lab-1"] .c10l1-term div{white-space:pre-wrap;overflow-wrap:anywhere}
+[id="10-lab-1"] .c10l1-term .p{color:#8fb3ff}
+[id="10-lab-1"] .c10l1-term .e{color:#ff9b85}
+[id="10-lab-1"] .c10l1-term .s{color:#7be0ad}
+[id="10-lab-1"] .c10l1-term .n{color:#9aa6c4;font-style:italic}
+[id="10-lab-1"] .c10l1-lin{display:flex;gap:6px;align-items:center;margin-top:4px}
+[id="10-lab-1"] .c10l1-lin label{font:500 .82rem var(--f-mono);color:#8fb3ff;white-space:nowrap;max-width:55%;overflow:hidden;text-overflow:ellipsis}
+[id="10-lab-1"] .c10l1-lin input{flex:1;min-width:0;background:transparent;border:0;border-bottom:1px solid #3a4666;color:#d9e1f2;font:500 .82rem var(--f-mono);padding:2px 4px;outline:none}
+[id="10-lab-1"] .c10l1-lin input:focus{border-bottom-color:#8fb3ff}
+[id="10-lab-1"] .c10l1-ej{display:flex;flex-wrap:wrap;gap:6px}
+[id="10-lab-1"] .c10l1-ej button{font:500 .76rem var(--f-mono);padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);cursor:pointer}
+[id="10-lab-1"] .c10l1-ej button:hover,[id="10-lab-1"] .c10l1-ej button:focus-visible{border-color:var(--accent)}
+[id="10-lab-1"] .c10l1-lista{list-style:none;margin:0;padding:0;display:grid;gap:3px;font:500 .84rem var(--f-display)}
+[id="10-lab-1"] .c10l1-lista li{padding:3px 8px;border-radius:6px;background:var(--paper);color:var(--muted)}
+[id="10-lab-1"] .c10l1-lista li.ok{background:var(--good-soft);color:var(--ink);font-weight:700}
+[id="10-lab-1"] .c10l1-lista li.warn{background:var(--warm-soft);color:var(--ink);font-weight:700}
+</style>
+<div class="opciones" role="group" aria-label="Correcciones del administrador (cambian la máquina y la reinician)">
+  <label class="c10l1-chk"><input type="checkbox" id="c10l1-f1"><span>Quitar el <code>setuid</code> a <code>respaldo</code></span></label>
+  <label class="c10l1-chk"><input type="checkbox" id="c10l1-f2"><span><code>respaldo</code> usa <code>/usr/bin/tar</code> y entorno limpio</span></label>
+  <label class="c10l1-chk"><input type="checkbox" id="c10l1-f3"><span><code>limpiar.sh</code> solo escribible por <code>root</code></span></label>
+  <label class="c10l1-chk"><input type="checkbox" id="c10l1-f4"><span>El servicio corre con <code>NoNewPrivileges=yes</code></span></label>
+</div>
+<div class="c10l1-ej" role="group" aria-label="Comandos de ejemplo">
+  <button type="button" data-c="id">id</button>
+  <button type="button" data-c="sudo -l">sudo -l</button>
+  <button type="button" data-c="find / -perm -4000 -type f">find / -perm -4000 -type f</button>
+  <button type="button" data-c="ls -l /usr/local/bin">ls -l /usr/local/bin</button>
+  <button type="button" data-c="strings /usr/local/bin/respaldo">strings /usr/local/bin/respaldo</button>
+  <button type="button" data-c="find / -writable -type f">find / -writable -type f</button>
+  <button type="button" data-c="cat /etc/cron.d/limpieza">cat /etc/cron.d/limpieza</button>
+  <button type="button" data-c="echo $PATH">echo $PATH</button>
+</div>
+<div class="c10l1-term" id="c10l1-term" role="log" aria-live="polite" tabindex="-1"></div>
+<div class="c10l1-term" style="min-height:0;margin-top:-8px;border-top-left-radius:0;border-top-right-radius:0"><div class="c10l1-lin"><label for="c10l1-in" id="c10l1-pr">tienda$</label><input id="c10l1-in" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Comando"></div></div>
+<div class="btns" role="group" aria-label="Control de la máquina">
+  <button type="button" class="primary" id="c10l1-run">Ejecutar</button>
+  <button type="button" id="c10l1-hint">Una pista</button>
+  <button type="button" id="c10l1-rs">Reiniciar la máquina</button>
+</div>
+<div class="readout texto" id="c10l1-out" aria-live="polite"><span>Cargando…</span></div>
+<ul class="c10l1-lista" id="c10l1-lista"></ul>
+<p class="hint">Es un Linux simulado: solo entiende estos comandos (<code>help</code> los lista) y nada de lo que escribes se ejecuta de verdad. Entras como <code>tienda</code> (uid 1001), la cuenta del servicio. La máquina está parcheada: no hay camino por el núcleo.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Resuelve los primeros niveles de Bandit en OverTheWire</h3></div><p><i>Bandit</i> es un juego público, hecho para practicar, con un servidor de OverTheWire al que te conectas por SSH con una cuenta por nivel. Cada nivel te enseña a mirar permisos, procesos y archivos que alguien dejó abiertos, con comandos como los de este capítulo. Lee las reglas de la página antes de empezar, juega solo en los niveles y no busques atajos fuera del juego. El primer nivel dice, con todas sus letras, cómo conectarse: usuario <code>bandit0</code>, contraseña <code>bandit0</code>, servidor <code>bandit.labs.overthewire.org</code>, puerto 2220. Windows 10 y 11 traen el cliente de SSH; en macOS y Linux ya viene.</p><div class="cmds"><div class="cmd-panel" data-so="win mac linux"><div class="cmd-l"><code>ssh bandit0@bandit.labs.overthewire.org -p 2220</code><button type="button" class="copiar">Copiar</button></div></div></div><p>La contraseña de cada nivel está en el archivo o la pista que dice el nivel anterior; cada página (<code>https://overthewire.org/wargames/bandit/bandit1.html</code>, <code>bandit2.html</code>, y así) explica qué buscar y qué comandos pueden servir. Llega hasta donde llegues. Los primeros niveles son de lectura y permisos; el binario con <code>setuid</code> aparece hacia el nivel 19, y los programas que corren con permisos de otro usuario por una tarea programada, más adelante.</p><p><b>Qué observar:</b> en los primeros niveles, cómo cada uno se resuelve leyendo lo que alguien dejó a la vista: un archivo con un nombre raro, un directorio escondido, una contraseña en un archivo que cualquiera puede leer. Si llegas al nivel 19, verás un binario con <code>setuid</code> que te presta los permisos de otro usuario, la idea del laboratorio anterior; y más adelante, programas que corren con permisos de otro usuario por una tarea programada, como la de <code>cron</code> de esta sección. Anota en cada nivel qué comando de este capítulo usaste (<code>id</code>, <code>ls -l</code>, <code>find -perm</code>) y qué principio habría evitado la falla: menor privilegio, valores por defecto seguros o no dejar secretos a la vista.</p></div><div class="caso"><b>Un caso real</b><p>Cuando se publicó PwnKit (CVE-2021-4034, enero de 2022), lo notable no era una técnica nueva: era un programa viejo, <code>pkexec</code>, que corría como <code>root</code> por <code>setuid</code> desde 2009 y que casi nadie recordaba tener. Servidores sin incidentes de red en años quedaban a un comando público de entregar <code>root</code> a cualquier cuenta local. Lo que habría reducido el daño era trabajo de antemano, no de ese día: imágenes mínimas sin <code>pkexec</code>, servicios con <code>NoNewPrivileges</code>, y una lista de los programas <code>setuid</code> que cada servidor debe tener, comparada con los que de verdad tiene.</p></div></section>
+<section><h2>El problema del diputado confundido</h2><div class="prose"><p>Hay una clase de falla que no es de memoria ni de permisos mal puestos: es <b>un programa con autoridad al que se le pide, con palabras engañosas, que la use</b>. El caso original lo contó Norm Hardy en 1988 en «The Confused Deputy», y es de una empresa de tiempo compartido de los años setenta, Tymshare. Su compilador de Fortran tenía permiso para escribir en el directorio del sistema, donde guardaba sus estadísticas de uso en un archivo, <code>(SYSX)STAT</code>. Un usuario podía pedir al compilador un archivo de información de depuración y darle el nombre que quisiera. Algún usuario descubrió el nombre del archivo de <b>facturación</b>, <code>(SYSX)BILL</code>, que estaba en el mismo directorio, y se lo dio. El compilador pidió al sistema operativo abrir ese archivo para escribir, y el sistema, que veía una petición del compilador (que sí tenía permiso en ese directorio), la concedió. La facturación se perdió. El compilador no fue malicioso: fue un <b>diputado</b> (<i>deputy</i>) que actuó con <b>su</b> autoridad en favor de otro, <b>sin saber con cuál</b> de las dos autoridades hablaba.</p></div><div class="analogia"><b>Imagínalo así</b><p>Una mensajera tiene la llave del archivo de la empresa. Un cliente le pide: «lleva este sobre a la carpeta del contrato 14». La carpeta resulta ser la de nóminas, a la que el cliente no puede entrar, pero ella sí. Ella no mintió ni quiso hacer daño: usó su permiso al servicio de alguien que no tenía el suyo. El problema no es la mensajera, sino que el sistema le permitió confundir <b>a quién</b> servía con <b>a qué</b> tenía acceso.</p></div><div class="prose"><p>El patrón es universal y el curso ya lo encontró dos veces. En el <b>SSRF</b> (<i>server-side request forgery</i>, falsificación de petición del lado del servidor; la falla F4 del <a href="07-inyeccion-y-web.html">capítulo 7</a>), el servidor de la tienda es el diputado: está dentro de la red y puede hablar con el servicio de metadatos, el atacante no, y le pide «importa esta imagen» con una dirección que apunta al servicio interno. El servidor, con su autoridad de red, la pide y devuelve las credenciales. En el <b>CSRF</b> (<i>cross-site request forgery</i>, falsificación de petición entre sitios; F3), el diputado es el navegador, que adjunta por su cuenta la cookie de sesión a cualquier petición dirigida a la tienda, incluso a la que armó otra página. Y en un programa <code>setuid</code>, el diputado es el propio programa: lleva la autoridad de <code>root</code> y la presta a quien lo invoca, con el <code>PATH</code> y los argumentos que este quiera.</p></div><figure class="fig fig-flujo" id="10-diagrama-3"><div class="lienzo"><svg viewBox="0 0 900 470" style="min-width:760px" role="img" aria-label="El diputado confundido, en 1988 y en la tienda. A la izquierda, el caso de Hardy: el usuario da al compilador el nombre del archivo de facturación como archivo de depuración, el compilador, que tiene permiso de escribir en ese directorio, lo abre, y el sistema lo concede: la facturación se sobrescribe. A la derecha, el SSRF de la tienda: el atacante pide importar una imagen desde la dirección del servicio de metadatos, el servidor de la tienda, que sí puede hablar con el servicio, lo hace y devuelve las credenciales. En ambos el diputado tiene una autoridad que el solicitante no tiene." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="e103-warm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-warm"/></marker><marker id="e103-enl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-enl"/></marker><marker id="e103-tra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-tra"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">EL DIPUTADO CONFUNDIDO: UN PROGRAMA USA SU AUTORIDAD AL SERVICIO DE QUIEN NO LA TIENE</text>
+<rect x="10" y="38" width="430" height="330" rx="10" class="caja" />
+<rect x="460" y="38" width="430" height="330" rx="10" class="caja" />
+<text x="225" y="58" class="t t-b" text-anchor="middle">Tymshare, años setenta (Hardy, 1988)</text>
+<text x="675" y="58" class="t t-b" text-anchor="middle">La tienda del curso: SSRF (falla F4)</text>
+<rect x="20" y="70" width="100" height="40" rx="6" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)" />
+<text x="70.0" y="86.5" class="t t-b" text-anchor="middle">Usuario</text>
+<text x="70.0" y="101.5" class="t" text-anchor="middle"></text>
+<line x1="70" y1="110" x2="70" y2="356" class="vida"/>
+<rect x="180" y="70" width="100" height="40" rx="6" class="c-apl" />
+<text x="230.0" y="86.5" class="t t-b" text-anchor="middle">Compilador</text>
+<text x="230.0" y="101.5" class="t" text-anchor="middle">FORT</text>
+<line x1="230" y1="110" x2="230" y2="356" class="vida"/>
+<rect x="340" y="70" width="100" height="40" rx="6" class="caja" />
+<text x="390.0" y="86.5" class="t t-b" text-anchor="middle">Archivos</text>
+<text x="390.0" y="101.5" class="t" text-anchor="middle">del sistema</text>
+<line x1="390" y1="110" x2="390" y2="356" class="vida"/>
+<circle cx="26" cy="148" r="10" class="c-apl"/>
+<text x="26" y="152" class="t t-s t-b" text-anchor="middle">1</text>
+<line x1="70" y1="148" x2="226" y2="148" class="ln s-warm" style="stroke-width:2" marker-end="url(#e103-warm)"/>
+<text x="150" y="132" class="t t-s k-warm" text-anchor="middle">archivo de depuración:</text>
+<text x="150" y="144" class="t t-s k-warm" text-anchor="middle">(SYSX)BILL</text>
+<circle cx="26" cy="218" r="10" class="c-apl"/>
+<text x="26" y="222" class="t t-s t-b" text-anchor="middle">2</text>
+<line x1="230" y1="218" x2="386" y2="218" class="ln s-tra" style="stroke-width:2" marker-end="url(#e103-tra)"/>
+<text x="310" y="192" class="t t-s k-tra" text-anchor="middle">abrir (SYSX)BILL</text>
+<text x="310" y="204" class="t t-s k-tra" text-anchor="middle">para escribir</text>
+<circle cx="26" cy="276" r="10" class="c-enl"/>
+<text x="26" y="280" class="t t-s t-b" text-anchor="middle">3</text>
+<line x1="386" y1="276" x2="234" y2="276" class="ln s-enl" style="stroke-width:2" marker-end="url(#e103-enl)"/>
+<text x="310" y="252" class="t t-s k-enl" text-anchor="middle">concedido: el compilador</text>
+<text x="310" y="264" class="t t-s k-enl" text-anchor="middle">tiene permiso allí</text>
+<rect x="100" y="306" width="300" height="40" rx="8" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)" />
+<text x="250" y="331" class="t t-s t-b k-warm" text-anchor="middle">la facturación queda sobrescrita</text>
+<rect x="468" y="70" width="104" height="40" rx="6" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)" />
+<text x="520.0" y="86.5" class="t t-b" text-anchor="middle">Atacante</text>
+<text x="520.0" y="101.5" class="t" text-anchor="middle">192.0.2.66</text>
+<line x1="520" y1="110" x2="520" y2="356" class="vida"/>
+<rect x="628" y="70" width="104" height="40" rx="6" class="c-apl" />
+<text x="680.0" y="86.5" class="t t-b" text-anchor="middle">Tienda</text>
+<text x="680.0" y="101.5" class="t" text-anchor="middle">servidor web</text>
+<line x1="680" y1="110" x2="680" y2="356" class="vida"/>
+<rect x="788" y="70" width="104" height="40" rx="6" class="caja" />
+<text x="840.0" y="86.5" class="t t-b" text-anchor="middle">Metadatos</text>
+<text x="840.0" y="101.5" class="t" text-anchor="middle">127.0.0.1:8081</text>
+<line x1="840" y1="110" x2="840" y2="356" class="vida"/>
+<circle cx="476" cy="148" r="10" class="c-apl"/>
+<text x="476" y="152" class="t t-s t-b" text-anchor="middle">1</text>
+<line x1="520" y1="148" x2="676" y2="148" class="ln s-warm" style="stroke-width:2" marker-end="url(#e103-warm)"/>
+<text x="600" y="126" class="t t-s k-warm" text-anchor="middle">POST /importar-imagen</text>
+<text x="600" y="138" class="t t-s k-warm" text-anchor="middle">url=http://127.0.0.1:8081/…</text>
+<circle cx="476" cy="218" r="10" class="c-apl"/>
+<text x="476" y="222" class="t t-s t-b" text-anchor="middle">2</text>
+<line x1="680" y1="218" x2="836" y2="218" class="ln s-tra" style="stroke-width:2" marker-end="url(#e103-tra)"/>
+<text x="760" y="192" class="t t-s k-tra" text-anchor="middle">GET /latest/meta-data/…</text>
+<text x="760" y="204" class="t t-s k-tra" text-anchor="middle">con la red de la tienda</text>
+<circle cx="476" cy="276" r="10" class="c-enl"/>
+<text x="476" y="280" class="t t-s t-b" text-anchor="middle">3</text>
+<line x1="836" y1="276" x2="684" y2="276" class="ln s-enl" style="stroke-width:2" marker-end="url(#e103-enl)"/>
+<text x="760" y="252" class="t t-s k-enl" text-anchor="middle">credenciales del rol</text>
+<text x="760" y="264" class="t t-s k-enl" text-anchor="middle">tienda-rol (falsas)</text>
+<rect x="550" y="306" width="330" height="40" rx="8" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)" />
+<text x="715" y="331" class="t t-s t-b k-warm" text-anchor="middle">la tienda se las devuelve al atacante</text>
+<rect x="10" y="380" width="880" height="80" rx="8" class="c-red" />
+<text x="24" y="402" class="t t-s t-b" text-anchor="start">Lo común: el diputado tiene una autoridad que el solicitante no tiene, y el sistema no distingue para quién la usa.</text>
+<text x="24" y="424" class="t t-s" text-anchor="start">Defensas: pasar el objeto y no el nombre (una capacidad); ejecutar con la autoridad de quien pide; limitar lo que el diputado</text>
+<text x="24" y="438" class="t t-s" text-anchor="start">alcanza (cortafuegos entre zonas, o lista de destinos permitidos si los metadatos están en la misma máquina); y exigir</text>
+<text x="24" y="452" class="t t-s" text-anchor="start">prueba de quién inicia la petición (el token CSRF).</text>
+</svg></div><figcaption><b>El diputado confundido, en 1988 y en la tienda.</b> A la izquierda, el caso de Hardy: el usuario le da al compilador el nombre <code>(SYSX)BILL</code>, el compilador (que tiene permiso de escribir en ese directorio) lo abre y sobrescribe la facturación. A la derecha, el SSRF de la tienda: el atacante pide importar una imagen desde <code>http://127.0.0.1:8081/latest/meta-data/…</code>; el servidor de la tienda, que sí puede hablar con el servicio de metadatos, lo hace y devuelve las credenciales. En ambos, el diputado tiene una autoridad que el solicitante no tiene, y el sistema no distingue para quién la usa.</figcaption></figure><div class="prose"><p>Hardy sacó la lección que lo hizo defensor de las capacidades: el fallo viene de separar <b>designar</b> un objeto (el nombre de un archivo, una URL) de <b>tener autoridad</b> sobre él. Si el usuario hubiera entregado al compilador un descriptor del archivo de depuración (una capacidad), el compilador solo habría podido escribir <b>en eso</b>, y nada de lo suyo habría quedado en juego. Las defensas prácticas siguen la misma idea: <b>pasar el objeto y no el nombre</b>; que el diputado ejecute con la autoridad <b>de quien pide</b> y no con la suya (un servidor que usa el token del usuario, no el suyo, para hablar con otro servicio); restringir lo que el diputado puede alcanzar (en la red del <a href="09-seguridad-de-redes.html">capítulo 9</a>, el cortafuegos que no deja al servidor web llegar a un servicio de metadatos que está en otro equipo; y, si el servicio escucha en la propia máquina, la lista de destinos permitidos de la aplicación); y exigir que la petición lleve prueba de quién la inicia (el token CSRF). Las nubes públicas tienen este problema con nombre propio, <i>confused deputy</i>, cuando un servicio con acceso a las cuentas de muchos clientes es engañado por uno para tocar la de otro, y lo resuelven con identificadores que el cliente debe aportar.</p></div></section>
+<section><h2>Aislar: procesos, contenedores, máquinas virtuales y <i>sandbox</i> del navegador</h2><div class="prose"><p>Hasta aquí las defensas evitan que el atacante consiga más. Pero la pregunta realista es qué pasa <b>cuando lo consigue</b>, y la respuesta es <b>aislar</b> (<i>isolation</i>, <i>sandboxing</i>): partir el sistema en compartimentos para que lo que cae en uno no arrastre a los demás. Es el principio del casco de un barco, dividido en secciones estancas. Hay cinco niveles, de más débil a más fuerte, y cada uno pone la frontera en un sitio distinto:</p><ul><li><b>Proceso.</b> Todo sistema operativo aísla procesos entre sí: cada uno tiene su espacio de direcciones y su uid. Es la frontera más antigua y barata, pero todos los procesos comparten el núcleo y el sistema de archivos, y el atacante que tiene un proceso ve lo que ese uid pueda ver.</li><li><b>Proceso encerrado</b> (<i>sandbox</i>). Al proceso se le quitan permisos que no necesita, con las herramientas de la sección siguiente (seccomp, AppArmor, SELinux). El navegador es el ejemplo más conocido: Chrome corre cada pestaña y cada sitio en un proceso aparte, con un nivel de privilegios mínimo, y comunica los resultados al proceso principal por canales controlados. Desde 2018, tras el descubrimiento de Spectre, el aislamiento por sitio es la regla (<a href="https://www.chromium.org/Home/chromium-security/site-isolation/" target="_blank" rel="noopener">descripción de Chromium</a>).</li><li><b>Contenedor.</b> Un contenedor es un proceso (o varios) al que el núcleo le da una vista propia del sistema: <b>espacios de nombres</b> (<i>namespaces</i>) para que vea sus propios procesos, su red y su sistema de archivos, y <b>grupos de control</b> (<i>cgroups</i>) para limitar cuánta memoria y procesador usa. Lo que el lector necesita saber aquí es que un contenedor <b>comparte el núcleo con el anfitrión</b>: una falla del núcleo lo cruza, y un error en el motor de contenedores también (el CVE-2019-5736 de <code>runc</code>, de febrero de 2019, permitía a quien ya era <code>root</code> dentro de un contenedor sobrescribir el <code>runc</code> del anfitrión; el CVE-2024-21626, de enero de 2024, fue una fuga de descriptor en <code>runc</code>). Los espacios de nombres y los grupos de control por dentro están en <a href="https://aaramirez.github.io/sistemas-operativos/13-virtualizacion-y-contenedores.html" target="_blank" rel="noopener">Sistemas operativos</a>, y la construcción de imágenes mínimas, en <a href="https://aaramirez.github.io/devops/04-contenedores.html" target="_blank" rel="noopener">DevOps</a>; este curso no te pide instalar nada.</li><li><b>Máquina virtual.</b> Un hipervisor da a cada máquina su propio <b>núcleo</b> sobre hardware simulado. Para escapar, el atacante necesita una falla en el hipervisor o en un dispositivo virtual, una superficie mucho más pequeña que todo un núcleo, y por eso los proveedores de nube separan a los clientes con máquinas virtuales. Intermedios modernos: <b>Firecracker</b>, una máquina virtual mínima de arranque en milisegundos pensada para funciones y contenedores de terceros, y <b>gVisor</b>, un núcleo escrito en espacio de usuario que atiende las llamadas al sistema del contenedor sin pasarlas al núcleo del anfitrión.</li><li><b>Máquina separada.</b> Cuando nada debe compartir ni hardware (los ataques de ejecución especulativa de 2018, Spectre y Meltdown, mostraron que hasta ahí hay filtraciones), hay que usar máquinas físicas distintas.</li></ul></div><figure class="fig fig-esquema" id="10-diagrama-4"><div class="lienzo"><svg viewBox="0 0 900 590" style="min-width:760px" role="img" aria-label="Capas de aislamiento, de afuera hacia adentro. El equipo físico contiene al hipervisor; este, a las máquinas virtuales, cada una con su propio núcleo. Dentro del núcleo de una máquina virtual, los contenedores comparten ese núcleo y se separan por espacios de nombres, y dentro de cada contenedor corre el proceso de la tienda con su filtro de llamadas al sistema. Una falla de la aplicación se queda en el proceso; una falla del núcleo cruza los contenedores de esa máquina virtual pero no la máquina virtual; una falla del hipervisor cruza las máquinas virtuales." xmlns="http://www.w3.org/2000/svg">
+<defs></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">CAPAS DE AISLAMIENTO: CADA FRONTERA CONTIENE UN TIPO DE FALLA</text>
+<rect x="20" y="36" width="860" height="440" rx="12" class="d-inet" />
+<text x="34" y="58" class="t t-b k-inet" text-anchor="start">Equipo físico (hardware del proveedor)</text>
+<rect x="36" y="70" width="828" height="34" rx="8" class="c-apl" />
+<text x="450" y="92" class="t t-b k-apl" text-anchor="middle">Hipervisor: la frontera entre máquinas virtuales</text>
+<circle cx="52" cy="87" r="10" class="c-apl"/>
+<text x="52" y="91" class="t t-s t-b" text-anchor="middle">3</text>
+<rect x="36" y="116" width="520" height="348" rx="10" class="d-oper" />
+<text x="50" y="136" class="t t-b k-oper" text-anchor="start">Máquina virtual 1 (núcleo propio)</text>
+<rect x="52" y="146" width="488" height="30" rx="8" class="c-tra" />
+<text x="296" y="166" class="t t-b k-tra" text-anchor="middle">Núcleo del huésped: lo comparten sus contenedores</text>
+<circle cx="68" cy="161" r="10" class="c-tra"/>
+<text x="68" y="165" class="t t-s t-b" text-anchor="middle">2</text>
+<rect x="52" y="188" width="236" height="262" rx="8" class="caja" />
+<text x="64" y="208" class="t t-b" text-anchor="start">Contenedor: la tienda</text>
+<text x="64" y="224" class="t t-s t-m" text-anchor="start">espacios de nombres + grupos de control</text>
+<rect x="68" y="246" width="204" height="100" rx="8" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)" />
+<circle cx="84" cy="262" r="10" class="c-apl"/>
+<text x="84" y="266" class="t t-s t-b" text-anchor="middle">1</text>
+<text x="170" y="282" class="t t-b" text-anchor="middle">Proceso de la tienda</text>
+<text x="170" y="300" class="t t-s" text-anchor="middle">filtro seccomp, usuario sin root</text>
+<text x="170" y="318" class="t t-s t-m" text-anchor="middle">datos y configuración de la tienda</text>
+<text x="64" y="372" class="t t-s t-m" text-anchor="start">sistema de archivos propio, de solo lectura</text>
+<text x="64" y="388" class="t t-s t-m" text-anchor="start">red y procesos propios</text>
+<rect x="304" y="188" width="236" height="262" rx="8" class="caja" />
+<text x="316" y="208" class="t t-b" text-anchor="start">Contenedor: otro servicio</text>
+<text x="316" y="224" class="t t-s t-m" text-anchor="start">mismo núcleo, otros espacios de nombres</text>
+<rect x="320" y="246" width="204" height="100" rx="6" class="caja" />
+<text x="422.0" y="292.5" class="t t-s t-b" text-anchor="middle">Proceso del otro servicio</text>
+<text x="422.0" y="307.5" class="t t-s" text-anchor="middle">sus datos</text>
+<rect x="572" y="116" width="292" height="348" rx="10" class="d-oper" />
+<text x="586" y="136" class="t t-b k-oper" text-anchor="start">Máquina virtual 2 (otro cliente)</text>
+<rect x="588" y="146" width="260" height="30" rx="8" class="c-tra" />
+<text x="718" y="166" class="t t-b k-tra" text-anchor="middle">Su propio núcleo</text>
+<rect x="588" y="188" width="260" height="262" rx="6" class="caja" />
+<text x="718.0" y="315.5" class="t t-s t-b" text-anchor="middle">Sus contenedores y datos</text>
+<text x="718.0" y="330.5" class="t t-s" text-anchor="middle">invisibles para la máquina 1</text>
+<rect x="20" y="488" width="860" height="90" rx="8" class="caja" />
+<circle cx="40" cy="508" r="10" class="c-apl"/>
+<text x="40" y="512" class="t t-s t-b" text-anchor="middle">1</text>
+<text x="58" y="512" class="t t-s" text-anchor="start">Falla de la aplicación: se queda en el proceso y el contenedor.</text>
+<circle cx="40" cy="534" r="10" class="c-tra"/>
+<text x="40" y="538" class="t t-s t-b" text-anchor="middle">2</text>
+<text x="58" y="538" class="t t-s" text-anchor="start">Falla del núcleo: cruza los contenedores de esa máquina virtual (comparten el núcleo), pero no la máquina virtual.</text>
+<circle cx="40" cy="560" r="10" class="c-apl"/>
+<text x="40" y="564" class="t t-s t-b" text-anchor="middle">3</text>
+<text x="58" y="564" class="t t-s" text-anchor="start">Falla del hipervisor: cruza las máquinas virtuales. Es rara y valiosa, y por eso la nube separa a los clientes aquí.</text>
+</svg></div><figcaption><b>Capas de aislamiento, de afuera hacia adentro.</b> El hardware contiene al hipervisor; este, a las máquinas virtuales, cada una con su núcleo; dentro del núcleo, los contenedores comparten el núcleo y se separan por espacios de nombres; dentro de cada uno, el proceso de la tienda con su filtro de llamadas al sistema. Las flechas muestran hasta dónde llega una falla según dónde esté: una de la aplicación se queda en el proceso; una del núcleo cruza los contenedores pero no la máquina virtual; una del hipervisor cruza las máquinas.</figcaption></figure><div class="prose"><p>La regla de oro del aislamiento es que <b>ninguna capa debe ser la única</b>. Un contenedor se endurece corriendo como usuario sin privilegios, sin <code>--privileged</code>, sin el socket del motor montado dentro, con el sistema de archivos de solo lectura y con las capacidades que no use recortadas; y se pone, si lo que contiene es de dudosa confianza, dentro de una máquina virtual. Y aislar no segmenta la red: un proceso encerrado sigue pudiendo llamar al servicio de metadatos si la red se lo permite. Si el servicio está en otro equipo, lo cierra el cortafuegos del <a href="09-seguridad-de-redes.html">capítulo 9</a>; si escucha en la propia máquina no hay frontera de red que filtrar, y mandan la lista de destinos permitidos de la aplicación y, en una nube real, IMDSv2 (<i>Instance Metadata Service</i> versión 2) con su límite de saltos, que explica el <a href="07-inyeccion-y-web.html">capítulo 7</a>.</p></div><div class="lab" id="10-lab-2"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Capas de aislamiento: lanza el mismo exploit dentro de un proceso, un contenedor y una máquina virtual simulados y mira hasta dónde llega</h3></div><p class="hint">Elige una capa de aislamiento (de un proceso sin más hasta un contenedor endurecido dentro de una máquina virtual) y un exploit (una falla de la aplicación sola, o encadenada con un <code>setuid</code> mal configurado, una falla del núcleo, una del motor de contenedores o una del hipervisor). La lista muestra qué alcanza el atacante: los datos de la tienda, archivos o procesos de otros servicios, la red interna, <code>root</code> en el entorno, <code>root</code> en el anfitrión y las demás máquinas. Activa la segmentación de red o el filtro seccomp para ver qué cierra cada defensa, y abre la matriz completa para comparar las 30 combinaciones.</p><style>
+[id="10-lab-2"] .opciones label.c10l2-chk{display:flex;gap:8px;align-items:center;font:600 .82rem var(--f-display);color:var(--muted)}
+[id="10-lab-2"] .c10l2-caja{overflow-x:auto;max-width:100%;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+[id="10-lab-2"] svg.c10l2-svg{display:block;width:100%;min-width:620px;height:auto;font-family:var(--f-display)}
+[id="10-lab-2"] .c10l2-r{fill:var(--card);stroke:var(--line);stroke-width:1.5}
+[id="10-lab-2"] .c10l2-r.hit{fill:var(--warm-soft);stroke:var(--warm);stroke-width:2.5}
+[id="10-lab-2"] .c10l2-r.zona{fill:var(--paper)}
+[id="10-lab-2"] .c10l2-r.zona.hit{fill:var(--warm-soft)}
+[id="10-lab-2"] .c10l2-r.na{opacity:.4;stroke-dasharray:4 3}
+[id="10-lab-2"] .c10l2-t{fill:var(--ink);font:700 12px var(--f-display)}
+[id="10-lab-2"] .c10l2-s{fill:var(--muted);font:500 10.5px var(--f-display)}
+[id="10-lab-2"] .c10l2-lista{list-style:none;margin:0;padding:0;display:grid;gap:4px;font:500 .86rem var(--f-display)}
+[id="10-lab-2"] .c10l2-lista li{display:grid;grid-template-columns:auto 1fr;gap:2px 8px;padding:4px 8px;border-radius:6px;background:var(--paper)}
+[id="10-lab-2"] .c10l2-lista li.hit{background:var(--warm-soft)}
+[id="10-lab-2"] .c10l2-lista li b{font-weight:700}
+[id="10-lab-2"] .c10l2-lista li small{grid-column:2;color:var(--muted);font-size:.78rem}
+[id="10-lab-2"] .c10l2-mx{overflow-x:auto;max-width:100%}
+[id="10-lab-2"] table.c10l2-m{width:100%;min-width:560px;border-collapse:collapse;font:500 .8rem var(--f-display)}
+[id="10-lab-2"] .c10l2-m th{font:700 .7rem var(--f-display);color:var(--muted);text-align:left;padding:4px 6px;border-bottom:2px solid var(--line);vertical-align:bottom}
+[id="10-lab-2"] .c10l2-m td{padding:4px 6px;border-bottom:1px solid var(--line);text-align:center;font:700 .82rem var(--f-mono)}
+[id="10-lab-2"] .c10l2-m td.l{text-align:left;font:600 .78rem var(--f-display)}
+[id="10-lab-2"] .c10l2-m td.c0{background:var(--good-soft)}
+[id="10-lab-2"] .c10l2-m td.c1{background:var(--accent-soft)}
+[id="10-lab-2"] .c10l2-m td.c2{background:var(--warm-soft)}
+[id="10-lab-2"] .c10l2-m td.na{color:var(--muted);font-weight:500}
+[id="10-lab-2"] .c10l2-m td.sel{outline:3px solid var(--ink);outline-offset:-3px}
+</style>
+<div class="opciones">
+  <label>Capa de aislamiento de la tienda
+    <select id="c10l2-ly">
+      <option value="A">A · Proceso común</option>
+      <option value="B">B · Proceso encerrado (seccomp + AppArmor)</option>
+      <option value="C" selected>C · Contenedor por omisión</option>
+      <option value="D">D · Contenedor endurecido</option>
+      <option value="E">E · Máquina virtual (núcleo propio)</option>
+      <option value="F">F · Contenedor endurecido en máquina virtual</option>
+    </select>
+  </label>
+  <label>Exploit
+    <select id="c10l2-ex">
+      <option value="1">1 · Solo la falla de la aplicación</option>
+      <option value="2">2 · + setuid mal configurado (respaldo)</option>
+      <option value="3" selected>3 · + falla del núcleo (tipo Dirty Pipe)</option>
+      <option value="4">4 · + falla del motor (tipo CVE-2019-5736)</option>
+      <option value="5">5 · + falla del hipervisor</option>
+    </select>
+  </label>
+  <label class="c10l2-chk"><input type="checkbox" id="c10l2-seg"> Segmentación de red (capítulo 9): la tienda no llega a la red interna</label>
+  <label class="c10l2-chk"><input type="checkbox" id="c10l2-sc"> El filtro seccomp bloquea la llamada que usa la falla del núcleo</label>
+</div>
+<div class="btns" role="group" aria-label="Matriz">
+  <button type="button" id="c10l2-mx" aria-pressed="false">Mostrar la matriz de las 30 combinaciones</button>
+</div>
+<div class="c10l2-caja"><svg id="c10l2-svg" class="c10l2-svg" viewBox="0 0 760 330" role="img" aria-label="Anfitrión con otros servicios, el entorno de la tienda, otras máquinas virtuales y la red interna; lo que el atacante alcanza aparece resaltado"></svg></div>
+<div class="readout texto" id="c10l2-out" aria-live="polite"><span>Cargando…</span></div>
+<ul class="c10l2-lista" id="c10l2-lista"></ul>
+<div class="c10l2-mx" id="c10l2-mxw" hidden><table class="c10l2-m" id="c10l2-mt" aria-label="Recursos alcanzados (de 7) por cada capa y cada exploit"></table></div>
+<p class="hint">Es un modelo didáctico, no una medición. Los casos reales: Dirty Pipe (CVE-2022-0847, marzo de 2022) es una falla del núcleo que un contenedor comparte con el anfitrión; el CVE-2019-5736 de <code>runc</code> (febrero de 2019) necesitaba ser root dentro del contenedor; un escape de máquina virtual exige una falla del hipervisor o de un dispositivo virtual, rara y valiosa. La segmentación de red y el filtro seccomp se aplican donde la capa los tiene.</p></div></section>
+<section><h2>SELinux, AppArmor y seccomp</h2><div class="prose"><p>Las tres herramientas de Linux que encierran a un proceso por dentro están explicadas en <a href="https://aaramirez.github.io/sistemas-operativos/14-seguridad-del-sistema.html" target="_blank" rel="noopener">Sistemas operativos</a>. Aquí se miran como contención: qué le quitan al atacante que ya controla el proceso.</p><p><b>seccomp</b> (<i>secure computing</i>) deja al proceso instalar un filtro sobre sus propias <b>llamadas al sistema</b>: la lista de las pocas que puede hacer. Un servidor web no necesita <code>mount</code>, ni <code>ptrace</code>, ni cargar módulos del núcleo, y un filtro que las niega vuelve inalcanzable gran parte del núcleo para el atacante, incluidas muchas fallas del núcleo que se disparan con una llamada poco común. El perfil por omisión de Docker, según su documentación, deshabilita unas 44 llamadas de más de 300. Un filtro, sin embargo, solo cierra lo que anticipa: una falla que se alcance con una llamada permitida, como las de <code>pipe</code> y <code>splice</code>, sigue ahí.</p><p>Con <b>AppArmor</b> (perfiles por ruta) y <b>SELinux</b> (etiquetas, como <code>httpd_t</code>), un servicio web comprometido, aunque sea <code>root</code>, sigue encerrado en su perfil o en su etiqueta. El interés para este capítulo es que <b>MAC contiene a <code>root</code></b>: el programa <code>respaldo</code> del laboratorio, con un perfil de AppArmor que solo le permitiera ejecutar <code>/usr/bin/tar</code> y leer <code>/srv/tienda</code>, no habría podido ejecutar el <code>tar</code> falso del atacante aun siendo <code>root</code>. Un perfil simplificado (con <code>/bin</code> enlazado a <code>/usr/bin</code>, como en las distribuciones modernas, AppArmor evalúa la ruta resuelta, y por eso se escribe <code>/{usr/,}bin/dash</code>):</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">/usr/local/bin/respaldo {</span>
+<span class="ln">  #include &lt;abstractions/base&gt;</span>
+<span class="ln">  capability setuid,</span>
+<span class="ln">  /usr/bin/tar rix,</span>
+<span class="ln">  /{usr/,}bin/dash rix,</span>
+<span class="ln">  /srv/tienda/** r,</span>
+<span class="ln">  /var/respaldos/** rw,</span>
+<span class="ln">}</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Y para los servicios del día a día, <b>systemd</b> trae el mismo menú en forma de directivas, la manera más barata de endurecer un servicio sin escribir un perfil. La unidad de la tienda, con las opciones de sandbox más útiles:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">[Service]</span>
+<span class="ln">User=tienda</span>
+<span class="ln">NoNewPrivileges=yes</span>
+<span class="ln">ProtectSystem=strict</span>
+<span class="ln">ProtectHome=yes</span>
+<span class="ln">PrivateTmp=yes</span>
+<span class="ln">ReadWritePaths=/var/lib/tienda</span>
+<span class="ln">CapabilityBoundingSet=</span>
+<span class="ln">RestrictAddressFamilies=AF_INET AF_UNIX</span>
+<span class="ln">SystemCallFilter=@system-service</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p><code>NoNewPrivileges=yes</code> hace que ni un <code>setuid</code> ni las capacidades de archivo den más permisos al proceso y a sus hijos: <b>cierra de raíz la escalada del laboratorio</b>, y también las de cualquier programa <code>setuid</code> que el proceso comprometido intente ejecutar. Solo cubre al servicio y a sus descendientes: quien entra por una sesión ajena a la unidad (otra cuenta, una sesión SSH) no queda cubierto. <code>ProtectSystem=strict</code> deja todo el sistema de archivos de solo lectura salvo lo que se declare. <code>systemd-analyze security tienda.service</code> puntúa la exposición de una unidad de 0 (segura) a 10 (expuesta) y dice qué directiva falta.</p></div></section>
+<section><h2>Confianza cero: nunca confiar por estar adentro</h2><div class="prose"><p>El modelo clásico de seguridad de red es el <b>castillo con foso</b>: un perímetro duro (el cortafuegos, la VPN) y, adentro, confianza. Es el modelo que el atacante del incidente usó: entra por una falla de la web, y desde ahí todo lo que ve la red interna le parece de fiar, porque está adentro. El <b>modelo de confianza cero</b> (<i>zero trust</i>) parte de lo contrario: <b>estar en la red no da ningún permiso</b>. Cada petición, venga de donde venga, se autentica y se autoriza por separado, con la identidad de quien pide y el estado de su equipo, y con el menor privilegio posible.</p><p>Sus ideas vienen de la propuesta de Google llamada <b>BeyondCorp</b>, publicada en 2014, que quitó el privilegio por estar en la red corporativa y llevó el acceso a las aplicaciones a identidades y dispositivos, y se formalizaron en la publicación especial NIST SP 800-207, de agosto de 2020. Sus principios, en palabras de ese documento y sin ser un producto que se compre: ninguna confianza implícita por la ubicación de red; todo recurso se pide y se autoriza de forma individual y por sesión; la política considera identidad, dispositivo y contexto; y se asume que la red <b>ya está comprometida</b>.</p></div><figure class="fig fig-comparacion" id="10-diagrama-5"><div class="lienzo"><svg viewBox="0 0 900 470" style="min-width:760px" role="img" aria-label="Castillo con foso y confianza cero. A la izquierda, un perímetro: el cortafuegos decide quién entra y, una vez dentro, el servidor web comprometido llega a la aplicación, a la base de datos y a la administración sin más preguntas. A la derecha, confianza cero: cada petición pasa por una decisión que comprueba identidad, dispositivo y contexto; el servidor web comprometido solo llega a la base de datos con su identidad de servicio, y la aplicación y la administración lo rechazan." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="e105-warm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-warm"/></marker><marker id="e105-good" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-enl"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">DEL CASTILLO CON FOSO A LA CONFIANZA CERO</text>
+<rect x="10" y="36" width="430" height="380" rx="10" class="caja" />
+<text x="225" y="58" class="t t-b" text-anchor="middle">Castillo con foso</text>
+<text x="225" y="74" class="t t-s t-m" text-anchor="middle">estar adentro da confianza</text>
+<rect x="24" y="88" width="402" height="32" rx="6" class="d-inet" />
+<text x="225.0" y="108.0" class="t" text-anchor="middle">Internet</text>
+<rect x="460" y="36" width="430" height="380" rx="10" class="caja" />
+<text x="675" y="58" class="t t-b" text-anchor="middle">Confianza cero</text>
+<text x="675" y="74" class="t t-s t-m" text-anchor="middle">estar adentro no da nada</text>
+<rect x="474" y="88" width="402" height="32" rx="6" class="d-inet" />
+<text x="675.0" y="108.0" class="t" text-anchor="middle">Internet</text>
+<rect x="24" y="128" width="402" height="26" rx="6" class="c-apl" />
+<text x="225" y="146" class="t t-s t-b k-apl" text-anchor="middle">Cortafuegos: el perímetro</text>
+<rect x="24" y="164" width="402" height="240" rx="8" class="d-sis" />
+<text x="36" y="184" class="t t-s t-b k-sis" text-anchor="start">Red interna: todo habla con todo</text>
+<rect x="474" y="128" width="402" height="26" rx="6" class="c-apl" />
+<text x="675" y="146" class="t t-s t-b k-apl" text-anchor="middle">Cada petición: identidad, dispositivo y contexto</text>
+<rect x="474" y="164" width="402" height="240" rx="8" class="d-oper" />
+<text x="486" y="184" class="t t-s t-b k-oper" text-anchor="start">Red interna: cada flujo se decide por separado</text>
+<rect x="46" y="200" width="150" height="54" rx="6" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)" />
+<text x="121.0" y="224.0" class="t t-s t-b" text-anchor="middle">Servidor web</text>
+<text x="121.0" y="238.0" class="t t-s" text-anchor="middle">comprometido</text>
+<rect x="254" y="200" width="150" height="54" rx="6" class="caja" />
+<text x="329.0" y="224.0" class="t t-s t-b" text-anchor="middle">Aplicación</text>
+<text x="329.0" y="238.0" class="t t-s" text-anchor="middle">interna</text>
+<rect x="46" y="330" width="150" height="54" rx="6" class="caja" />
+<text x="121.0" y="354.0" class="t t-s t-b" text-anchor="middle">Base de datos</text>
+<text x="121.0" y="368.0" class="t t-s" text-anchor="middle">10.0.2.20</text>
+<rect x="254" y="330" width="150" height="54" rx="6" class="caja" />
+<text x="329.0" y="354.0" class="t t-s t-b" text-anchor="middle">Administración</text>
+<text x="329.0" y="368.0" class="t t-s" text-anchor="middle">bastión</text>
+<rect x="496" y="200" width="150" height="54" rx="6" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)" />
+<text x="571.0" y="224.0" class="t t-s t-b" text-anchor="middle">Servidor web</text>
+<text x="571.0" y="238.0" class="t t-s" text-anchor="middle">comprometido</text>
+<rect x="704" y="200" width="150" height="54" rx="6" class="caja" />
+<text x="779.0" y="224.0" class="t t-s t-b" text-anchor="middle">Aplicación</text>
+<text x="779.0" y="238.0" class="t t-s" text-anchor="middle">interna</text>
+<rect x="496" y="330" width="150" height="54" rx="6" class="caja" />
+<text x="571.0" y="354.0" class="t t-s t-b" text-anchor="middle">Base de datos</text>
+<text x="571.0" y="368.0" class="t t-s" text-anchor="middle">10.0.2.20</text>
+<rect x="704" y="330" width="150" height="54" rx="6" class="caja" />
+<text x="779.0" y="354.0" class="t t-s t-b" text-anchor="middle">Administración</text>
+<text x="779.0" y="368.0" class="t t-s" text-anchor="middle">bastión</text>
+<line x1="196" y1="227" x2="252" y2="227" class="ln" style="stroke:var(--warm);stroke-width:2.2" marker-end="url(#e105-warm)"/>
+<line x1="121" y1="254" x2="121" y2="328" class="ln" style="stroke:var(--warm);stroke-width:2.2" marker-end="url(#e105-warm)"/>
+<line x1="180" y1="254" x2="290" y2="328" class="ln" style="stroke:var(--warm);stroke-width:2.2" marker-end="url(#e105-warm)"/>
+<text x="225" y="292" class="t t-s k-warm" text-anchor="middle">sin más preguntas</text>
+<line x1="571" y1="254" x2="571" y2="328" class="ln" style="stroke:var(--good);stroke-width:2.5" marker-end="url(#e105-good)"/>
+<text x="564" y="290" class="t t-s k-enl" text-anchor="end">con identidad</text>
+<text x="564" y="303" class="t t-s k-enl" text-anchor="end">de servicio</text>
+<line x1="646" y1="227" x2="702" y2="227" class="ln ln-d s-warm" style="stroke-width:2"/>
+<line x1="667" y1="220" x2="681" y2="234" style="stroke:var(--warm);stroke-width:3.5;stroke-linecap:round"/><line x1="667" y1="234" x2="681" y2="220" style="stroke:var(--warm);stroke-width:3.5;stroke-linecap:round"/>
+<line x1="630" y1="254" x2="740" y2="328" class="ln ln-d s-warm" style="stroke-width:2"/>
+<line x1="678" y1="284" x2="692" y2="298" style="stroke:var(--warm);stroke-width:3.5;stroke-linecap:round"/><line x1="678" y1="298" x2="692" y2="284" style="stroke:var(--warm);stroke-width:3.5;stroke-linecap:round"/>
+<text x="225" y="438" class="t t-s t-b k-warm" text-anchor="middle">El atacante en el servidor web ve y alcanza todo.</text>
+<text x="675" y="438" class="t t-s t-b k-enl" text-anchor="middle">El atacante solo alcanza lo que permite la identidad del servicio.</text>
+<text x="450" y="460" class="t t-s t-m" text-anchor="middle">La red no es una frontera de confianza: lo es la identidad verificada en cada petición.</text>
+</svg></div><figcaption><b>Castillo con foso y confianza cero.</b> A la izquierda, un perímetro: el cortafuegos decide quién entra y, una vez adentro, el servidor web habla con la base de datos y con todo lo demás sin más preguntas; el atacante que cae en un servidor recorre la red entera. A la derecha, confianza cero: cada flujo pasa por un punto de decisión que comprueba quién pide (usuario o servicio), desde qué equipo y para qué recurso; el servidor web comprometido solo puede hacer lo que su identidad permite, que es consultar la base de datos de la tienda.</figcaption></figure><div class="prose"><p>Aplicado a la tienda, lo que cambia es concreto. El administrador no «entra a la red» con una VPN que le da alcance a todo: pasa por el bastión con segundo factor y con permisos de corta duración. La base de datos no confía en que quien le habla desde <code>10.0.1.10</code> es la tienda por su dirección: exige una identidad de servicio (un certificado de cliente, TLS mutuo o <i>mutual TLS</i>, donde los dos extremos presentan certificado) y le da solo los permisos de esa identidad. Las credenciales de la nube son de corta duración y se piden con un token de sesión que el servicio de metadatos exige, de modo que la SSRF ya no basta. Y todo queda registrado, para el <a href="12-deteccion-y-respuesta.html">capítulo 12</a>. Es <b>mínimo privilegio aplicado a la red</b>, que cierra el círculo: el <a href="09-seguridad-de-redes.html">capítulo 9</a> segmenta, y este exige que, aun dentro de cada segmento, nadie se crea sin pedirlo.</p></div></section>
+<section><h2>La idea clave</h2><div class="prose"><p>Un sistema seguro asume que algo caerá y hace que la caída sea barata. <b>Control de acceso</b> para que cada sujeto tenga solo lo que necesita (y la política que no depende del dueño cuando importa); <b>escalada</b> como la pregunta del atacante a cada permiso de sobra: un <code>setuid</code>, una tarea de <code>cron</code> escribible, un núcleo sin parchar; <b>diputados</b> vigilados, porque un programa con autoridad usada por otro es una puerta; <b>aislamiento</b> en capas (proceso encerrado, contenedor endurecido, máquina virtual) para que una falla cueste un proceso y no la máquina; y <b>confianza cero</b>: estar adentro de la red no da permiso para nada.</p></div></section>
+<section><h2>Pruébate</h2><div class="quiz"><h3>Pruébate</h3><details><summary>¿Por qué un proceso de la tienda comprometido tiene toda la autoridad de su usuario, y qué modelo de control de acceso evita que un programa honrado preste esa autoridad a quien no debe?</summary><p>Porque en el control discrecional un proceso hereda todos los permisos de su usuario, y no distingue a quién sirve. Las capacidades lo evitan al pasar solo la referencia necesaria, y el control obligatorio al aplicar una política del sistema, que ni el dueño ni <code>root</code> pueden cambiar.</p></details><details><summary>En el programa <code>respaldo</code>, ¿por qué el atacante controla qué <code>tar</code> se ejecuta si el programa es de <code>root</code>?</summary><p>Porque <code>system("tar …")</code> busca <code>tar</code> en <code>PATH</code>, y el <code>PATH</code> se hereda del entorno del que invoca. Linux sanea variables como <code>LD_PRELOAD</code> en un <code>setuid</code>, pero no <code>PATH</code>. Se corrige con ruta absoluta y entorno limpio, o quitando el <code>setuid</code>.</p></details><details><summary>¿Qué tienen en común el compilador de Tymshare, el SSRF de la tienda y un programa <code>setuid</code> con un <code>PATH</code> hostil?</summary><p>Los tres son diputados confundidos: un programa con una autoridad que el solicitante no tiene la usa por pedido suyo, sin distinguir si la autoridad es la suya o la de quien pide. La defensa es pasar el objeto (capacidad) y no el nombre, o ejecutar con la autoridad de quien pide.</p></details><details><summary>¿Por qué un contenedor no es una frontera tan fuerte como una máquina virtual?</summary><p>Porque el contenedor comparte el núcleo con el anfitrión: una falla del núcleo, o del motor que lo crea, lo cruza. La máquina virtual lleva su propio núcleo, y para escapar hace falta una falla del hipervisor o de un dispositivo virtual, una superficie mucho menor.</p></details><details><summary>¿Qué cambia con <code>NoNewPrivileges=yes</code> respecto de la escalada por <code>setuid</code>?</summary><p>El proceso y sus hijos ya no pueden ganar privilegios al ejecutar un programa con <code>setuid</code> o con capacidades de archivo, así que el atacante puede ejecutar <code>respaldo</code>, pero no como <code>root</code>.</p></details></div></section>
+<section><h2>Para investigar</h2><div class="investiga"><h3>Para investigar</h3><p class="hint">Estas preguntas no se responden en el capítulo: búscalas por tu cuenta.</p><ol><li>¿Qué son los modelos de Biba y de Clark y Wilson, y qué problema de integridad resuelven que Bell y LaPadula no?<small>Pista: busca «Biba integrity model no write up» y «Clark-Wilson integrity model».</small></li><li>¿Qué es una condición de carrera de tipo TOCTOU (<i>time of check to time of use</i>) y cómo hace que un programa <code>setuid</code> pueda ser engañado?<small>Pista: busca «TOCTOU setuid access() symlink race».</small></li><li>¿Qué son los espacios de nombres de usuario (<i>user namespaces</i>) y qué riesgos y beneficios tienen para los contenedores sin <code>root</code>?<small>Pista: busca <code>user_namespaces(7)</code> y «rootless containers».</small></li><li>¿Qué es Landlock y en qué se diferencia de seccomp y de AppArmor para encerrar un proceso sin necesitar ser <code>root</code>?<small>Pista: busca «Landlock LSM unprivileged sandboxing».</small></li></ol></div></section>
+<section><h2>Para saber más</h2><div class="vids"><span>Para saber más</span><a class="vid" href="https://gtfobins.github.io/" target="_blank" rel="noopener">GTFOBins <small>programas comunes de Unix y la manera de abusar de cada uno cuando están en <code>sudo</code> o con <code>setuid</code>, en inglés</small></a><a class="vid" href="http://cap-lore.com/CapTheory/ConfusedDeputy.html" target="_blank" rel="noopener">The Confused Deputy (Hardy, 1988) <small>el artículo original, corto y legible, en inglés</small></a><a class="vid" href="https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-207.pdf" target="_blank" rel="noopener">NIST SP 800-207: arquitectura de confianza cero <small>los principios y el modelo lógico, en inglés</small></a><a class="vid" href="https://docs.docker.com/engine/security/seccomp/" target="_blank" rel="noopener">Perfil seccomp por omisión de Docker <small>qué llamadas bloquea y cómo cambiarlo, en inglés</small></a><a class="vid" href="https://overthewire.org/wargames/bandit/" target="_blank" rel="noopener">Bandit, de OverTheWire <small>el juego de la práctica, para aprender permisos y archivos, en inglés</small></a><a class="vid" href="https://www.qualys.com/2022/01/25/cve-2021-4034/pwnkit.txt" target="_blank" rel="noopener">Advisory de Qualys sobre PwnKit <small>cómo se encontró y por qué estuvo más de doce años, en inglés</small></a></div></section>
+<label class="got"><input type="checkbox" id="got"> Lo tengo claro</label>
+<nav class="pager" id="pager" aria-label="Capítulo anterior y siguiente"></nav>
+</main>
+</div>
+<footer><span>Generado, editado y curado por <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">Alexander A. Ramírez M.</a></span><span>El contenido se comparte bajo la licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0, Atribución/Reconocimiento-CompartirIgual 4.0 Internacional</a>.</span><span>© 2002–<span data-anio>2026</span> Alexander A. Ramírez M. · <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">LinkedIn</a> · <a href="https://github.com/aaramirez" target="_blank" rel="noopener">GitHub</a></span><script>document.querySelectorAll('[data-anio]').forEach(function (e) { e.textContent = new Date().getFullYear(); });</script></footer>
+</div>
+<script src="assets/lab.js"></script>
+<script>
+(function(){
+var P='c10l1';
+function $(id){return document.getElementById(P+'-'+id);}
+var HINTS=[
+ 'Empieza por saber quién eres y qué puedes hacer: id y sudo -l.',
+ 'Busca programas con setuid: find / -perm -4000 -type f. Casi todos son normales (passwd, sudo, mount); uno no lo es.',
+ 'Mira qué hace /usr/local/bin/respaldo: strings /usr/local/bin/respaldo. Llama a tar sin ruta completa.',
+ 'Crea tu propio tar en /tmp: echo "/bin/sh" > /tmp/tar, luego chmod +x /tmp/tar, export PATH=/tmp:$PATH y ejecuta respaldo.',
+ 'El segundo camino: find / -writable -type f muestra un script de root que cualquiera puede escribir. Añade una línea con echo "id > /tmp/quien" >> /opt/tienda/limpiar.sh, escribe esperar y lee /tmp/quien.'
+];
+var fs,cwd,PATHV,uid,gid,shellStack,logros,pistas,hist=[],hi=0,fixed;
+function nodo(t,m,o,g,c,sz){return{t:t,m:m,o:o,g:g,c:c||'',sz:sz};}
+function nuevaMaquina(){
+  var f={};
+  f['/']=nodo('d','0755','root','root');
+  ['/bin','/etc','/etc/cron.d','/usr','/usr/bin','/usr/local','/usr/local/bin','/opt','/opt/tienda','/var','/home','/srv'].forEach(function(d){f[d]=nodo('d','0755','root','root');});
+  f['/var/respaldos']=nodo('d','0750','root','root');
+  f['/tmp']=nodo('d','1777','root','root');
+  f['/root']=nodo('d','0700','root','root');
+  f['/home/tienda']=nodo('d','0755','tienda','tienda');
+  f['/srv/tienda']=nodo('d','0755','tienda','tienda');
+  f['/srv/tienda/config']=nodo('d','0750','tienda','tienda');
+  f['/etc/passwd']=nodo('f','0644','root','root','root:x:0:0:root:/root:/bin/bash\ntienda:x:1001:1001::/srv/tienda:/usr/sbin/nologin\n');
+  f['/etc/shadow']=nodo('f','0640','root','shadow','root:!:20000:0:99999:7:::\ntienda:*:20000:0:99999:7:::\n');
+  f['/etc/cron.d/limpieza']=nodo('f','0644','root','root','* * * * * root /opt/tienda/limpiar.sh\n');
+  f['/opt/tienda/limpiar.sh']=nodo('f',fixed.f3?'0755':'0777','root','root','#!/bin/sh\nfind /srv/tienda/tmp -type f -mtime +1 -delete\n');
+  f['/usr/bin/passwd']=nodo('f','4755','root','root','',59976);
+  f['/usr/bin/sudo']=nodo('f','4755','root','root','',232416);
+  f['/usr/bin/mount']=nodo('f','4755','root','root','',55528);
+  f['/usr/bin/tar']=nodo('f','0755','root','root','',531344);
+  f['/bin/sh']=nodo('f','0755','root','root','',125560);
+  f['/usr/local/bin/respaldo']=nodo('f',(fixed.f1)?'0755':'4755','root','root','',16384);
+  f['/srv/tienda/tienda_lab.py']=nodo('f','0644','tienda','tienda','# la tienda del curso\n');
+  f['/srv/tienda/config/secretos.env']=nodo('f','0640','tienda','tienda','PASARELA_CLAVE=pe_test_0000ejemplo0000falso0000\n');
+  f['/root/nota.txt']=nodo('f','0600','root','root','Esta máquina ya no es de confianza (simulación del curso).\n');
+  return f;
+}
+function nuevo(){
+  fixed={f1:$('f1').checked,f2:$('f2').checked,f3:$('f3').checked,f4:$('f4').checked};
+  fs=nuevaMaquina();cwd='/srv/tienda';PATHV='/usr/local/bin:/usr/bin:/bin';uid=1001;gid=1001;shellStack=[];
+  logros={suid:false,respaldo:false,cron:false};pistas=0;
+  $('term').replaceChildren();
+  escribe('Linux tienda-web 6.12.0 #1 SMP x86_64 GNU/Linux  (simulado)','n');
+  escribe('Entras como tienda (uid 1001), la cuenta del servicio. Escribe help para ver los comandos.','n');
+  prompt();estado();
+}
+function nombreUid(u){return u===0?'root':'tienda';}
+function prompt(){$('pr').textContent=nombreUid(uid)+'@tienda-web:'+(cwd==='/srv/tienda'?'/srv/tienda':cwd)+(uid===0?'# ':'$ ');}
+function escribe(t,cl){var d=document.createElement('div');if(cl)d.className=cl;d.textContent=t;var T=$('term');T.appendChild(d);T.scrollTop=T.scrollHeight;}
+/* utilidades de ruta y permisos */
+function resuelve(p){
+  if(!p)return cwd;
+  if(p.charAt(0)!=='/')p=(cwd==='/'?'':cwd)+'/'+p;
+  var out=[];p.split('/').forEach(function(s){if(!s||s==='.')return;if(s==='..')out.pop();else out.push(s);});
+  return '/'+out.join('/');
+}
+function padre(p){var i=p.lastIndexOf('/');return i<=0?'/':p.slice(0,i);}
+function base(p){return p.slice(p.lastIndexOf('/')+1);}
+function modoStr(n){
+  var m=n.m,dig=m.length===4?m.charAt(0):'0',b=m.slice(-3),s='';
+  var d=+dig,suid=d&4,stick=d&1,bits=['r','w','x'];
+  for(var i=0;i<3;i++){
+    var v=+b.charAt(i);
+    for(var j=0;j<3;j++){
+      var c=(v&(4>>j))?bits[j]:'-';
+      if(i===0&&j===2&&suid)c=(v&1)?'s':'S';
+      if(i===2&&j===2&&stick)c=(v&1)?'t':'T';
+      s+=c;
+    }
+  }
+  return (n.t==='d'?'d':'-')+s;
+}
+function puede(u,n,op){
+  var b=n.m.slice(-3),v;
+  if(u===0){if(op!=='x')return true;return n.t==='d'||(+b.charAt(0)|+b.charAt(1)|+b.charAt(2))&1;}
+  if(n.o===nombreUid(u))v=+b.charAt(0);else if(n.g===nombreUid(u))v=+b.charAt(1);else v=+b.charAt(2);
+  return op==='r'?!!(v&4):op==='w'?!!(v&2):!!(v&1);
+}
+function esSuid(n){return n.m.length===4&&(+n.m.charAt(0)&4);}
+function hijos(d){var pre=d==='/'?'/':d+'/',r=[];Object.keys(fs).forEach(function(k){if(k!==d&&k.indexOf(pre)===0&&k.slice(pre.length).indexOf('/')<0)r.push(k);});return r.sort();}
+function pathDir(rutaDir){return rutaDir;}
+/* tokenizador con comillas */
+function tokens(l){
+  var out=[],cur='',q=null,has=false;
+  for(var i=0;i<l.length;i++){
+    var c=l.charAt(i);
+    if(q){if(c===q)q=null;else cur+=c;}
+    else if(c==='"'||c==="'"){q=c;has=true;}
+    else if(c===' '||c==='\t'){if(cur||has){out.push(cur);cur='';has=false;}}
+    else if(c==='>'){if(cur||has){out.push(cur);cur='';has=false;}if(l.charAt(i+1)==='>'){out.push('>>');i++;}else out.push('>');}
+    else cur+=c;
+  }
+  if(cur||has)out.push(cur);
+  return out;
+}
+function expande(s){return s.replace(/\$PATH|\$\{PATH\}/g,PATHV);}
+/* buscar en PATH un ejecutable */
+function buscaEnPath(nom,pathv,u){
+  var ds=pathv.split(':');
+  for(var i=0;i<ds.length;i++){
+    if(!ds[i])continue;
+    var p=(ds[i]==='/'?'':ds[i])+'/'+nom,n=fs[p];
+    if(n&&n.t==='f'&&puede(u,n,'x'))return p;
+  }
+  return null;
+}
+/* intérprete de un guion simple, con la identidad dada; devuelve true si abre una terminal */
+function corre(contenido,euid,egid,etq){
+  var abre=false,lineas=contenido.split('\n');
+  for(var i=0;i<lineas.length;i++){
+    var l=lineas[i].trim();if(!l||l.charAt(0)==='#')continue;
+    var tk=tokens(l);
+    if(tk[0]==='id'&&tk.length===1)escribe('uid='+euid+'('+nombreUid(euid)+') gid='+egid+'('+(egid===0?'root':'tienda')+') groups='+egid+'('+(egid===0?'root':'tienda')+')');
+    else if(tk[0]==='whoami')escribe(nombreUid(euid));
+    else if(tk[0]==='cat'&&tk[1]){var n=fs[resuelve(tk[1])];if(!n)escribe('cat: '+tk[1]+': No such file or directory','e');else if(!puede(euid,n,'r'))escribe('cat: '+tk[1]+': Permission denied','e');else escribe(n.c.replace(/\n$/,''));}
+    else if(tk[0]==='sh'||tk[0]==='/bin/sh'||tk[0]==='bash'||tk[0]==='/bin/bash'){abre=true;}
+    else escribe('sh: '+(i+1)+': '+tk[0]+': not found','e');
+  }
+  return abre;
+}
+function llegaRoot(ruta,egid){
+  logros.respaldo=logros.respaldo||ruta==='respaldo';
+  uid=0;gid=egid;
+}
+/* ejecuta /usr/local/bin/respaldo */
+function ejecutaRespaldo(n){
+  var suidActivo=esSuid(n)&&!fixed.f4;
+  var euid=suidActivo?0:1001,egid=1001;
+  if(!suidActivo&&!fixed.f1&&fixed.f4)escribe('(NoNewPrivileges=yes: el bit setuid no tiene efecto; el programa corre como tienda)','n');
+  if(!suidActivo&&fixed.f1)escribe('(respaldo ya no tiene setuid: corre como tienda)','n');
+  var tarPath,pathv=fixed.f2?'/usr/bin':PATHV;
+  if(fixed.f2){
+    var planta=buscaEnPath('tar',PATHV,1001);
+    if(planta&&planta!=='/usr/bin/tar')escribe('(el programa llama a /usr/bin/tar y limpia el entorno: el tar de '+padre(planta)+' no se ejecuta)','n');
+    tarPath='/usr/bin/tar';
+  }else tarPath=buscaEnPath('tar',pathv,euid);
+  if(tarPath==='/usr/bin/tar'||!tarPath){
+    if(euid===0){escribe('tar: Removing leading `/\' from member names');escribe('Copia lista: /var/respaldos/tienda.tgz','s');}
+    else{escribe('tar: /var/respaldos/tienda.tgz: Cannot open: Permission denied','e');escribe('tar: Error is not recoverable: exiting now','e');}
+    return;
+  }
+  /* se ejecuta el tar del atacante con la identidad del proceso */
+  escribe('(el intérprete encontró '+tarPath+' antes que /usr/bin/tar y lo ejecuta como uid '+euid+')','n');
+  var abre=corre(fs[tarPath].c,euid,egid);
+  if(euid===0)logros.respaldo=true;
+  if(abre){
+    if(euid===0){
+      shellStack.push({uid:uid,gid:gid,cwd:cwd});llegaRoot('respaldo',egid);
+      escribe('# nueva terminal: ahora eres root (uid 0). Escribe exit para volver a tienda.','s');
+    }else{
+      escribe('$ nueva terminal, pero sigue siendo tienda (uid 1001): sin setuid no hay escalada.','n');
+    }
+  }
+}
+function esperar(){
+  escribe('[pasa un minuto: cron ejecuta /opt/tienda/limpiar.sh como root]','n');
+  var n=fs['/opt/tienda/limpiar.sh'],ls=n.c.split('\n');
+  for(var i=0;i<ls.length;i++){
+    var l=ls[i].trim();if(!l||l.charAt(0)==='#')continue;
+    var tk=tokens(l);
+    var ix=tk.indexOf('>');if(ix<0)ix=tk.indexOf('>>');
+    if(ix>0&&tk.length>ix+1){
+      var dest=resuelve(tk[ix+1]),cmd=tk.slice(0,ix),sal='';
+      if(cmd[0]==='id')sal='uid=0(root) gid=0(root) groups=0(root)\n';
+      else if(cmd[0]==='whoami')sal='root\n';
+      else if(cmd[0]==='cat'&&cmd[1]){var f=fs[resuelve(cmd[1])];sal=f?f.c:'';}
+      var ant=fs[dest];
+      fs[dest]=nodo('f','0644','root','root',(tk[ix]==='>>'&&ant?ant.c:'')+sal);
+      logros.cron=logros.cron||(cmd[0]==='id'||cmd[0]==='whoami'||cmd[0]==='cat');
+    }
+  }
+}
+/* comandos */
+function ls(args){
+  var largo=false,todo=false,rutas=[];
+  args.forEach(function(a){if(a.charAt(0)==='-'){if(a.indexOf('l')>0)largo=true;if(a.indexOf('a')>0)todo=true;}else rutas.push(a);});
+  if(!rutas.length)rutas=['.'];
+  rutas.forEach(function(r){
+    var p=resuelve(r),n=fs[p];
+    if(!n){escribe('ls: cannot access \''+r+'\': No such file or directory','e');return;}
+    var lista=n.t==='d'?hijos(p):[p];
+    if(n.t==='d'&&!puede(uid,n,'r')){escribe('ls: cannot open directory \''+r+'\': Permission denied','e');return;}
+    if(rutas.length>1)escribe(r+':');
+    lista.forEach(function(q){
+      var m=fs[q];if(!todo&&base(q).charAt(0)==='.')return;
+      if(largo){
+        var sz=m.t==='d'?4096:(m.sz||m.c.length);
+        escribe(modoStr(m)+' 1 '+m.o+' '+m.g+' '+String(sz).padStart(7)+' '+(n.t==='d'?base(q):q));
+      }else escribe(base(q));
+    });
+  });
+}
+function find(args){
+  var perm=null,writable=false,tipo=null;
+  for(var i=1;i<args.length;i++){
+    if(args[i]==='-perm'){perm=args[i+1];i++;}
+    else if(args[i]==='-writable')writable=true;
+    else if(args[i]==='-type'){tipo=args[i+1];i++;}
+  }
+  var raiz=resuelve(args[0]||'/'),res=[];
+  Object.keys(fs).sort().forEach(function(k){
+    if(k!==raiz&&k.indexOf(raiz==='/'?'/':raiz+'/')!==0)return;
+    var n=fs[k];
+    if(tipo==='f'&&n.t!=='f')return;if(tipo==='d'&&n.t!=='d')return;
+    if(perm==='-4000'&&!esSuid(n))return;
+    if(writable&&!puede(uid,n,'w'))return;
+    res.push(k);
+  });
+  if(perm==='-4000')logros.suid=true;
+  res.forEach(function(k){escribe(k);});
+}
+function strings(args){
+  var n=fs[resuelve(args[0])];
+  if(!n){escribe('strings: '+args[0]+': No such file','e');return;}
+  if(!puede(uid,n,'r')){escribe('strings: '+args[0]+': Permission denied','e');return;}
+  if(resuelve(args[0])==='/usr/local/bin/respaldo'){
+    ['/lib64/ld-linux-x86-64.so.2','setuid','system','__libc_start_main','libc.so.6',fixed.f2?'/usr/bin/tar czf /var/respaldos/tienda.tgz /srv/tienda':'tar czf /var/respaldos/tienda.tgz /srv/tienda'].forEach(function(s){escribe(s);});
+  }else escribe('(sin cadenas legibles de interés)','n');
+}
+function ejecutaLinea(linea){
+  var l=linea.trim();if(!l)return;
+  escribe(($('pr').textContent)+l,'p');
+  hist.push(l);hi=hist.length;
+  if(l.indexOf('|')>=0||l.indexOf('$(')>=0||l.indexOf('`')>=0||l.indexOf('&&')>=0||l.indexOf(';')>=0){escribe('El simulador no admite tuberías, sustituciones ni comandos encadenados: escribe un comando por línea.','n');return;}
+  var tk=tokens(l).map(expande),c=tk[0],a=tk.slice(1);
+  /* quitar redirecciones inocuas */
+  var iRe=-1;for(var i=0;i<a.length;i++){if(a[i]==='>'||a[i]==='>>'){iRe=i;break;}}
+  var redir=null;
+  if(iRe>=0){redir={op:a[iRe],ruta:a[iRe+1]};a=a.slice(0,iRe);}
+  if(redir&&redir.ruta==='/dev/null')redir=null;
+  var res=[];var guarda=function(t){res.push(t);};
+  if(c==='help'){escribe('Comandos: id, whoami, pwd, cd, ls [-l] [-a], cat, find / -perm -4000 | -writable [-type f], strings, sudo -l, echo, export PATH=..., chmod, rm, uname, esperar, exit.\nEjecuta un programa escribiendo su ruta (por ejemplo /usr/local/bin/respaldo o respaldo si está en el PATH).');return;}
+  if(c==='id'){escribe('uid='+uid+'('+nombreUid(uid)+') gid='+gid+'('+(gid===0?'root':'tienda')+') groups='+gid+'('+(gid===0?'root':'tienda')+')');}
+  else if(c==='whoami')escribe(nombreUid(uid));
+  else if(c==='pwd')escribe(cwd);
+  else if(c==='cd'){var d=resuelve(a[0]||'/srv/tienda'),n=fs[d];if(!n)escribe('cd: '+a[0]+': No such file or directory','e');else if(n.t!=='d')escribe('cd: '+a[0]+': Not a directory','e');else if(!puede(uid,n,'x'))escribe('cd: '+a[0]+': Permission denied','e');else cwd=d;}
+  else if(c==='ls')ls(a);
+  else if(c==='cat'){
+    if(!a.length)escribe('cat: falta el archivo','e');
+    a.forEach(function(r){var n=fs[resuelve(r)];if(!n)escribe('cat: '+r+': No such file or directory','e');else if(n.t==='d')escribe('cat: '+r+': Is a directory','e');else if(!puede(uid,n,'r'))escribe('cat: '+r+': Permission denied','e');else if(n.c)escribe(n.c.replace(/\n$/,''));else escribe('(binario: usa strings)','n');});}
+  else if(c==='find')find(a);
+  else if(c==='strings')strings(a);
+  else if(c==='uname')escribe(a[0]==='-a'||a[0]==='-r'?(a[0]==='-r'?'6.12.0':'Linux tienda-web 6.12.0 #1 SMP x86_64 GNU/Linux'):'Linux');
+  else if(c==='sudo'&&a[0]==='-l'){if(uid===0)escribe('User root may run the following commands: (ALL : ALL) ALL');else escribe('Sorry, user tienda may not run sudo on tienda-web.','e');}
+  else if(c==='sudo')escribe('tienda is not in the sudoers file. This incident will be reported.','e');
+  else if(c==='echo'){
+    var txt=a.join(' ');
+    if(redir){
+      var dest=resuelve(redir.ruta),ant=fs[dest],dir=fs[padre(dest)];
+      if(ant&&ant.t==='d')escribe('sh: '+redir.ruta+': Is a directory','e');
+      else if(ant?!puede(uid,ant,'w'):(!dir||!puede(uid,dir,'w')))escribe('sh: '+redir.ruta+': Permission denied','e');
+      else if(ant){fs[dest].c=(redir.op==='>>'?ant.c:'')+txt+'\n';}
+      else fs[dest]=nodo('f','0644',nombreUid(uid),nombreUid(uid),txt+'\n');
+    }else escribe(txt);
+  }
+  else if(c==='export'){
+    var m=/^PATH=(.*)$/.exec(a.join(' '));
+    if(m){PATHV=m[1];}else escribe('(el simulador solo admite export PATH=...)','n');
+  }
+  else if(c==='chmod'){
+    var modo=a[0],r=a[1],n2=fs[resuelve(r||'')];
+    if(!modo||!r)escribe('chmod: falta un operando','e');
+    else if(!n2)escribe('chmod: cannot access \''+r+'\': No such file or directory','e');
+    else if(uid!==0&&n2.o!==nombreUid(uid))escribe('chmod: changing permissions of \''+r+'\': Operation not permitted','e');
+    else if(/^[0-7]{3,4}$/.test(modo)){n2.m=modo.length===3?'0'+modo:modo;}
+    else if(/^(u|a)?\+x$/.test(modo)){var b=n2.m.slice(-3).split('').map(Number);b[0]|=1;if(modo.charAt(0)==='a'||modo==='+x'){b[1]|=1;b[2]|=1;}n2.m=n2.m.slice(0,n2.m.length-3)+b.join('');}
+    else escribe('(el simulador admite chmod +x y chmod con un número, como 755)','n');
+  }
+  else if(c==='rm'){
+    var rr=a.filter(function(x){return x.charAt(0)!=='-';})[0],nn=fs[resuelve(rr||'')],dd=fs[padre(resuelve(rr||''))];
+    if(!nn)escribe('rm: cannot remove \''+rr+'\': No such file or directory','e');
+    else if(!puede(uid,dd,'w'))escribe('rm: cannot remove \''+rr+'\': Permission denied','e');
+    else if(nn.t==='d')escribe('rm: cannot remove \''+rr+'\': Is a directory','e');
+    else delete fs[resuelve(rr)];
+  }
+  else if(c==='esperar')esperar();
+  else if(c==='exit'){if(shellStack.length){var s=shellStack.pop();uid=s.uid;gid=s.gid;cwd=s.cwd;escribe('exit','n');}else escribe('(ya estás en la terminal principal; usa «Reiniciar la máquina» para empezar de nuevo)','n');}
+  else if(c==='sh'||c==='bash')escribe('(ya tienes una terminal)','n');
+  else{
+    /* ejecutar un programa */
+    var ruta=c.indexOf('/')>=0?resuelve(c):buscaEnPath(c,PATHV,uid);
+    var nodoP=ruta&&fs[ruta];
+    if(!nodoP)escribe(c+': command not found','e');
+    else if(nodoP.t==='d')escribe('bash: '+c+': Is a directory','e');
+    else if(!puede(uid,nodoP,'x'))escribe('bash: '+c+': Permission denied','e');
+    else if(ruta==='/usr/local/bin/respaldo')ejecutaRespaldo(nodoP);
+    else if(nodoP.c){var ab=corre(nodoP.c,uid,gid);if(ab)escribe('(abre una terminal con tu misma identidad: uid '+uid+')','n');}
+    else escribe(base(ruta)+': '+(esSuid(nodoP)?'programa setuid del sistema (no lo necesitas en este laboratorio)':'programa del sistema'),'n');
+  }
+  prompt();estado();
+}
+function estado(){
+  var caminos=(logros.respaldo?1:0)+(logros.cron?1:0);
+  var fx=[];if(fixed.f1)fx.push('sin setuid en respaldo');if(fixed.f2)fx.push('ruta absoluta y entorno limpio');if(fixed.f3)fx.push('limpiar.sh solo de root');if(fixed.f4)fx.push('NoNewPrivileges');
+  var m;
+  if(uid===0)m='Ahora eres root (uid 0): '+(logros.respaldo?'el programa respaldo ejecutó tu tar con privilegios de root.':'tienes una terminal de root.');
+  else m='Eres tienda (uid 1001).'+(logros.cron?' La tarea de cron ya ejecutó un comando tuyo como root.':'');
+  m+=' Caminos a root encontrados: '+caminos+' de 2. Correcciones activas: '+(fx.length?fx.join(', '):'ninguna')+'.';
+  var o=$('out');o.replaceChildren();var sp=document.createElement('span');sp.textContent=m;o.appendChild(sp);
+  var ul=$('lista');ul.replaceChildren();
+  function li(t,cl){var e=document.createElement('li');e.textContent=t;if(cl)e.className=cl;ul.appendChild(e);}
+  li((logros.suid?'✓ ':'')+'Reconocimiento: listar los programas setuid',logros.suid?'ok':'');
+  li((logros.respaldo?'✓ ':'')+'Camino 1: respaldo y el PATH (llegar a uid 0)',logros.respaldo?'warn':'');
+  li((logros.cron?'✓ ':'')+'Camino 2: la tarea de cron con un script escribible (ejecutar un comando como root)',logros.cron?'warn':'');
+}
+function lanza(){var i=$('in'),v=i.value;i.value='';ejecutaLinea(v);}
+$('run').addEventListener('click',function(){lanza();$('in').focus();});
+$('in').addEventListener('keydown',function(e){
+  if(e.key==='Enter'){e.preventDefault();lanza();}
+  else if(e.key==='ArrowUp'){if(hi>0){hi--;$('in').value=hist[hi]||'';}e.preventDefault();}
+  else if(e.key==='ArrowDown'){if(hi<hist.length){hi++;$('in').value=hist[hi]||'';}e.preventDefault();}
+});
+document.getElementById('10-lab-1').querySelectorAll('.c10l1-ej button').forEach(function(b){b.addEventListener('click',function(){ejecutaLinea(b.getAttribute('data-c'));});});
+$('hint').addEventListener('click',function(){escribe('Pista '+(pistas+1)+' de '+HINTS.length+': '+HINTS[Math.min(pistas,HINTS.length-1)],'n');if(pistas<HINTS.length-1)pistas++;});
+$('rs').addEventListener('click',nuevo);
+['f1','f2','f3','f4'].forEach(function(k){$(k).addEventListener('change',nuevo);});
+nuevo();
+})();
+</script>
+<script>
+(function(){
+var P='c10l2',NS='http://www.w3.org/2000/svg';
+function $(id){return document.getElementById(P+'-'+id);}
+var CAPAS={
+ A:'Proceso común',B:'Proceso encerrado',C:'Contenedor por omisión',D:'Contenedor endurecido',E:'Máquina virtual',F:'Contenedor endurecido en una máquina virtual'};
+var ORD=['A','B','C','D','E','F'];
+var EXN={1:'Falla de la app',2:'+ setuid',3:'+ núcleo',4:'+ motor',5:'+ hipervisor'};
+var RN=[
+ ['r1','Los datos y la configuración de la tienda'],
+ ['r2','Archivos de otros servicios del mismo servidor'],
+ ['r3','Procesos de otros servicios (verlos o detenerlos)'],
+ ['r4','La red interna (base de datos y servicio de metadatos)'],
+ ['r5','Root dentro de su entorno (el contenedor o la máquina virtual)'],
+ ['r6','Root en el servidor que aloja el entorno (anfitrión o hipervisor)'],
+ ['r7','Otras máquinas virtuales del mismo equipo físico']];
+var TIENE_FILTRO={B:1,C:1,D:1,F:1};
+/* devuelve {r:{k:{ok,why}},na:texto|null} */
+function modelo(ly,ex,seg,sc){
+  var R={},na=null;
+  function s(k,ok,why){R[k]={ok:ok,why:why};}
+  var compartido=(ly==='A'||ly==='B'||ly==='C'||ly==='D');
+  var cont=(ly==='C'||ly==='D'||ly==='F');
+  var vm=(ly==='E'||ly==='F');
+  var r5=false,r6=false,r7=false,w5='',w6='',w7='';
+  if(ex===4&&!cont)na='Esta capa no tiene motor de contenedores: la falla del motor no aplica.';
+  if(ex===5&&!vm)na='Esta capa no tiene hipervisor: la falla del hipervisor no aplica.';
+  if(!na){
+    if(ex===1){w5='La falla de la aplicación da el proceso de la tienda, nada más.';w6=w5;w7=w5;}
+    if(ex===2){
+      if(ly==='A'){r5=true;r6=true;w5='El setuid ejecuta el tar del atacante como root.';w6='Es root del único núcleo que hay: es root del servidor.';}
+      else if(ly==='B'){w5='El perfil de AppArmor no deja ejecutar el programa setuid ni el tar falso, aunque fuera root.';}
+      else if(ly==='C'){r5=true;w5='Dentro del contenedor el setuid funciona: es root del contenedor.';w6='Root del contenedor no es root del anfitrión: sus capacidades y espacios de nombres lo separan.';}
+      else if(ly==='D'||ly==='F'){w5='NoNewPrivileges y el sistema de archivos con nosuid anulan el setuid: el proceso no gana privilegios.';}
+      else if(ly==='E'){r5=true;w5='En la máquina virtual el setuid funciona: es root de la máquina virtual.';w6='El hipervisor sigue intacto: root del huésped no es root del anfitrión.';}
+    }
+    if(ex===3){
+      var bloq=sc&&TIENE_FILTRO[ly];
+      if(bloq){w5='El filtro seccomp niega la llamada al sistema que dispara la falla: el núcleo nunca la ve.';}
+      else if(compartido){r5=true;r6=true;w5='La falla corrompe el núcleo, que es el mismo del anfitrión: el atacante es root de todo el servidor.';w6=w5;}
+      else{r5=true;w5='La falla es del núcleo de la máquina virtual: es root dentro de ella.';w6='El núcleo del anfitrión es otro: la falla no lo toca.';}
+    }
+    if(ex===4){
+      if(ly==='C'){r5=true;r6=true;w5='Es root dentro del contenedor, requisito del exploit.';w6='Sobrescribe el binario del motor en el anfitrión y consigue root allí.';}
+      else if(ly==='D'){w5='El exploit necesita ser root dentro del contenedor, y este corre sin root.';}
+      else if(ly==='F'){w5='El contenedor corre sin root: el exploit no tiene el requisito.';}
+    }
+    if(ex===5){
+      if(ly==='E'){r5=true;r6=true;r7=true;w5='Se parte de root del huésped (requisito de estos exploits).';w6='La falla del hipervisor da acceso al anfitrión.';w7='Desde el hipervisor se alcanzan las demás máquinas virtuales.';}
+      else if(ly==='F'){w5='Sin root dentro del contenedor no se llega a los dispositivos virtuales vulnerables.';}
+    }
+  }
+  var base=ex>=1&&!na;
+  s('r1',base,base?'La falla de la aplicación da el control del proceso de la tienda: es la premisa del laboratorio.':'No aplica.');
+  var r2=base&&(r6||ly==='A'),r3=r2;
+  s('r2',r2,!base?'No aplica.':r6?'Con root en el servidor se leen todos los archivos.':ly==='A'?'En un proceso común se lee lo que los permisos dejen: un archivo con permisos flojos de otro servicio basta.':ly==='B'?'El perfil solo permite las rutas de la tienda.':compartido?'Los espacios de nombres de montaje esconden los archivos de otros servicios.':'Los otros servicios viven en otras máquinas virtuales.');
+  s('r3',r3,!base?'No aplica.':r6?'Con root en el servidor se ven y se detienen todos los procesos.':ly==='A'?'Un proceso común ve los procesos de otros usuarios con ps.':ly==='B'?'Seccomp y el perfil niegan ptrace y kill sobre procesos ajenos.':compartido?'El espacio de nombres de procesos solo muestra los del contenedor.':'Los otros servicios viven en otras máquinas virtuales.');
+  s('r4',base&&!seg,!base?'No aplica.':seg?'La segmentación de red impide que la tienda llegue a la red interna (capítulo 9).':'Ninguna de estas capas filtra la red: si el cortafuegos lo permite, el atacante llega (aislar no es segmentar).');
+  s('r5',base&&r5,!base?'No aplica.':(r5?w5:(w5||'El atacante se queda con la cuenta del servicio.')));
+  s('r6',base&&r6,!base?'No aplica.':(r6?w6:(w6||'No consigue root en el servidor.')));
+  s('r7',base&&r7,!base?'No aplica.':(r7?w7:'Las otras máquinas virtuales no se alcanzan sin una falla del hipervisor.'));
+  return{r:R,na:na};
+}
+function cuenta(m){var n=0;RN.forEach(function(x){if(m.r[x[0]].ok)n++;});return n;}
+function el(tag,a,txt,par){var e=document.createElementNS(NS,tag);for(var k in a)e.setAttribute(k,a[k]);if(txt!=null)e.textContent=txt;if(par)par.appendChild(e);return e;}
+function pinta(){
+  var ly=$('ly').value,ex=+$('ex').value,seg=$('seg').checked,sc=$('sc').checked;
+  var m=modelo(ly,ex,seg,sc),R=m.r;
+  var svg=$('svg');svg.replaceChildren();
+  var na=!!m.na;
+  function caja(x,y,w,h,k,t1,t2,zona){
+    var hit=!na&&R[k]&&R[k].ok;
+    el('rect',{x:x,y:y,width:w,height:h,rx:9,'class':P+'-r'+(zona?' zona':'')+(hit?' hit':'')+(na?' na':'')},null,svg);
+    el('text',{x:x+10,y:y+19,'class':P+'-t'},t1,svg);
+    if(t2)el('text',{x:x+10,y:y+34,'class':P+'-s'},t2,svg);
+  }
+  var vmL=(ly==='E'||ly==='F');
+  caja(10,10,560,250,'r6',vmL?'Anfitrión: hipervisor y equipo físico':(ly==='C'||ly==='D'?'Anfitrión: el servidor y su núcleo':'Servidor y su núcleo'),'root aquí es root de todo lo que corre en este equipo',true);
+  caja(30,56,180,100,'r3','Otros servicios','sus archivos y procesos');
+  caja(230,56,320,190,'r5',CAPAS[ly],ly==='A'||ly==='B'?'el proceso corre en el servidor':'su propio entorno de ejecución',true);
+  caja(246,100,138,60,'r5','Root del entorno','uid 0 dentro');
+  caja(396,100,144,60,'r1','La tienda','proceso, datos y config.');
+  caja(590,10,160,120,'r7','Otras máquinas virtuales','vecinas en el mismo equipo');
+  caja(10,272,560,50,'r4','Red interna','base de datos y servicio de metadatos');
+  /* lista */
+  var ul=$('lista');ul.replaceChildren();
+  RN.forEach(function(x){
+    var r=R[x[0]],li=document.createElement('li'),b=document.createElement('b'),sm=document.createElement('small');
+    var ok=!na&&r.ok;
+    if(ok)li.className='hit';
+    b.textContent=(na?'—':ok?'ALCANZA':'bloqueado');
+    var sp=document.createElement('span');sp.textContent=x[1];
+    sm.textContent=na?'':r.why;
+    li.appendChild(b);li.appendChild(sp);if(sm.textContent)li.appendChild(sm);ul.appendChild(li);
+  });
+  var txt;
+  if(na)txt=m.na+' Elige otra combinación.';
+  else{
+    var n=cuenta(m),alc;
+    if(R.r7.ok)alc='el hipervisor y las demás máquinas virtuales';
+    else if(R.r6.ok)alc='todo el servidor';
+    else if(R.r5.ok)alc='el entorno de la tienda con privilegios de root';
+    else if(R.r2.ok||R.r3.ok)alc='el proceso y los archivos y procesos vecinos';
+    else alc='solo el proceso de la tienda';
+    txt='Capa '+ly+' con el exploit '+ex+': el atacante alcanza '+alc+' ('+n+' de 7 recursos).';
+    if(ex===3&&sc&&!TIENE_FILTRO[ly])txt+=' Esta capa no tiene filtro seccomp: la casilla no la protege.';
+    if(ex===3&&!sc&&(ly==='B'||ly==='C'||ly==='D'||ly==='F'))txt+=' Prueba la casilla del filtro seccomp.';
+  }
+  var o=$('out');o.replaceChildren();var sp2=document.createElement('span');sp2.textContent=txt;o.appendChild(sp2);
+  matriz(ly,ex,seg,sc);
+}
+function matriz(ly0,ex0,seg,sc){
+  var t=$('mt');t.replaceChildren();
+  var h=document.createElement('tr'),th=document.createElement('th');th.textContent='Capa \\ exploit';h.appendChild(th);
+  for(var e=1;e<=5;e++){var c=document.createElement('th');c.textContent=e+' · '+EXN[e];h.appendChild(c);}
+  t.appendChild(h);
+  ORD.forEach(function(ly){
+    var tr=document.createElement('tr'),l=document.createElement('td');l.className='l';l.textContent=ly+' · '+CAPAS[ly];tr.appendChild(l);
+    for(var e=1;e<=5;e++){
+      var m=modelo(ly,e,seg,sc),td=document.createElement('td');
+      if(m.na){td.className='na';td.textContent='—';}
+      else{var n=cuenta(m);td.textContent=n+'/7';td.className=n>=6?'c2':n>=4?'c1':'c0';}
+      if(ly===ly0&&e===ex0)td.className+=' sel';
+      tr.appendChild(td);
+    }
+    t.appendChild(tr);
+  });
+}
+['ly','ex','seg','sc'].forEach(function(k){$(k).addEventListener('change',pinta);});
+$('mx').addEventListener('click',function(){var w=$('mxw'),b=$('mx');w.hidden=!w.hidden;b.setAttribute('aria-pressed',String(!w.hidden));b.textContent=w.hidden?'Mostrar la matriz de las 30 combinaciones':'Ocultar la matriz';});
+pinta();
+})();
+</script>
+</body>
+</html>

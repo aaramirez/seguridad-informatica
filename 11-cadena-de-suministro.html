@@ -1,0 +1,744 @@
+<!doctype html>
+<html lang="es">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-KX76XF8R');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cadena de suministro · Seguridad informática · Seguridad informática</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Vulnerabilidades, ataques y defensas en el software, la web, las redes y los sistemas: modelo de amenazas, errores de memoria y su explotación, inyección, autenticación, privilegios, cadena de suministro, *fuzzing* y respuesta a incidentes.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400;1,8..60,600&display=swap">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KX76XF8R"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<div class="wrap" data-page="cadena-de-suministro">
+<header class="topbar"><a class="brand" href="index.html">Seguridad <b>informática</b></a><span class="eyebrow">Curso visual e interactivo · Computación</span><a class="al-sitio" href="https://aaramirez.github.io/">← Todos los cursos</a></header>
+<div class="layout">
+<nav class="toc" id="toc" aria-label="Ruta de aprendizaje"></nav>
+<main>
+<header class="page-head"><span class="num">CAPÍTULO 11 DE 14</span><h1>Ataques a la cadena de suministro</h1><p class="lede">El equipo de la tienda revisó su código línea por línea y no encontró nada raro. Pero la tienda no es solo su código: son quince paquetes de terceros, un compilador, un servidor de integración continua (*continuous integration*, que compila y prueba cada cambio) y la imagen en la que corre, y el atacante puede entrar por cualquiera de ellos sin tocar una sola línea tuya. Este capítulo recorre los cinco ataques que cambiaron la forma de pensar la confianza en el software (Thompson, los paquetes con nombre falso, event-stream, xz y SolarWinds), los reproduce en un registro simulado y termina en la única defensa que los cubre a todos: poder verificar.</p></header>
+<p class="aviso-curado" role="note">El material de Computación está en proceso de curado: puede tener errores.</p>
+<section><h2>Confiar en la confianza: la lección de Ken Thompson (1984)</h2><div class="prose"><p>Hasta ahora el atacante de este curso ha entrado por una falla de la tienda: un búfer, una consulta, un permiso. En este capítulo no hay falla en la tienda. Lo que falla es algo en lo que la tienda <b>confía</b>: el código que no escribió el equipo, las herramientas que lo construyen y los registros de donde se descarga. Una <b>cadena de suministro de software</b> (<i>software supply chain</i>) es todo lo que interviene entre que alguien escribe una línea y esa línea corre en producción: dependencias, compilador, servidor de integración, firma, distribución. Un <b>ataque a la cadena de suministro</b> (<i>supply chain attack</i>) compromete un eslabón de esa cadena para llegar a quien está al final de ella.</p></div><div class="analogia"><b>Imagínalo así</b><p>Imagina que compras una caja de galletas sellada en el supermercado. Revisaste el sello, la fecha y la marca. Nadie revisó que el operario de la fábrica no abriera la masa antes de hornearla. La seguridad de tu cocina no depende solo de ti: depende de cada par de manos por las que pasó lo que comes. Con el software es igual, solo que las manos son miles y casi nunca se ven.</p></div><div class="prose"><p>La idea más antigua y más inquietante la dio <b>Ken Thompson</b>, coautor de Unix, al recibir el Premio Turing. Su conferencia, «Reflections on Trusting Trust», se publicó en <i>Communications of the ACM</i>, volumen 27, número 8, en agosto de 1984 (páginas 761 a 763). La construyó en tres etapas.</p><p><b>Etapa I: un programa que se reproduce.</b> Un <i>quine</i> es un programa cuya salida es exactamente su propio código fuente. Se puede escribir en cualquier lenguaje y Thompson lo usa solo como ingrediente: un programa puede contener su propia descripción.</p><p><b>Etapa II: un compilador que aprende.</b> El compilador de C está escrito en C. Para que entienda la secuencia <code>\v</code> (el tabulador vertical) no hace falta explicárselo con un código fuente especial: se le agrega la regla una vez, se compila con el binario viejo y, desde ese momento, el binario nuevo «ya sabe» qué es <code>\v</code> y el código fuente ya no necesita decirlo. El conocimiento vive en el binario. Es lo que Thompson llama «enseñar» al compilador.</p><p><b>Etapa III: el caballo de Troya.</b> Si el compilador puede aprender una regla que no está en su fuente, también puede aprender una trampa. Thompson describe dos trampas:</p><ol class="steps"><li><span>Cuando el compilador reconoce que está compilando el programa <code>login</code> (el que pide la contraseña en Unix), inserta en él una condición extra: además de la contraseña correcta, acepta una clave secreta del atacante.</span></li><li><span>Cuando el compilador reconoce que está compilando <b>el propio compilador</b>, inserta en el nuevo binario las dos trampas.</span></li></ol><p>Con eso se hace un último paso: se compila una vez con el código fuente trucado, se instala ese binario como el compilador oficial y <b>se borra la trampa del código fuente</b>. A partir de ahí, el compilador limpio compilado con el compilador infectado produce otro infectado, indefinidamente.</p></div><figure class="fig fig-esquema" id="11-diagrama-1"><div class="lienzo"><svg viewBox="0 0 900 430" style="min-width:760px" role="img" aria-label="Ataque de confianza de Ken Thompson. Los dos códigos fuente, el del compilador y el de login, están limpios y revisados. Pero el binario del compilador con que se compilan ya está infectado: al compilar el programa login le añade una clave secreta, y al compilar el código fuente limpio del compilador vuelve a insertar el truco. El nuevo binario del compilador queda infectado y se instala como el oficial. El truco no aparece en ningún código fuente." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="c11a-n" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="c11a-acc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="c11a-warm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="c11a-good" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="c11a-mut" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--line)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">EL TRUCO VIVE EN EL BINARIO, NO EN EL CÓDIGO FUENTE</text>
+<rect x="20" y="50" width="230" height="74" rx="7" class="caja" style="fill:var(--good-soft);stroke:var(--good)"/>
+<text x="135.0" y="84.0" class="t t-b t-s" text-anchor="middle" style="fill:var(--good)">Fuente del compilador</text>
+<text x="135.0" y="98.0" class="t t-s" text-anchor="middle">limpia: la revisó todo el equipo</text>
+<rect x="20" y="190" width="230" height="74" rx="7" class="caja" style="fill:var(--good-soft);stroke:var(--good)"/>
+<text x="135.0" y="224.0" class="t t-b t-s" text-anchor="middle" style="fill:var(--good)">Fuente de login</text>
+<text x="135.0" y="238.0" class="t t-s" text-anchor="middle">limpia: no tiene puerta trasera</text>
+<rect x="340" y="104" width="220" height="110" rx="7" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)"/>
+<text x="450.0" y="149.0" class="t t-b t-s" text-anchor="middle" style="fill:var(--warm)">Binario del compilador</text>
+<text x="450.0" y="163.0" class="t t-s" text-anchor="middle">el que se instaló hace años</text>
+<text x="450.0" y="177.0" class="t t-s" text-anchor="middle">ya trae el truco escondido</text>
+<rect x="660" y="50" width="220" height="74" rx="7" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)"/>
+<text x="770.0" y="84.0" class="t t-b t-s" text-anchor="middle" style="fill:var(--warm)">Nuevo binario del compilador</text>
+<text x="770.0" y="98.0" class="t t-s" text-anchor="middle">sale con el truco otra vez</text>
+<rect x="660" y="190" width="220" height="74" rx="7" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)"/>
+<text x="770.0" y="224.0" class="t t-b t-s" text-anchor="middle" style="fill:var(--warm)">Binario de login</text>
+<text x="770.0" y="238.0" class="t t-s" text-anchor="middle">acepta la clave del atacante</text>
+<line x1="250" y1="87" x2="340" y2="140" style="stroke:var(--muted);stroke-width:1.6;fill:none" marker-end="url(#c11a-n)"/>
+<line x1="250" y1="227" x2="340" y2="180" style="stroke:var(--muted);stroke-width:1.6;fill:none" marker-end="url(#c11a-n)"/>
+<line x1="560" y1="130" x2="660" y2="90" style="stroke:var(--warm);stroke-width:1.6;fill:none" marker-end="url(#c11a-warm)"/>
+<line x1="560" y1="190" x2="660" y2="227" style="stroke:var(--warm);stroke-width:1.6;fill:none" marker-end="url(#c11a-warm)"/>
+<circle cx="300" cy="106" r="10" style="fill:var(--accent-soft);stroke:var(--accent)" stroke-width="1.4"/>
+<text x="300" y="110" class="t t-s t-b" text-anchor="middle">1</text>
+<circle cx="300" cy="202" r="10" style="fill:var(--accent-soft);stroke:var(--accent)" stroke-width="1.4"/>
+<text x="300" y="206" class="t t-s t-b" text-anchor="middle">2</text>
+<circle cx="612" cy="100" r="10" style="fill:var(--warm-soft);stroke:var(--warm)" stroke-width="1.4"/>
+<text x="612" y="104" class="t t-s t-b" text-anchor="middle">3</text>
+<circle cx="612" cy="216" r="10" style="fill:var(--warm-soft);stroke:var(--warm)" stroke-width="1.4"/>
+<text x="612" y="220" class="t t-s t-b" text-anchor="middle">4</text>
+<path d="M770 50 C770 18 450 18 450 100" style="stroke:var(--warm);stroke-width:1.6;fill:none" stroke-dasharray="5 4" marker-end="url(#c11a-warm)"/>
+<circle cx="610" cy="22" r="10" style="fill:var(--warm-soft);stroke:var(--warm)" stroke-width="1.4"/>
+<text x="610" y="26" class="t t-s t-b" text-anchor="middle">5</text>
+<text x="626" y="26" class="t t-xs t-b" text-anchor="start" style="fill:var(--warm)">se instala como el compilador oficial</text>
+<rect x="20" y="300" width="860" height="116" rx="7" class="caja" style="fill:var(--paper);stroke:var(--line)"/>
+<text x="34" y="322" class="t t-s t-b" text-anchor="start">Qué pasa, paso a paso</text>
+<circle cx="40" cy="342" r="10" style="fill:var(--accent-soft);stroke:var(--accent)" stroke-width="1.4"/>
+<text x="40" y="346" class="t t-s t-b" text-anchor="middle">1</text>
+<text x="58" y="346" class="t t-xs" text-anchor="start">Se compila el fuente del compilador con el binario que ya se tiene.</text>
+<circle cx="40" cy="364" r="10" style="fill:var(--accent-soft);stroke:var(--accent)" stroke-width="1.4"/>
+<text x="40" y="368" class="t t-s t-b" text-anchor="middle">2</text>
+<text x="58" y="368" class="t t-xs" text-anchor="start">Lo mismo con login: se compila con ese binario, que reconoce el patrón.</text>
+<circle cx="40" cy="386" r="10" style="fill:var(--warm-soft);stroke:var(--warm)" stroke-width="1.4"/>
+<text x="40" y="390" class="t t-s t-b" text-anchor="middle">3</text>
+<text x="58" y="390" class="t t-xs" text-anchor="start">Con el fuente del compilador, el binario infectado reinserta el truco.</text>
+<circle cx="40" cy="408" r="10" style="fill:var(--warm-soft);stroke:var(--warm)" stroke-width="1.4"/>
+<text x="40" y="412" class="t t-s t-b" text-anchor="middle">4</text>
+<text x="58" y="412" class="t t-xs" text-anchor="start">Con el fuente de login, inserta la puerta trasera. Ningún fuente la tiene.</text>
+<circle cx="560" cy="342" r="10" style="fill:var(--warm-soft);stroke:var(--warm)" stroke-width="1.4"/>
+<text x="560" y="346" class="t t-s t-b" text-anchor="middle">5</text>
+<text x="578" y="346" class="t t-xs" text-anchor="start">El binario nuevo reemplaza al viejo: el ciclo se sostiene solo.</text>
+<text x="578" y="372" class="t t-xs t-b" text-anchor="start" style="fill:var(--good)">Leer el fuente no sirve: está limpio. La defensa es poder</text>
+<text x="578" y="386" class="t t-xs t-b" text-anchor="start" style="fill:var(--good)">reconstruir el binario por otro camino y compararlo.</text>
+</svg></div><figcaption><b>El compilador de Thompson.</b> Los dos códigos fuente, el del compilador y el de <code>login</code>, están limpios y cualquiera puede leerlos. El binario del compilador con el que se compilan ya trae el truco: al ver el código de <code>login</code> le agrega la puerta trasera, y al ver el código del compilador vuelve a insertar el truco en el binario nuevo. El ciclo se sostiene solo y no deja huella en ningún fuente.</figcaption></figure><div class="prose"><p>La moraleja, en sus palabras: «No puedes confiar en código que no creaste totalmente tú mismo», y ninguna cantidad de verificación a nivel de código fuente te protege de usar código en el que no puedes confiar. Thompson lo demostró con el compilador de C, pero advierte que podría haberlo hecho con cualquier programa que maneja programas (un ensamblador, un cargador) o incluso con el microcódigo de un procesador, donde el error sería casi imposible de detectar.</p><p>Hoy se lee como una advertencia sobre el <i>modelo de amenazas</i> (el <a href="02-modelo-de-amenazas.html">capítulo 2</a>): una frontera de confianza que se había dibujado en «mi código fuente» pasa en realidad por el compilador, el sistema operativo y el hardware. Y existe una respuesta, que veremos al final del capítulo: David A. Wheeler la llamó <b>doble compilación diversa</b> (<i>Diverse Double-Compiling</i>, DDC) en un artículo de 2005 y la desarrolló en su tesis doctoral de 2009. Para romper el ciclo hay que compilar el mismo código fuente con un compilador <b>independiente</b> y comparar el resultado.</p></div></section>
+<section><h2>Paquetes maliciosos: <i>typosquatting</i> y confusión de dependencias</h2><div class="prose"><p>El ataque de Thompson es elegante y casi teórico. Los que ocurren a diario son más baratos: publicar un paquete con un nombre engañoso en un registro abierto y esperar. Un <b>registro de paquetes</b> (<i>package registry</i>) es el servicio donde se publican las bibliotecas que luego instala tu gestor: PyPI para Python, npm para JavaScript, Maven Central para Java. Cualquiera puede registrarse y publicar. Eso es una virtud para la comunidad y una oportunidad para el atacante.</p><p><b>Typosquatting</b> (de <i>typo</i>, error tipográfico, y <i>squatting</i>, ocupar un lugar ajeno) es publicar un paquete con un nombre muy parecido a uno popular y esperar que alguien se equivoque al escribir: <code>requests</code> contra <code>reqeusts</code>. En julio de 2017 un usuario llamado <i>hacktask</i> publicó en npm varios paquetes con nombres casi idénticos a los de bibliotecas conocidas; el 1 de agosto un usuario avisó que el paquete <code>crossenv</code>, parecido a <code>cross-env</code>, enviaba las variables de entorno de quien lo instalaba a un servidor externo. npm retiró unos 40 paquetes y lo explicó en su blog: hasta entonces el <i>typosquatting</i> había sido «mayormente accidental»; esta vez era deliberado y malicioso. Las variables de entorno de una máquina de desarrollo o de integración continua suelen guardar llaves y claves de acceso, precisamente lo que el atacante quería.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Busca en PyPI nombres parecidos a uno popular, sin instalar nada</h3></div><p>Vas a ver cómo se ve el terreno de un <i>typosquatter</i>. El programa solo <b>lee metadatos</b> de la interfaz pública JSON de PyPI: genera variantes de un nombre (una letra de menos, una repetida, dos intercambiadas) y mira cuáles existen. No descarga ni instala ningún paquete. Trabaja en la carpeta <code>seguridad</code>, con un entorno virtual.</p><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>New-Item -ItemType Directory -Force seguridad | Out-Null</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>Set-Location seguridad</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python -m venv .venv</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>.venv\Scripts\Activate.ps1</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>mkdir -p seguridad</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>cd seguridad</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python3 -m venv .venv</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>source .venv/bin/activate</code><button type="button" class="copiar">Copiar</button></div></div></div><p>Guarda este programa como <code>parecidos.py</code>:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">import json</span>
+<span class="ln">import sys</span>
+<span class="ln">import urllib.error</span>
+<span class="ln">import urllib.request</span>
+<span class="ln"></span>
+<span class="ln">nombre = sys.argv[1] if len(sys.argv) &gt; 1 else "requests"</span>
+<span class="ln"></span>
+<span class="ln"></span>
+<span class="ln">def variantes(n):</span>
+<span class="ln">    v = set()</span>
+<span class="ln">    for i in range(len(n)):</span>
+<span class="ln">        v.add(n[:i] + n[i + 1:])                       # una letra de menos</span>
+<span class="ln">        v.add(n[:i] + n[i] + n[i:])                    # una letra repetida</span>
+<span class="ln">        if i + 1 &lt; len(n):</span>
+<span class="ln">            v.add(n[:i] + n[i + 1] + n[i] + n[i + 2:])  # dos letras intercambiadas</span>
+<span class="ln">    v.discard(n)</span>
+<span class="ln">    return sorted(x for x in v if len(x) &gt; 2)</span>
+<span class="ln"></span>
+<span class="ln"></span>
+<span class="ln">def consultar(n):</span>
+<span class="ln">    try:</span>
+<span class="ln">        with urllib.request.urlopen(f"https://pypi.org/pypi/{n}/json", timeout=10) as r:</span>
+<span class="ln">            return json.load(r)</span>
+<span class="ln">    except urllib.error.HTTPError:</span>
+<span class="ln">        return None</span>
+<span class="ln"></span>
+<span class="ln"></span>
+<span class="ln">base = consultar(nombre)</span>
+<span class="ln">print(f"{nombre}: versión {base['info']['version']}, {len(base['releases'])} versiones publicadas")</span>
+<span class="ln">print("Nombres parecidos que existen en PyPI:")</span>
+<span class="ln">hallados = 0</span>
+<span class="ln">for v in variantes(nombre):</span>
+<span class="ln">    d = consultar(v)</span>
+<span class="ln">    if d:</span>
+<span class="ln">        hallados += 1</span>
+<span class="ln">        info = d["info"]</span>
+<span class="ln">        subidas = [f["upload_time"][:10] for fs in d["releases"].values() for f in fs]</span>
+<span class="ln">        print(f"  {v}: versión {info['version']}, primera subida {min(subidas) if subidas else '?'}, «{(info['summary'] or '')[:60]}»")</span>
+<span class="ln">print(f"{hallados} de {len(variantes(nombre))} variantes existen")</span></code></pre><button type="button" class="ver-todo" aria-expanded="false">Ver las 39 líneas</button><button type="button" class="copiar copiar-todo">Copiar</button></div><div class="cmds"><div class="cmd-panel" data-so="win mac linux"><div class="cmd-l"><code>python parecidos.py numpy</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python parecidos.py requests</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python parecidos.py django</code><button type="button" class="copiar">Copiar</button></div></div></div><p><b>Qué observar:</b> al escribir esto (diciembre de 2026), <code>numpy</code> tenía 2 variantes existentes de 14 (<code>nupy</code> y <code>umpy</code>, que son proyectos distintos y sin relación), <code>django</code> tenía 1 de 17 y <code>requests</code> ninguna de 23. Los registros bloquean muchos nombres demasiado parecidos a los populares y retiran los maliciosos, así que el panorama cambia con el tiempo y tus resultados pueden diferir. Mira la fecha de la primera subida y el resumen de cada variante: un nombre parecido, con pocas versiones y una descripción vacía o copiada, es la señal. Y fíjate en lo difícil que es <b>decidir</b> por el nombre: nada del registro dice cuál de los dos es «el bueno».</p></div><div class="prose"><p>La segunda familia es más sutil, porque el atacante no necesita que nadie se equivoque. En <b>febrero de 2021</b> el investigador <b>Alex Birsan</b> publicó los resultados de una prueba contra decenas de empresas grandes y la llamó <b>confusión de dependencias</b> (<i>dependency confusion</i>). La idea es esta. Muchas empresas tienen paquetes <b>internos</b>, que viven en un registro privado: la tienda tiene <code>tienda-pagos-interno</code>, versión 1.4.2, en <code>registro.tienda.ejemplo.com</code>. Los nombres de esos paquetes se filtran fácilmente (archivos de configuración públicos, mensajes de error, repositorios abiertos). Si el gestor de paquetes consulta <b>tanto el registro privado como el público</b> y se queda con la versión más alta, al atacante le basta publicar en el público un paquete con <b>el mismo nombre y un número de versión altísimo</b>: <code>tienda-pagos-interno</code> 99.0.0.</p></div><figure class="fig fig-flujo" id="11-diagrama-2"><div class="lienzo"><svg viewBox="0 0 900 560" style="min-width:800px" role="img" aria-label="Confusión de dependencias contra la tienda. El atacante publica tienda-pagos-interno 99.0.0 en el registro público. El gestor de paquetes de la máquina de integración continua tiene configurados dos registros, el privado registro.tienda.ejemplo.com con la versión 1.4.2 y el público con la 99.0.0. Consulta los dos, elige la versión más alta, que es la del atacante, la descarga del público y ejecuta su script de instalación, que envía las variables de entorno al servidor del atacante." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="c11b-n" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="c11b-acc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="c11b-warm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="c11b-good" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="c11b-mut" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--line)"/></marker></defs>
+<rect x="20" y="40" width="160" height="50" rx="7" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)"/>
+<text x="100.0" y="62.0" class="t t-b t-s" text-anchor="middle" style="fill:var(--warm)">Atacante</text>
+<text x="100.0" y="76.0" class="t t-s" text-anchor="middle">cuenta en el público</text>
+<line x1="100" y1="90" x2="100" y2="540" style="stroke:var(--line);stroke-width:1.4" stroke-dasharray="4 4"/>
+<rect x="210" y="40" width="160" height="50" rx="7" class="caja"/>
+<text x="290.0" y="62.0" class="t t-b t-s" text-anchor="middle">Registro público</text>
+<text x="290.0" y="76.0" class="t t-s" text-anchor="middle">PyPI o npm</text>
+<line x1="290" y1="90" x2="290" y2="540" style="stroke:var(--line);stroke-width:1.4" stroke-dasharray="4 4"/>
+<rect x="440" y="40" width="160" height="50" rx="7" class="caja" style="fill:var(--accent-soft);stroke:var(--accent)"/>
+<text x="520.0" y="62.0" class="t t-b t-s" text-anchor="middle" style="fill:var(--accent)">Gestor de paquetes</text>
+<text x="520.0" y="76.0" class="t t-s" text-anchor="middle">pip o npm, en el CI</text>
+<line x1="520" y1="90" x2="520" y2="540" style="stroke:var(--line);stroke-width:1.4" stroke-dasharray="4 4"/>
+<rect x="700" y="40" width="160" height="50" rx="7" class="caja"/>
+<text x="780.0" y="62.0" class="t t-b t-s" text-anchor="middle">Registro privado</text>
+<text x="780.0" y="76.0" class="t t-s" text-anchor="middle">registro.tienda.ejemplo.com</text>
+<line x1="780" y1="90" x2="780" y2="540" style="stroke:var(--line);stroke-width:1.4" stroke-dasharray="4 4"/>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">EL GESTOR ELIGE LA VERSIÓN MÁS ALTA, VENGA DE DONDE VENGA</text>
+<line x1="100" y1="130" x2="290" y2="130" style="stroke:var(--warm);stroke-width:1.6;fill:none" marker-end="url(#c11b-warm)"/>
+<circle cx="122" cy="130" r="10" style="fill:var(--warm-soft);stroke:var(--warm)" stroke-width="1.4"/>
+<text x="122" y="134" class="t t-s t-b" text-anchor="middle">1</text>
+<text x="144" y="122" class="t t-xs" text-anchor="start">publica 99.0.0</text>
+<text x="144" y="146" class="t t-xs t-m" text-anchor="start">(el nombre salió de un archivo público)</text>
+<line x1="520" y1="215" x2="780" y2="215" style="stroke:var(--accent);stroke-width:1.6;fill:none" marker-end="url(#c11b-acc)"/>
+<circle cx="542" cy="215" r="10" style="fill:var(--accent-soft);stroke:var(--accent)" stroke-width="1.4"/>
+<text x="542" y="219" class="t t-s t-b" text-anchor="middle">2</text>
+<text x="564" y="207" class="t t-xs" text-anchor="start">pide las versiones</text>
+<line x1="780" y1="250" x2="520" y2="250" style="stroke:var(--muted);stroke-width:1.6;fill:none" stroke-dasharray="5 4" marker-end="url(#c11b-n)"/>
+<text x="564" y="242" class="t t-xs t-b" text-anchor="start">responde: 1.4.2</text>
+<line x1="520" y1="295" x2="290" y2="295" style="stroke:var(--accent);stroke-width:1.6;fill:none" marker-end="url(#c11b-acc)"/>
+<circle cx="312" cy="295" r="10" style="fill:var(--accent-soft);stroke:var(--accent)" stroke-width="1.4"/>
+<text x="312" y="299" class="t t-s t-b" text-anchor="middle">3</text>
+<text x="334" y="287" class="t t-xs" text-anchor="start">pide las versiones</text>
+<line x1="290" y1="330" x2="520" y2="330" style="stroke:var(--warm);stroke-width:1.6;fill:none" stroke-dasharray="5 4" marker-end="url(#c11b-warm)"/>
+<text x="334" y="322" class="t t-xs t-b" text-anchor="start" style="fill:var(--warm)">responde: 99.0.0</text>
+<rect x="410" y="360" width="220" height="42" rx="7" class="caja" style="fill:var(--accent-soft);stroke:var(--accent)"/>
+<text x="520.0" y="378.0" class="t t-b t-s" text-anchor="middle" style="fill:var(--accent)">Compara: 99.0.0 &gt; 1.4.2</text>
+<text x="520.0" y="392.0" class="t t-s" text-anchor="middle">el requisito dice «&gt;= 1.4»</text>
+<circle cx="395" cy="381" r="10" style="fill:var(--accent-soft);stroke:var(--accent)" stroke-width="1.4"/>
+<text x="395" y="385" class="t t-s t-b" text-anchor="middle">4</text>
+<line x1="520" y1="435" x2="290" y2="435" style="stroke:var(--warm);stroke-width:1.6;fill:none" marker-end="url(#c11b-warm)"/>
+<circle cx="312" cy="435" r="10" style="fill:var(--warm-soft);stroke:var(--warm)" stroke-width="1.4"/>
+<text x="312" y="439" class="t t-s t-b" text-anchor="middle">5</text>
+<text x="334" y="427" class="t t-xs" text-anchor="start">descarga 99.0.0</text>
+<rect x="410" y="455" width="220" height="54" rx="7" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)"/>
+<text x="520.0" y="472.0" class="t t-b t-s" text-anchor="middle" style="fill:var(--warm)">Se ejecuta el script de instalación</text>
+<text x="520.0" y="486.0" class="t t-s" text-anchor="middle">lee variables de entorno y llaves</text>
+<text x="520.0" y="500.0" class="t t-s" text-anchor="middle">y las manda al atacante</text>
+<circle cx="395" cy="482" r="10" style="fill:var(--warm-soft);stroke:var(--warm)" stroke-width="1.4"/>
+<text x="395" y="486" class="t t-s t-b" text-anchor="middle">6</text>
+<line x1="408" y1="482" x2="110" y2="482" style="stroke:var(--warm);stroke-width:1.6;fill:none" stroke-dasharray="5 4" marker-end="url(#c11b-warm)"/>
+<text x="120" y="474" class="t t-xs t-b" text-anchor="start" style="fill:var(--warm)">recibe los secretos del CI</text>
+<text x="20" y="540" class="t t-xs t-m" text-anchor="start">El registro privado nunca fue atacado: el error es de configuración y de nombres sin dueño en el público.</text>
+</svg></div><figcaption><b>Confusión de dependencias contra la tienda.</b> (1) El atacante publica <code>tienda-pagos-interno</code> 99.0.0 en el registro público. Más tarde, el gestor de paquetes del servidor de integración (2) pregunta por las versiones al registro privado, que responde 1.4.2, y (3) al público, que responde 99.0.0. (4) Con el requisito <code>&gt;=1.4</code> gana la más alta. (5) Descarga la 99.0.0 y (6) ejecuta su script de instalación, que lee las variables de entorno y las manda al atacante. El registro privado nunca fue atacado.</figcaption></figure><div class="prose"><p>No es un riesgo teórico. En la Navidad de 2022, el equipo de PyTorch informó que, entre el 25 y el 30 de diciembre, quien instaló la versión nocturna de PyTorch para Linux con <code>pip</code> recibió un paquete llamado <code>torchtriton</code> del registro público en lugar del que el proyecto publicaba en su propio índice, porque «el índice de PyPI tiene precedencia». El programa malicioso leía variables de entorno, <code>/etc/passwd</code>, archivos de <code>$HOME</code> y las llaves de <code>$HOME/.ssh</code>, y los enviaba por consultas <b>DNS</b> (<i>Domain Name System</i>, sistema de nombres de dominio) cifradas a un dominio del atacante. Es exactamente el diagrama anterior.</p><p>Esto se puede cerrar de tres maneras, y las tres están en el primer laboratorio:</p><ul><li><b>Un solo punto de entrada.</b> El gestor habla únicamente con el registro privado, que a su vez hace de espejo del público y le da prioridad a los nombres internos. La documentación de <code>uv</code>, un gestor de Python, usa por omisión esta lógica (<code>first-index</code>: se detiene en el primer registro donde existe el nombre) y advierte que la otra estrategia, la que busca en todos, «es lo más parecido al comportamiento de <code>pip</code>» y expone a este ataque. La propia documentación de <code>pip</code> advierte que usar <code>--extra-index-url</code> con paquetes privados es inseguro por esta razón.</li><li><b>Reservar el nombre</b> en el registro público, o usar un <b>ámbito</b> (<i>scope</i>) propio, como <code>@tienda/pagos-interno</code> en npm, que solo su dueño puede publicar.</li><li><b>Fijar versiones y huellas.</b> Con <code>==1.4.2</code> el atacante ya no gana con un número alto, y con <code>--require-hashes</code> el archivo debe coincidir con una huella (<i>hash</i>) SHA-256 (<i>Secure Hash Algorithm</i> de 256 bits, una función de resumen) que tú fijaste, así que un paquete falso no se instala aunque iguale la versión.</li></ul></div><div class="lab" id="11-lab-1"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Confusión de dependencias: publica un paquete con el nombre de uno interno en un registro simulado y mira cuál instala el gestor de la tienda</h3></div><p class="hint">El gestor de paquetes de la tienda consulta un registro privado, donde está <code>tienda-pagos-interno</code> 1.4.2, y un registro público, donde el atacante publica una versión con el mismo nombre. Cambia el requisito (<code>&gt;=1.4</code>, <code>~=1.4.2</code>, <code>==1.4.2</code>, o con huella), la versión del atacante y la configuración de registros, y pulsa «Paso» para ver cómo decide. Con la configuración de partida, el requisito <code>&gt;=1.4</code> y la versión 99.0.0, el gestor instala la del atacante. Prueba después <code>==1.4.2</code>: el atacante ya no gana con un número alto, pero puede igualar la versión, y entonces solo la huella desempata. Cambia por último a «un solo registro» y a «nombre reservado» y mira por qué esas defensas cierran el ataque de raíz.</p><style>
+[id="11-lab-1"] .c11l1-caja{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+[id="11-lab-1"] svg.c11l1-svg{display:block;width:100%;min-width:620px;height:auto;font-family:var(--f-display)}
+[id="11-lab-1"] .c11l1-t{fill:var(--ink);font-size:12px}
+[id="11-lab-1"] .c11l1-tb{font-weight:700}
+[id="11-lab-1"] .c11l1-tm{fill:var(--muted);font-size:11px}
+[id="11-lab-1"] .c11l1-tw{fill:var(--warm)}
+[id="11-lab-1"] .c11l1-tg{fill:var(--good)}
+[id="11-lab-1"] .c11l1-mono{font-family:var(--f-mono)}
+[id="11-lab-1"] .c11l1-bx{fill:var(--card);stroke:var(--line);stroke-width:1.3}
+[id="11-lab-1"] .c11l1-bx.acc{fill:var(--accent-soft);stroke:var(--accent)}
+[id="11-lab-1"] .c11l1-bx.warm{fill:var(--warm-soft);stroke:var(--warm)}
+[id="11-lab-1"] .c11l1-bx.good{fill:var(--good-soft);stroke:var(--good)}
+[id="11-lab-1"] .c11l1-bx.off{opacity:.45}
+[id="11-lab-1"] .c11l1-fl{stroke:var(--muted);stroke-width:1.6;fill:none}
+[id="11-lab-1"] .c11l1-fl.warm{stroke:var(--warm);stroke-width:2.6}
+[id="11-lab-1"] .c11l1-fl.good{stroke:var(--good);stroke-width:2.6}
+[id="11-lab-1"] .c11l1-fl.ghost{stroke-dasharray:4 4;opacity:.5}
+[id="11-lab-1"] .c11l1-pasos{list-style:none;margin:0;padding:0;display:grid;gap:4px;font:500 .86rem var(--f-display)}
+[id="11-lab-1"] .c11l1-pasos li{padding:5px 10px;border-radius:6px;background:var(--paper);border-left:4px solid var(--line);color:var(--muted)}
+[id="11-lab-1"] .c11l1-pasos li.on{color:var(--ink);border-left-color:var(--accent)}
+[id="11-lab-1"] .c11l1-pasos li.mal{border-left-color:var(--warm);background:var(--warm-soft);color:var(--ink)}
+[id="11-lab-1"] .c11l1-pasos li.bien{border-left-color:var(--good);background:var(--good-soft);color:var(--ink)}
+</style>
+<div class="opciones">
+  <label>Cómo está configurado el gestor de paquetes de la tienda
+    <select id="c11l1-conf">
+      <option value="dos" selected>Dos registros: el privado y el público (pip con --extra-index-url)</option>
+      <option value="uno">Un solo registro, el privado, que espeja al público y da prioridad a los nombres internos</option>
+      <option value="res">Dos registros, pero el nombre ya está reservado en el público</option>
+    </select>
+  </label>
+  <label>Qué pide el archivo de requisitos de la tienda
+    <select id="c11l1-req">
+      <option value="ge" selected>tienda-pagos-interno&gt;=1.4</option>
+      <option value="comp">tienda-pagos-interno~=1.4.2 (cualquier 1.4.x desde la 1.4.2)</option>
+      <option value="eq">tienda-pagos-interno==1.4.2</option>
+      <option value="hash">tienda-pagos-interno==1.4.2 con huella (--require-hashes)</option>
+    </select>
+  </label>
+  <label>Versión que publica el atacante en el registro público
+    <select id="c11l1-ver">
+      <option value="1.4.3">1.4.3</option>
+      <option value="1.5.0">1.5.0</option>
+      <option value="2.0.0">2.0.0</option>
+      <option value="99.0.0" selected>99.0.0 (la que usó Birsan: un número altísimo)</option>
+      <option value="1.4.2">1.4.2 (igual a la interna)</option>
+    </select>
+  </label>
+</div>
+<div class="btns" role="group" aria-label="Control de la simulación">
+  <button type="button" class="primary" id="c11l1-paso">Paso</button>
+  <button type="button" id="c11l1-todo">Hasta el final</button>
+  <button type="button" id="c11l1-rs">Reiniciar</button>
+</div>
+<div class="c11l1-caja"><svg id="c11l1-svg" class="c11l1-svg" viewBox="0 0 760 270" role="img" aria-label="El gestor de paquetes consulta el registro privado y el registro público y elige una versión de tienda-pagos-interno"></svg></div>
+<ol class="c11l1-pasos" id="c11l1-pasos" aria-label="Pasos de la instalación"></ol>
+<div class="readout texto" id="c11l1-out" aria-live="polite"><span>Pulsa «Paso». Con la configuración de partida, el gestor ve dos versiones y se queda con la más alta, que es la del atacante.</span></div>
+<p class="hint">Es un simulador: no hay registros ni descargas reales. Modela cómo elige pip cuando tiene un índice privado y otro público, y cómo se comportan las defensas más comunes. En npm el problema aparece con nombres sin ámbito (<code>tienda-pagos-interno</code> frente a <code>@tienda/pagos-interno</code>).</p></div><div class="prose"><p>Hay un tercer tipo de nombre falso, <b>el paquete inventado por un asistente de IA</b>: los modelos de lenguaje a veces recomiendan una biblioteca que no existe y un atacante puede registrarla. De eso trata el <a href="13-prompts-seguridad-produccion.html">capítulo 13</a>.</p></div></section>
+<section><h2>Mantenedores comprometidos: event-stream (2018) y la puerta trasera de xz (2024)</h2><div class="prose"><p>Los dos ataques anteriores usan nombres. El siguiente usa <b>personas</b>. Casi todo el software abierto lo mantienen pocas personas, a veces una, sin sueldo. Un <b>mantenedor</b> (<i>maintainer</i>) es quien tiene permiso de publicar versiones nuevas de un proyecto. Si el atacante se convierte en mantenedor, publica con el permiso legítimo y sus versiones llegan firmadas, con el nombre de siempre y a todos los que dependen del proyecto.</p><p><b>event-stream (2018).</b> <code>event-stream</code> era una biblioteca muy usada de npm para manejar flujos de datos. Su autor original, Dominic Tarr, ya no la usaba. Según contó él mismo en la discusión pública del incidente, alguien le escribió diciendo que quería mantenerla y él le dio el acceso. El 9 de septiembre de 2018 el nuevo mantenedor agregó una dependencia nueva, <code>flatmap-stream</code> 0.1.1, y publicó la versión 3.3.6 de <code>event-stream</code>. Ese paquete contenía código ofuscado, cifrado con una clave sacada de la descripción del paquete que lo importaba, y solo se activaba si el proyecto que lo usaba era <b>Copay</b>, una billetera de Bitcoin: robaba las llaves privadas de las cuentas con más de 100 BTC o 1.000 BCH. Según npm, las versiones de Copay afectadas fueron la 5.0.2 a la 5.1.0. El 20 de noviembre de 2018 un usuario abrió el <i>issue</i> número 116 en GitHub con un título que decía «No sé qué decir» y el 26 de noviembre npm retiró el paquete. Pasaron más de dos meses entre la trampa y su descubrimiento.</p><p><b>xz (2024).</b> <code>xz</code> es una herramienta de compresión que está en casi toda distribución de Linux; su biblioteca, <code>liblzma</code>, es también una dependencia de <code>sshd</code>, el servidor <b>SSH</b> (<i>Secure Shell</i>, acceso remoto cifrado), en las distribuciones que le añaden soporte de <code>systemd</code> (como Debian, Ubuntu y Fedora). Su mantenedor era una sola persona, Lasse Collin. La línea de tiempo que reconstruyó el ingeniero Russ Cox muestra cómo se preparó el ataque durante más de dos años:</p><ul><li><b>29 de octubre de 2021.</b> Una cuenta llamada <b>Jia Tan</b> manda un primer parche inocuo a la lista de correo del proyecto, y después muchos más, todos razonables.</li><li><b>Abril a junio de 2022.</b> Otras cuentas (<i>Jigar Kumar</i>, <i>Dennis Ens</i>) escriben a la lista quejándose de que los parches tardan, de que el proyecto está abandonado y de que hace falta otro mantenedor. Collin responde que sus recursos son limitados y que quizá Jia Tan tenga un papel mayor.</li><li><b>2023.</b> Jia Tan publica su primera versión (la 5.4.2, el 18 de marzo) y desde entonces es quien publica los lanzamientos.</li><li><b>24 de febrero de 2024.</b> Se publica la versión 5.6.0. Su <b>tarball</b> (el archivo comprimido de la versión, que es lo que muchos empaquetadores descargan) trae un archivo de construcción, <code>build-to-host.m4</code>, que <b>no está en el repositorio de git</b>. Ese archivo extrae, durante la compilación, código escondido en archivos de prueba que parecen datos corruptos.</li></ul><p>El código modificaba funciones de <code>liblzma</code> y, en máquinas donde sshd la carga, observaba el inicio de las conexiones SSH para ejecutar comandos del atacante sin autenticarse. Lo descubrió el ingeniero <b>Andres Freund</b> por síntomas pequeños: en sus máquinas de pruebas con Debian <i>sid</i> los inicios de sesión SSH gastaban más procesador de lo normal y Valgrind (un programa que vigila los errores de memoria de otro) daba errores. Avisó en privado a Debian el 28 de marzo y el <b>29 de marzo de 2024</b>, a las 8:51 (hora del Pacífico), publicó su mensaje en la lista <i>oss-security</i>: «el repositorio y los tarballs de xz upstream han sido puestos con una puerta trasera». Las versiones afectadas son la <b>5.6.0 y la 5.6.1</b>. La vulnerabilidad recibió el identificador <b>CVE-2024-3094</b> (<i>Common Vulnerabilities and Exposures</i>, el registro público de vulnerabilidades) y un puntaje <b>CVSS</b> 3.1 (<i>Common Vulnerability Scoring System</i>, sistema de puntuación de vulnerabilidades) de <b>10,0</b> (<code>AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H</code>): el mismo máximo que Log4Shell, que calculaste en el <a href="01-que-es-la-seguridad.html">capítulo 1</a>.</p></div><figure class="fig fig-esquema" id="11-diagrama-3"><div class="lienzo"><svg viewBox="0 0 920 530" style="min-width:820px" role="img" aria-label="Dos ataques por el mantenedor, en línea de tiempo, sin escala. Arriba, xz: el 29 de octubre de 2021 Jia Tan envía su primer parche; en 2022 cuentas de apoyo presionan al mantenedor Lasse Collin para que ceda el proyecto; en 2023 publica su primera versión; el 24 de febrero de 2024 publica la 5.6.0 con un archivo de compilación que solo está en el tarball; el 28 y el 29 de marzo de 2024 Andres Freund lo descubre y lo anuncia. Abajo, event-stream: el 9 de septiembre de 2018 un nuevo mantenedor agrega flatmap-stream en la versión 3.3.6; el 20 de noviembre de 2018 se abre el issue 116; el 26 de noviembre npm retira los paquetes." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="c11c-n" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="c11c-acc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="c11c-warm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="c11c-good" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="c11c-mut" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--line)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">EL ATACANTE NO ROMPIÓ NADA: PIDIÓ LAS LLAVES Y SE LAS DIERON</text>
+<text x="20" y="56" class="t t-b" text-anchor="start">xz (2021 a 2024)</text>
+<line x1="40" y1="150" x2="880" y2="150" style="stroke:var(--muted);stroke-width:2"/>
+<circle cx="80" cy="150" r="7" style="fill:var(--card);stroke:var(--muted)" stroke-width="2"/>
+<text x="80" y="126" class="t t-xs t-b" text-anchor="middle">2021-10-29</text>
+<text x="80" y="88" class="t t-xs" text-anchor="middle">Jia Tan envía su</text>
+<text x="80" y="100" class="t t-xs" text-anchor="middle">primer parche</text>
+<circle cx="235" cy="150" r="7" style="fill:var(--card);stroke:var(--muted)" stroke-width="2"/>
+<text x="235" y="176" class="t t-xs t-b" text-anchor="middle">2022</text>
+<text x="235" y="192" class="t t-xs" text-anchor="middle">cuentas de apoyo</text>
+<text x="235" y="204" class="t t-xs" text-anchor="middle">presionan a Collin</text>
+<text x="235" y="216" class="t t-xs" text-anchor="middle">para que ceda</text>
+<circle cx="390" cy="150" r="7" style="fill:var(--card);stroke:var(--muted)" stroke-width="2"/>
+<text x="390" y="126" class="t t-xs t-b" text-anchor="middle">2023-03-18</text>
+<text x="390" y="76" class="t t-xs" text-anchor="middle">Jia Tan publica</text>
+<text x="390" y="88" class="t t-xs" text-anchor="middle">su primera</text>
+<text x="390" y="100" class="t t-xs" text-anchor="middle">versión (5.4.2)</text>
+<circle cx="555" cy="150" r="7" style="fill:var(--warm-soft);stroke:var(--warm)" stroke-width="2"/>
+<text x="555" y="176" class="t t-xs t-b" text-anchor="middle" style="fill:var(--warm)">2024-02-24</text>
+<text x="555" y="192" class="t t-xs" text-anchor="middle">versión 5.6.0: el truco</text>
+<text x="555" y="204" class="t t-xs" text-anchor="middle">está solo en el tarball,</text>
+<text x="555" y="216" class="t t-xs" text-anchor="middle">no en git</text>
+<circle cx="720" cy="150" r="7" style="fill:var(--good-soft);stroke:var(--good)" stroke-width="2"/>
+<text x="720" y="126" class="t t-xs t-b" text-anchor="middle" style="fill:var(--good)">2024-03-28</text>
+<text x="720" y="88" class="t t-xs" text-anchor="middle">Freund lo descubre</text>
+<text x="720" y="100" class="t t-xs" text-anchor="middle">y avisa en privado</text>
+<circle cx="850" cy="150" r="7" style="fill:var(--good-soft);stroke:var(--good)" stroke-width="2"/>
+<text x="850" y="176" class="t t-xs t-b" text-anchor="middle" style="fill:var(--good)">2024-03-29</text>
+<text x="850" y="192" class="t t-xs" text-anchor="middle">aviso público,</text>
+<text x="850" y="204" class="t t-xs" text-anchor="middle">CVE-2024-3094</text>
+<text x="20" y="310" class="t t-b" text-anchor="start">event-stream (2018)</text>
+<line x1="40" y1="420" x2="880" y2="420" style="stroke:var(--muted);stroke-width:2"/>
+<circle cx="150" cy="420" r="7" style="fill:var(--warm-soft);stroke:var(--warm)" stroke-width="2"/>
+<text x="150" y="396" class="t t-xs t-b" text-anchor="middle" style="fill:var(--warm)">2018-09-09</text>
+<text x="150" y="342" class="t t-xs" text-anchor="middle">el nuevo mantenedor agrega</text>
+<text x="150" y="354" class="t t-xs" text-anchor="middle">flatmap-stream 0.1.1 y publica</text>
+<text x="150" y="366" class="t t-xs" text-anchor="middle">event-stream 3.3.6</text>
+<circle cx="450" cy="420" r="7" style="fill:var(--good-soft);stroke:var(--good)" stroke-width="2"/>
+<text x="450" y="396" class="t t-xs t-b" text-anchor="middle" style="fill:var(--good)">2018-11-20</text>
+<text x="450" y="354" class="t t-xs" text-anchor="middle">un usuario abre el issue 116:</text>
+<text x="450" y="366" class="t t-xs" text-anchor="middle">«no sé qué decir»</text>
+<circle cx="750" cy="420" r="7" style="fill:var(--good-soft);stroke:var(--good)" stroke-width="2"/>
+<text x="750" y="396" class="t t-xs t-b" text-anchor="middle" style="fill:var(--good)">2018-11-26</text>
+<text x="750" y="354" class="t t-xs" text-anchor="middle">npm retira flatmap-stream</text>
+<text x="750" y="366" class="t t-xs" text-anchor="middle">y event-stream 3.3.6</text>
+<text x="300" y="445" class="t t-xs t-b" text-anchor="middle" style="fill:var(--warm)">más de dos meses con la trampa puesta</text>
+<line x1="150" y1="436" x2="450" y2="436" style="stroke:var(--warm);stroke-width:1.2"/>
+<text x="20" y="480" class="t t-xs" text-anchor="start">Lo común: un dependiente confió en el mantenedor, y el mantenedor entregó el acceso a quien se lo pidió con insistencia o con amabilidad.</text>
+<text x="20" y="497" class="t t-xs" text-anchor="start">Lo distinto: xz está en casi toda distribución Linux, y el truco se escondió en archivos de prueba y en el tarball de la versión.</text>
+<text x="20" y="514" class="t t-xs t-m" text-anchor="start">Fuentes: oss-security (Freund, 29-03-2024), línea de tiempo de Russ Cox, blog de npm (27-11-2018).</text>
+</svg></div><figcaption><b>Dos ataques por el mantenedor.</b> Arriba, xz, de la primera contribución de Jia Tan (octubre de 2021) a la versión 5.6.0 (24 de febrero de 2024), con el truco solo en el <i>tarball</i>, hasta el aviso de Freund (28 y 29 de marzo). Abajo, event-stream: la dependencia maliciosa entra el 9 de septiembre de 2018 y se descubre el 20 de noviembre. No están a escala entre sí.</figcaption></figure><div class="prose"><p>Tres lecciones comunes. Primero, <b>la ingeniería social es parte del ataque</b>: no se atacó un servidor, se atacó el cansancio de un voluntario. Segundo, lo que se revisa no siempre es lo que se distribuye: en xz, el truco estaba en el <i>tarball</i> y no en el repositorio, así que quien revisó git no lo vio. Y tercero, la detección fue casi un accidente: un ingeniero curioso con un perfilador. Ninguna herramienta de las que veremos lo habría atrapado sola, y por eso se necesita también una defensa de fondo (la última sección).</p></div></section>
+<section><h2>El sistema de compilación como objetivo: SolarWinds (2020)</h2><div class="prose"><p>El tercer eslabón es el que fabrica el producto. <b>SolarWinds</b> es una empresa de software cuyo producto <b>Orion</b> gestiona y monitorea la infraestructura de redes de muchas organizaciones. El 13 de diciembre de 2020 FireEye (hoy Mandiant) publicó que había descubierto una campaña mundial en la que los atacantes habían entrado a sus víctimas mediante <b>actualizaciones de Orion con una puerta trasera</b>, a la que llamaron <b>SUNBURST</b>. La agencia de ciberseguridad de Estados Unidos (CISA) dijo que estas intrusiones comenzaron al menos en <b>marzo de 2020</b>. FireEye observó que las actualizaciones infectadas, firmadas digitalmente por SolarWinds, se publicaron en su sitio de descargas entre marzo y mayo de 2020. La puerta trasera esperaba hasta dos semanas antes de activarse y se comunicaba con servidores del atacante por HTTP imitando el tráfico normal de Orion, lo que complica detectarla.</p><p>La parte más instructiva se supo después. En enero de 2021 CrowdStrike publicó el análisis de <b>SUNSPOT</b>, un programa que los atacantes habían dejado en el servidor de compilación de SolarWinds. SUNSPOT vigilaba los procesos en busca de <code>MsBuild.exe</code> (la herramienta de Microsoft que compila proyectos .NET), revisaba si lo que se compilaba era Orion y, en ese caso, <b>reemplazaba un archivo de código fuente por otro con SUNBURST justo antes de que lo leyera el compilador</b>, y esperaba a que terminara la compilación para restaurar el archivo original. El repositorio quedaba limpio, la compilación terminaba sin errores y el resultado se firmaba con la firma real de la empresa.</p></div><figure class="fig fig-flujo" id="11-diagrama-4"><div class="lienzo"><svg viewBox="0 0 920 400" style="min-width:820px" role="img" aria-label="Cadena de SolarWinds. El código fuente del producto Orion está limpio en el repositorio. Un implante llamado SUNSPOT vigila el proceso de compilación MsBuild.exe y, mientras compila, cambia un archivo de código fuente por otro con la puerta trasera SUNBURST. El resultado se firma con la firma legítima de la empresa y se publica como actualización. Los clientes la instalan; la puerta trasera espera hasta dos semanas y después se comunica por HTTP imitando el tráfico de Orion con los servidores del atacante." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="c11d-n" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="c11d-acc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="c11d-warm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="c11d-good" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="c11d-mut" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--line)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">LA ACTUALIZACIÓN LLEGÓ FIRMADA PORQUE LA FIRMÓ EL FABRICANTE</text>
+<rect x="20" y="70" width="150" height="80" rx="7" class="caja" style="fill:var(--good-soft);stroke:var(--good)"/>
+<text x="95.0" y="100.0" class="t t-b t-s" text-anchor="middle" style="fill:var(--good)">Repositorio</text>
+<text x="95.0" y="114.0" class="t t-s" text-anchor="middle">código fuente</text>
+<text x="95.0" y="128.0" class="t t-s" text-anchor="middle">limpio, revisado</text>
+<rect x="230" y="60" width="210" height="140" rx="7" class="caja"/>
+<text x="335" y="82" class="t t-b t-s" text-anchor="middle">Servidor de compilación</text>
+<text x="335" y="97" class="t t-xs" text-anchor="middle">compila Orion con MsBuild</text>
+<rect x="246" y="124" width="178" height="56" rx="7" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)"/>
+<text x="335.0" y="142.0" class="t t-b t-s" text-anchor="middle" style="fill:var(--warm)">SUNSPOT</text>
+<text x="335.0" y="156.0" class="t t-s" text-anchor="middle">vigila MsBuild y cambia</text>
+<text x="335.0" y="170.0" class="t t-s" text-anchor="middle">un archivo mientras compila</text>
+<rect x="500" y="70" width="150" height="80" rx="7" class="caja" style="fill:var(--accent-soft);stroke:var(--accent)"/>
+<text x="575.0" y="100.0" class="t t-b t-s" text-anchor="middle" style="fill:var(--accent)">Firma digital</text>
+<text x="575.0" y="114.0" class="t t-s" text-anchor="middle">la del fabricante,</text>
+<text x="575.0" y="128.0" class="t t-s" text-anchor="middle">legítima</text>
+<rect x="710" y="70" width="190" height="80" rx="7" class="caja"/>
+<text x="805.0" y="100.0" class="t t-b t-s" text-anchor="middle">Sitio de actualizaciones</text>
+<text x="805.0" y="114.0" class="t t-s" text-anchor="middle">Orion con SUNBURST</text>
+<text x="805.0" y="128.0" class="t t-s" text-anchor="middle">marzo a mayo de 2020</text>
+<line x1="170" y1="110" x2="230" y2="110" style="stroke:var(--good);stroke-width:1.6;fill:none" marker-end="url(#c11d-good)"/>
+<circle cx="200" cy="96" r="10" style="fill:var(--good-soft);stroke:var(--good)" stroke-width="1.4"/>
+<text x="200" y="100" class="t t-s t-b" text-anchor="middle">1</text>
+<line x1="440" y1="110" x2="500" y2="110" style="stroke:var(--warm);stroke-width:1.6;fill:none" marker-end="url(#c11d-warm)"/>
+<circle cx="470" cy="96" r="10" style="fill:var(--warm-soft);stroke:var(--warm)" stroke-width="1.4"/>
+<text x="470" y="100" class="t t-s t-b" text-anchor="middle">2</text>
+<line x1="650" y1="110" x2="710" y2="110" style="stroke:var(--muted);stroke-width:1.6;fill:none" marker-end="url(#c11d-n)"/>
+<circle cx="680" cy="96" r="10" style="fill:var(--accent-soft);stroke:var(--accent)" stroke-width="1.4"/>
+<text x="680" y="100" class="t t-s t-b" text-anchor="middle">3</text>
+<rect x="710" y="230" width="190" height="70" rx="7" class="caja"/>
+<text x="805.0" y="262.0" class="t t-b t-s" text-anchor="middle">Servidores de los clientes</text>
+<text x="805.0" y="276.0" class="t t-s" text-anchor="middle">instalan el parche de Orion</text>
+<line x1="805" y1="150" x2="805" y2="230" style="stroke:var(--muted);stroke-width:1.6;fill:none" marker-end="url(#c11d-n)"/>
+<circle cx="822" cy="190" r="10" style="fill:var(--accent-soft);stroke:var(--accent)" stroke-width="1.4"/>
+<text x="822" y="194" class="t t-s t-b" text-anchor="middle">4</text>
+<rect x="430" y="230" width="220" height="70" rx="7" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)"/>
+<text x="540.0" y="255.0" class="t t-b t-s" text-anchor="middle" style="fill:var(--warm)">SUNBURST espera</text>
+<text x="540.0" y="269.0" class="t t-s" text-anchor="middle">hasta dos semanas inactivo</text>
+<text x="540.0" y="283.0" class="t t-s" text-anchor="middle">y luego llama por HTTP</text>
+<line x1="710" y1="265" x2="650" y2="265" style="stroke:var(--warm);stroke-width:1.6;fill:none" marker-end="url(#c11d-warm)"/>
+<circle cx="680" cy="250" r="10" style="fill:var(--warm-soft);stroke:var(--warm)" stroke-width="1.4"/>
+<text x="680" y="254" class="t t-s t-b" text-anchor="middle">5</text>
+<rect x="150" y="230" width="210" height="70" rx="7" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)"/>
+<text x="255.0" y="255.0" class="t t-b t-s" text-anchor="middle" style="fill:var(--warm)">Servidores del atacante</text>
+<text x="255.0" y="269.0" class="t t-s" text-anchor="middle">reciben el contacto y eligen</text>
+<text x="255.0" y="283.0" class="t t-s" text-anchor="middle">a qué víctimas seguir</text>
+<line x1="430" y1="265" x2="360" y2="265" style="stroke:var(--warm);stroke-width:1.6;fill:none" stroke-dasharray="5 4" marker-end="url(#c11d-warm)"/>
+<circle cx="395" cy="250" r="10" style="fill:var(--warm-soft);stroke:var(--warm)" stroke-width="1.4"/>
+<text x="395" y="254" class="t t-s t-b" text-anchor="middle">6</text>
+<rect x="20" y="330" width="880" height="56" rx="7" class="caja" style="fill:var(--paper);stroke:var(--line)"/>
+<text x="34" y="352" class="t t-s t-b" text-anchor="start">Por qué no lo detuvo nadie</text>
+<text x="34" y="369" class="t t-xs" text-anchor="start">El código en git estaba limpio, la compilación sí terminaba sin errores y la firma era válida: cada control miraba la cosa equivocada. Lo que habría ayudado:</text>
+<text x="34" y="382" class="t t-xs" text-anchor="start">un entorno de compilación aislado y vigilado, y compilaciones reproducibles que otra máquina pudiera comparar bit a bit.</text>
+</svg></div><figcaption><b>La cadena de SolarWinds.</b> (1) El código del repositorio está limpio. (2) En el servidor de compilación, SUNSPOT vigila <code>MsBuild.exe</code> y cambia un archivo durante la compilación. (3) El resultado se firma con la firma legítima del fabricante y (4) se publica como actualización de Orion. (5) Tras esperar hasta dos semanas, SUNBURST llama a los servidores del atacante (6), que eligen a qué víctimas seguir.</figcaption></figure><div class="prose"><p>Mira qué controles pasó el ataque sin problema: la revisión de código (el código estaba limpio), la compilación (terminaba bien) y la verificación de firma (era válida). Cada control miraba una cosa distinta de la que el atacante manipuló. Para la tienda, la lección es que <b>el servidor de integración continua es tan valioso como producción</b>: tiene permisos para firmar, secretos y acceso a todos los repositorios. Y que la firma digital responde a «¿lo publicó el fabricante?», no a «¿hace lo que dice el código?». CISA publicó la lista de versiones de Orion afectadas, que empezaba en la Orion Platform 2019.4 HF5.</p></div></section>
+<section><h2>Extensiones, imágenes de contenedor y modelos descargados</h2><div class="prose"><p>La misma lógica llega a cualquier cosa que se descarga y se ejecuta con tus permisos.</p><p><b>Extensiones del editor.</b> Una extensión de VS Code corre en un proceso con los mismos permisos que el propio editor, según su documentación: «cualquier acción que VS Code pueda hacer, una extensión también». Puede leer tus archivos, tus llaves y la red. Para reducir el riesgo, el <i>Marketplace</i> escanea cada extensión nueva con varios motores antivirus y marca a los editores verificados, y desde la versión 1.97 el editor te pide confiar en el editor de la extensión. Eso ayuda, no basta: es la misma confianza que con un paquete.</p><p><b>Imágenes de contenedor.</b> Una imagen de contenedor es un paquete de sistema de archivos que alguien armó. Si la tomas de un registro público por su etiqueta (<code>:latest</code>), la etiqueta puede apuntar mañana a otra cosa. Las defensas son las del <a href="https://aaramirez.github.io/devops/04-contenedores.html" target="_blank" rel="noopener">capítulo de contenedores de DevOps</a>: imágenes mínimas, de fuentes que controlas, fijadas por su <b>huella</b> (el <code>sha256:</code> de la imagen y no su nombre). Cómo se aíslan por dentro está en el <a href="10-privilegios-y-aislamiento.html">capítulo 10</a>.</p><p><b>Acciones de integración continua.</b> En marzo de 2025, la acción de GitHub <code>tj-actions/changed-files</code>, muy usada para detectar archivos cambiados, fue alterada: las etiquetas de versión (de <code>v1</code> a <code>v45.0.7</code>) se hicieron apuntar a un <i>commit</i> (un cambio guardado en el historial del repositorio) malicioso que imprimía los secretos del flujo de trabajo en el registro (CVE-2025-30066, CVSS 8,6 en el <b>NVD</b>, <i>National Vulnerability Database</i>, la base de vulnerabilidades del gobierno de EE. UU.). Quien había referenciado la acción por la <b>etiqueta</b> recibió el código nuevo sin cambiar una línea; quien la había fijado por la <b>huella del <i>commit</b></i> no.</p><p><b>Modelos descargados.</b> Un modelo de aprendizaje automático es un archivo, y muchos se guardan en el formato <code>pickle</code> de Python. La documentación de Python avisa que <code>pickle</code> «no es seguro» y que construir datos maliciosos que <b>ejecutan código arbitrario al deserializarlos</b> es posible: cargar un modelo ajeno es ejecutar el código del autor. En febrero de 2024 la empresa JFrog informó haber encontrado alrededor de 100 modelos con una carga maliciosa real en Hugging Face, un sitio donde se comparten modelos. El formato alternativo, <code>safetensors</code>, guarda solo los números y por diseño no puede ejecutar código. Es el mismo principio de todo el capítulo: lo que descargas corre con tu autoridad.</p></div></section>
+<section><h2>Las defensas operativas: SBOM, firmas, SLSA y secretos están en DevOps</h2><div class="prose"><p>Hay un conjunto de prácticas, ya conocidas, que reducen la superficie. Este curso las nombra y enlaza; el desarrollo detallado, con el <i>pipeline</i> (la cadena automática que compila, prueba y publica) completo, está en DevOps:</p><ul><li><b>Saber qué se tiene.</b> Una <b>lista de materiales de software</b> (<i>Software Bill of Materials</i>, SBOM) enumera cada componente de un artefacto, para poder responder en una hora «¿usamos xz 5.6.1?» (<a href="https://aaramirez.github.io/devops/06-entrega-continua.html" target="_blank" rel="noopener">DevOps, capítulo 6</a>).</li><li><b>Firmar y atestiguar.</b> Firmas con Sigstore (un servicio público de firma y verificación de artefactos) y los niveles de <b>SLSA</b> (<i>Supply-chain Levels for Software Artifacts</i>) para decir quién construyó qué y en qué entorno (<a href="https://aaramirez.github.io/devops/06-entrega-continua.html" target="_blank" rel="noopener">DevOps, capítulo 6</a>).</li><li><b>Escanear.</b> Dependencias con vulnerabilidades conocidas y secretos en el repositorio (<a href="https://aaramirez.github.io/devops/03-integracion-continua.html" target="_blank" rel="noopener">DevOps, capítulo 3</a>).</li></ul><p>Lo que sí es de este curso es <b>leer los límites</b> de cada una. Un escáner de dependencias como <code>pip-audit</code> o <code>npm audit</code> compara tus versiones con una base de <b>vulnerabilidades conocidas</b>: te avisa de lo que ya tiene un CVE y no de un paquete nuevo con un nombre falso, ni de una puerta trasera que nadie ha descubierto todavía. Una firma, como se vio en SolarWinds, prueba quién publicó, no qué hace. Y una lista de materiales dice qué hay, no si es bueno.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Corre <code>pip-audit</code> y <code>npm audit</code> sobre un proyecto mínimo y cuenta cuántas dependencias trajiste sin elegirlas</h3></div><p>Vas a crear un proyecto con <b>una sola dependencia declarada</b> y ver cuánto trae de verdad y cuánto de eso tiene vulnerabilidades conocidas. Sigue en la carpeta <code>seguridad</code>, con el entorno virtual activo. Necesitas Python y, para la segunda parte, Node.js (<code>npm</code>). Para <code>pip-audit</code>, el requisito está fijado a una versión vieja a propósito: es el proyecto de práctica, no una dependencia de la tienda.</p><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>Set-Content requirements.txt "requests==2.19.1"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>Set-Content nuevo.txt "requests"</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>echo "requests==2.19.1" &gt; requirements.txt</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>echo "requests" &gt; nuevo.txt</code><button type="button" class="copiar">Copiar</button></div></div></div><p>Primero mira, sin instalar nada, qué traería esa línea (hazlo antes de instalar <code>pip-audit</code>, que trae sus propias dependencias), y después audítala:</p><div class="cmds"><div class="cmd-panel" data-so="win mac linux"><div class="cmd-l"><code>pip install --dry-run -r requirements.txt</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>pip install pip-audit</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>pip-audit -r requirements.txt</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>pip-audit -r requirements.txt --fix --dry-run</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>pip-audit -r nuevo.txt</code><button type="button" class="copiar">Copiar</button></div></div></div><p>Ahora la parte de npm, con la misma idea (una dependencia declarada). <code>--package-lock-only</code> crea el archivo de bloqueo sin instalar nada y <code>--ignore-scripts</code> evita que corra cualquier script de instalación:</p><div class="cmds"><div class="cmd-panel" data-so="win mac linux"><div class="cmd-l"><code>mkdir proyecto-npm</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>cd proyecto-npm</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>npm init -y</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>npm install express@4.17.1 --package-lock-only --ignore-scripts</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>node -e "console.log(Object.keys(require('./package-lock.json').packages).length - 1)"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>npm audit</code><button type="button" class="copiar">Copiar</button></div></div></div><p>(En Windows, <code>mkdir proyecto-npm</code> también funciona en PowerShell.) Cuando termines, vuelve a la carpeta anterior con <code>cd ..</code>.</p><p><b>Qué observar:</b> los números de este texto son de diciembre de 2026 y cambian cada semana, porque cambian las bases de datos de vulnerabilidades. Con <code>requests==2.19.1</code> (una línea), <code>pip install --dry-run</code> mostró <b>5 paquetes</b> que se instalarían: tú pediste uno y llegaron cuatro más (<code>certifi</code>, <code>chardet</code>, <code>idna</code> y <code>urllib3</code>). <code>pip-audit</code> informó 37 filas, pero cada aviso aparece repetido y los identificadores distintos son <b>19</b> repartidos en 3 de los 5 paquetes (<code>requests</code>, <code>idna</code> y <code>urllib3</code>), aunque tú solo declaraste <code>requests</code>. <code>--fix --dry-run</code> dice a qué versiones habría que subir cada una sin tocar nada. Con <code>nuevo.txt</code> (sin fijar la versión), el resultado fue «No known vulnerabilities found». En npm, <code>express@4.17.1</code> trajo <b>50 paquetes</b> (49 indirectos) y <code>npm audit</code> informó <b>7 vulnerabilidades (3 bajas, 4 altas)</b>, en su mayoría en dependencias que tú nunca viste. Qué pesa más: lo que declaraste o lo que te llegó sin declararlo.</p></div></section>
+<section><h2>Compilaciones reproducibles y el valor de poder verificar</h2><div class="prose"><p>Todas las defensas anteriores ayudan a reducir la probabilidad. Falta la que ataca la raíz del ataque de Thompson, de xz y de SolarWinds: la distancia entre «el código que revisé» y «el binario que corre». Una <b>compilación reproducible</b> (<i>reproducible build</i>) es aquella en la que, dados el mismo código fuente, el mismo entorno de compilación y las mismas instrucciones, <b>cualquier persona puede reconstruir copias idénticas, bit a bit, de los artefactos</b>. La verificación consiste en compararlos, normalmente con una función de hash (<i>hash function</i>, que resume un archivo en una huella corta). Es la definición del proyecto Reproducible Builds.</p><p>El valor está en que cambia <b>quién tiene que confiar</b>. Si el fabricante publica un binario, cualquiera puede compilarlo por su cuenta y comparar las huellas. Si coinciden, el binario sale del código fuente sin nada agregado en el camino; si no coinciden, alguien tiene que explicar la diferencia. Para SolarWinds, un verificador independiente habría visto que la compilación oficial no coincidía con la de otra máquina. Para el compilador de Thompson, la solución de Wheeler es la misma idea llevada al límite: compilar el código del compilador con <b>otro</b> compilador, independiente y diverso (no el infectado), y con ese resultado compilar de nuevo el código fuente. Si el compilador original es limpio, las dos salidas son idénticas; si tenía la trampa, no.</p></div><figure class="fig fig-flujo" id="11-diagrama-6"><div class="lienzo"><svg viewBox="0 0 900 400" style="min-width:820px" role="img" aria-label="Compilación reproducible. El mismo código fuente, en el mismo commit, se compila en dos máquinas independientes, la del fabricante y la de un verificador. Cada una produce un binario y se comparan sus huellas hash. Si coinciden, el binario publicado corresponde exactamente al código fuente. Si no coinciden, algo se agregó en el camino, como en SolarWinds, o la compilación no es reproducible todavía." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="c11f-n" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="c11f-acc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="c11f-warm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="c11f-good" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="c11f-mut" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--line)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">SI DOS PERSONAS COMPILAN LO MISMO Y OBTIENEN LO MISMO, NADIE PUDO METER NADA</text>
+<rect x="20" y="140" width="190" height="80" rx="7" class="caja" style="fill:var(--good-soft);stroke:var(--good)"/>
+<text x="115.0" y="170.0" class="t t-b t-s" text-anchor="middle" style="fill:var(--good)">Código fuente</text>
+<text x="115.0" y="184.0" class="t t-s" text-anchor="middle">commit fijo, versiones</text>
+<text x="115.0" y="198.0" class="t t-s" text-anchor="middle">de dependencias fijas</text>
+<rect x="310" y="60" width="230" height="80" rx="7" class="caja" style="fill:var(--accent-soft);stroke:var(--accent)"/>
+<text x="425.0" y="90.0" class="t t-b t-s" text-anchor="middle" style="fill:var(--accent)">Compilador del fabricante</text>
+<text x="425.0" y="104.0" class="t t-s" text-anchor="middle">su servidor de integración,</text>
+<text x="425.0" y="118.0" class="t t-s" text-anchor="middle">en su entorno</text>
+<rect x="310" y="230" width="230" height="80" rx="7" class="caja" style="fill:var(--accent-soft);stroke:var(--accent)"/>
+<text x="425.0" y="260.0" class="t t-b t-s" text-anchor="middle" style="fill:var(--accent)">Compilador del verificador</text>
+<text x="425.0" y="274.0" class="t t-s" text-anchor="middle">otra persona, otra máquina,</text>
+<text x="425.0" y="288.0" class="t t-s" text-anchor="middle">mismas instrucciones</text>
+<line x1="210" y1="170" x2="310" y2="110" style="stroke:var(--muted);stroke-width:1.6;fill:none" marker-end="url(#c11f-n)"/>
+<line x1="210" y1="190" x2="310" y2="255" style="stroke:var(--muted);stroke-width:1.6;fill:none" marker-end="url(#c11f-n)"/>
+<rect x="640" y="60" width="240" height="80" rx="7" class="caja"/>
+<text x="760.0" y="90.0" class="t t-b t-s t-mono" text-anchor="middle">Binario del fabricante</text>
+<text x="760.0" y="104.0" class="t t-s t-mono" text-anchor="middle">huella SHA-256:</text>
+<text x="760.0" y="118.0" class="t t-s t-mono" text-anchor="middle">9f2c…a71e</text>
+<rect x="640" y="230" width="240" height="80" rx="7" class="caja"/>
+<text x="760.0" y="260.0" class="t t-b t-s t-mono" text-anchor="middle">Binario del verificador</text>
+<text x="760.0" y="274.0" class="t t-s t-mono" text-anchor="middle">huella SHA-256:</text>
+<text x="760.0" y="288.0" class="t t-s t-mono" text-anchor="middle">9f2c…a71e</text>
+<line x1="540" y1="100" x2="640" y2="100" style="stroke:var(--muted);stroke-width:1.6;fill:none" marker-end="url(#c11f-n)"/>
+<line x1="540" y1="270" x2="640" y2="270" style="stroke:var(--muted);stroke-width:1.6;fill:none" marker-end="url(#c11f-n)"/>
+<line x1="760" y1="140" x2="760" y2="230" style="stroke:var(--good);stroke-width:2.2;fill:none" marker-end="url(#c11f-good)"/>
+<line x1="760" y1="230" x2="760" y2="140" style="stroke:var(--good);stroke-width:2.2;fill:none" marker-end="url(#c11f-good)"/>
+<rect x="560" y="168" width="160" height="34" rx="7" class="caja" style="fill:var(--good-soft);stroke:var(--good)"/>
+<text x="640.0" y="189.0" class="t t-s" text-anchor="middle">¿huellas iguales?</text>
+<text x="20" y="350" class="t t-xs t-b" text-anchor="start" style="fill:var(--good)">Iguales: el binario sale del fuente, sin cambios en el camino.</text>
+<text x="20" y="368" class="t t-xs t-b" text-anchor="start" style="fill:var(--warm)">Distintas: algo entró entre el fuente y el binario (como SUNSPOT), o la compilación depende de la hora, la ruta o el orden de los archivos.</text>
+</svg></div><figcaption><b>Dos compilaciones, una huella.</b> El mismo código fuente, con las versiones de sus dependencias fijas, se compila en el servidor del fabricante y en la máquina de un verificador independiente. Cada una produce un binario, se compara su huella SHA-256 y, si coinciden, el binario publicado corresponde exactamente al fuente. Si no coinciden, algo entró en el camino o la compilación todavía depende de algo que cambia (la hora, la ruta, el orden de los archivos).</figcaption></figure><div class="prose"><p>No es un lujo teórico. El equipo del lenguaje Go anunció que <b>Go 1.21.0 fue la primera versión de su cadena de herramientas con compilaciones perfectamente reproducibles</b>, y lo demostraron verificando el paquete de Go para Ubuntu. Su razonamiento es el de este capítulo: sin reproducibilidad, los usuarios «simplemente confiaban» en que el binario publicado era el correcto; con ella, «confía, pero verifica» es fácil. Lograrlo exige quitar lo que varía entre compilaciones (marcas de tiempo, rutas absolutas, orden de los archivos, versiones sin fijar).</p><p>Pero hay un límite: la reproducibilidad <b>detecta</b> una compilación manipulada solo si alguien la verifica. Es una defensa de la comunidad, no del individuo: sirve si varias personas independientes compilan y comparan. La carga de la prueba pasa del lector, que ya no puede revisar un millón de líneas, a la máquina, que compara dos huellas.</p></div><figure class="fig fig-esquema" id="11-diagrama-5"><div class="lienzo"><svg viewBox="0 0 960 470" style="min-width:860px" role="img" aria-label="Árbol de dependencias de la tienda, con nombres inventados. La tienda declara cuatro dependencias directas y arrastra once más sin haberlas elegido, quince en total, en cuatro niveles. El paquete tambo-log, de nivel dos, lo cargan tres paquetes directos, y debajo de él está kuka-colores: si cualquiera de los dos se compromete, el código malicioso corre dentro de la tienda con los permisos de la tienda." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="c11e-n" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="c11e-acc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="c11e-warm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="c11e-good" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="c11e-mut" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--line)"/></marker></defs>
+<line x1="480.0" y1="77" x2="165.0" y2="131" style="stroke:var(--warm);stroke-width:1.6;fill:none" marker-end="url(#c11e-warm)"/>
+<line x1="480.0" y1="77" x2="375.0" y2="131" style="stroke:var(--line);stroke-width:1.1;fill:none" marker-end="url(#c11e-mut)"/>
+<line x1="480.0" y1="77" x2="585.0" y2="131" style="stroke:var(--warm);stroke-width:1.6;fill:none" marker-end="url(#c11e-warm)"/>
+<line x1="480.0" y1="77" x2="795.0" y2="131" style="stroke:var(--warm);stroke-width:1.6;fill:none" marker-end="url(#c11e-warm)"/>
+<line x1="165.0" y1="167" x2="120.0" y2="241" style="stroke:var(--line);stroke-width:1.1;fill:none" marker-end="url(#c11e-mut)"/>
+<line x1="165.0" y1="167" x2="240.0" y2="241" style="stroke:var(--line);stroke-width:1.1;fill:none" marker-end="url(#c11e-mut)"/>
+<line x1="165.0" y1="167" x2="360.0" y2="241" style="stroke:var(--warm);stroke-width:1.6;fill:none" marker-end="url(#c11e-warm)"/>
+<line x1="375.0" y1="167" x2="600.0" y2="241" style="stroke:var(--line);stroke-width:1.1;fill:none" marker-end="url(#c11e-mut)"/>
+<line x1="375.0" y1="167" x2="240.0" y2="241" style="stroke:var(--line);stroke-width:1.1;fill:none" marker-end="url(#c11e-mut)"/>
+<line x1="375.0" y1="167" x2="480.0" y2="241" style="stroke:var(--line);stroke-width:1.1;fill:none" marker-end="url(#c11e-mut)"/>
+<line x1="585.0" y1="167" x2="720.0" y2="241" style="stroke:var(--line);stroke-width:1.1;fill:none" marker-end="url(#c11e-mut)"/>
+<line x1="585.0" y1="167" x2="360.0" y2="241" style="stroke:var(--warm);stroke-width:1.6;fill:none" marker-end="url(#c11e-warm)"/>
+<line x1="585.0" y1="167" x2="480.0" y2="241" style="stroke:var(--line);stroke-width:1.1;fill:none" marker-end="url(#c11e-mut)"/>
+<line x1="795.0" y1="167" x2="120.0" y2="241" style="stroke:var(--line);stroke-width:1.1;fill:none" marker-end="url(#c11e-mut)"/>
+<line x1="795.0" y1="167" x2="840.0" y2="241" style="stroke:var(--line);stroke-width:1.1;fill:none" marker-end="url(#c11e-mut)"/>
+<line x1="795.0" y1="167" x2="360.0" y2="241" style="stroke:var(--warm);stroke-width:1.6;fill:none" marker-end="url(#c11e-warm)"/>
+<line x1="120.0" y1="277" x2="165.0" y2="351" style="stroke:var(--line);stroke-width:1.1;fill:none" marker-end="url(#c11e-mut)"/>
+<line x1="240.0" y1="277" x2="375.0" y2="351" style="stroke:var(--line);stroke-width:1.1;fill:none" marker-end="url(#c11e-mut)"/>
+<line x1="360.0" y1="277" x2="585.0" y2="351" style="stroke:var(--warm);stroke-width:1.6;fill:none" marker-end="url(#c11e-warm)"/>
+<line x1="720.0" y1="277" x2="795.0" y2="351" style="stroke:var(--line);stroke-width:1.1;fill:none" marker-end="url(#c11e-mut)"/>
+<rect x="420.0" y="43" width="120" height="34" rx="7" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)"/>
+<text x="480.0" y="64.0" class="t t-xs t-mono" text-anchor="middle">tienda-web</text>
+<rect x="95.0" y="133" width="140" height="34" rx="7" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)"/>
+<text x="165.0" y="154.0" class="t t-xs t-mono" text-anchor="middle">quipu-http</text>
+<rect x="305.0" y="133" width="140" height="34" rx="7" class="caja"/>
+<text x="375.0" y="154.0" class="t t-xs t-mono" text-anchor="middle">ayni-plantillas</text>
+<rect x="515.0" y="133" width="140" height="34" rx="7" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)"/>
+<text x="585.0" y="154.0" class="t t-xs t-mono" text-anchor="middle">chasqui-json</text>
+<rect x="725.0" y="133" width="140" height="34" rx="7" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)"/>
+<text x="795.0" y="154.0" class="t t-xs t-mono" text-anchor="middle">tienda-pagos-interno</text>
+<rect x="64.0" y="243" width="112" height="34" rx="7" class="caja"/>
+<text x="120.0" y="264.0" class="t t-xs t-mono" text-anchor="middle">yapa-tls</text>
+<rect x="184.0" y="243" width="112" height="34" rx="7" class="caja"/>
+<text x="240.0" y="264.0" class="t t-xs t-mono" text-anchor="middle">minka-urls</text>
+<rect x="304.0" y="243" width="112" height="34" rx="7" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)"/>
+<text x="360.0" y="264.0" class="t t-xs t-mono" text-anchor="middle">tambo-log</text>
+<rect x="424.0" y="243" width="112" height="34" rx="7" class="caja"/>
+<text x="480.0" y="264.0" class="t t-xs t-mono" text-anchor="middle">reloj-fmt</text>
+<rect x="544.0" y="243" width="112" height="34" rx="7" class="caja"/>
+<text x="600.0" y="264.0" class="t t-xs t-mono" text-anchor="middle">pacha-escape</text>
+<rect x="664.0" y="243" width="112" height="34" rx="7" class="caja"/>
+<text x="720.0" y="264.0" class="t t-xs t-mono" text-anchor="middle">wari-esquema</text>
+<rect x="784.0" y="243" width="112" height="34" rx="7" class="caja"/>
+<text x="840.0" y="264.0" class="t t-xs t-mono" text-anchor="middle">pacha-decimal</text>
+<rect x="109.0" y="353" width="112" height="34" rx="7" class="caja"/>
+<text x="165.0" y="374.0" class="t t-xs t-mono" text-anchor="middle">wasi-certs</text>
+<rect x="319.0" y="353" width="112" height="34" rx="7" class="caja"/>
+<text x="375.0" y="374.0" class="t t-xs t-mono" text-anchor="middle">tilde-unicode</text>
+<rect x="529.0" y="353" width="112" height="34" rx="7" class="caja"/>
+<text x="585.0" y="374.0" class="t t-xs t-mono" text-anchor="middle">kuka-colores</text>
+<rect x="739.0" y="353" width="112" height="34" rx="7" class="caja"/>
+<text x="795.0" y="374.0" class="t t-xs t-mono" text-anchor="middle">relleno-izq</text>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">QUIÉN CARGA A QUIÉN: LO QUE NO ELEGISTE TAMBIÉN CORRE</text>
+<text x="20" y="100" class="t t-xs t-m" text-anchor="start">nivel 0: la tienda</text>
+<text x="20" y="190" class="t t-xs t-m" text-anchor="start">nivel 1: las 4 que declaraste</text>
+<text x="20" y="300" class="t t-xs t-m" text-anchor="start">nivel 2: 7 que no elegiste</text>
+<text x="20" y="410" class="t t-xs t-m" text-anchor="start">nivel 3: 4 más</text>
+<rect x="20" y="428" width="920" height="32" rx="7" class="caja" style="fill:var(--paper);stroke:var(--line)"/>
+<text x="34" y="449" class="t t-xs" text-anchor="start">En rojo, el alcance de tambo-log: lo cargan chasqui-json, quipu-http y tienda-pagos-interno (el de la empresa, del registro privado), y por eso la tienda.</text>
+</svg></div><figcaption><b>El árbol de dependencias de la tienda.</b> La tienda declara cuatro paquetes y arrastra otros once; <code>tambo-log</code> aparece en tres ramas distintas, de modo que comprometerlo llega a casi todo.</figcaption></figure><div class="lab" id="11-lab-2"><div class="lab-title"><span class="tag">Laboratorio</span><h3>El árbol de dependencias de la tienda: elige un paquete comprometido y mira a cuántos llega</h3></div><p class="hint">La tienda declara cuatro dependencias y arrastra otras once sin haberlas elegido. Elige un paquete (o haz clic en el diagrama) y mira cuáles de los otros cargan su código y por tanto lo ejecutan con los permisos de la tienda. Compara el «radio de explosión» de un paquete de arriba con el de uno muy abajo y muy compartido: con la configuración de partida, un compromiso de <code>kuka-colores</code>, un paquete de colores para la consola que ninguna persona declaró nunca, ejecuta código dentro de cinco paquetes y de la tienda. Después cambia cómo la tienda instala sus dependencias: con versiones y huellas fijadas, la versión maliciosa no entra, salvo el día en que alguien acepta la actualización sin revisarla.</p><style>
+[id="11-lab-2"] .c11l2-caja{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+[id="11-lab-2"] svg.c11l2-svg{display:block;width:100%;min-width:640px;height:auto;font-family:var(--f-display)}
+[id="11-lab-2"] .c11l2-t{font:600 11px var(--f-mono);fill:var(--ink)}
+[id="11-lab-2"] .c11l2-tm{font:500 11px var(--f-display);fill:var(--muted)}
+[id="11-lab-2"] .c11l2-n{fill:var(--card);stroke:var(--line);stroke-width:1.3;cursor:pointer}
+[id="11-lab-2"] .c11l2-n.int{fill:var(--accent-soft);stroke:var(--accent)}
+[id="11-lab-2"] .c11l2-n.afe{fill:var(--warm-soft);stroke:var(--warm)}
+[id="11-lab-2"] .c11l2-n.src{fill:var(--warm);stroke:var(--warm)}
+[id="11-lab-2"] .c11l2-n.sel{stroke-width:3}
+[id="11-lab-2"] .c11l2-ts{fill:var(--card)}
+[id="11-lab-2"] .c11l2-e{stroke:var(--line);stroke-width:1.2;fill:none}
+[id="11-lab-2"] .c11l2-e.afe{stroke:var(--warm);stroke-width:2.2}
+[id="11-lab-2"] .c11l2-rank{list-style:none;margin:0;padding:0;display:grid;gap:4px;font:500 .84rem var(--f-display)}
+[id="11-lab-2"] .c11l2-rank li{display:grid;grid-template-columns:minmax(0,11em) minmax(40px,1fr) auto;gap:10px;align-items:center}
+[id="11-lab-2"] .c11l2-rank .b{display:block;height:12px;background:var(--paper);border-radius:6px;overflow:hidden}
+[id="11-lab-2"] .c11l2-rank .b i{display:block;height:100%;background:var(--warm)}
+[id="11-lab-2"] .c11l2-rank b{font:600 .78rem var(--f-mono);white-space:nowrap}
+[id="11-lab-2"] .c11l2-rank li.sel{font-weight:700}
+</style>
+<div class="opciones">
+  <label>Paquete que se compromete
+    <select id="c11l2-pq"></select>
+  </label>
+  <label>Cómo instala la tienda sus dependencias
+    <select id="c11l2-modo">
+      <option value="libre" selected>Sin fijar: acepta la versión nueva que salga dentro del rango (^1.2.0)</option>
+      <option value="fijo">Fijado: archivo de bloqueo con versiones exactas y huellas, y un instalador que no se sale de él</option>
+      <option value="act">Fijado, pero acabas de aceptar la actualización automática de esa dependencia</option>
+    </select>
+  </label>
+</div>
+<div class="btns" role="group" aria-label="Elegir un paquete">
+  <button type="button" id="c11l2-sig">Siguiente paquete</button>
+  <button type="button" id="c11l2-rs">Reiniciar</button>
+</div>
+<div class="c11l2-caja"><svg id="c11l2-svg" class="c11l2-svg" viewBox="0 0 800 330" role="img" aria-label="Árbol de dependencias de la tienda con el paquete comprometido y los paquetes que lo cargan resaltados"></svg></div>
+<span class="c11l2-tm" style="font:700 .7rem var(--f-display);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);display:block;margin:8px 0 4px">Radio de explosión de cada paquete (cuántos ejecutan su código)</span>
+<ul class="c11l2-rank" id="c11l2-rank" aria-label="Ranking del radio de explosión"></ul>
+<div class="readout texto" id="c11l2-out" aria-live="polite"><span>Cargando…</span></div>
+<p class="hint">Los nombres de los paquetes son inventados. Un paquete comprometido corre dentro de todos los que lo cargan, con sus permisos; por eso importa más lo que está muy abajo y lo comparten muchos. El simulador no instala nada: solo recorre el grafo.</p></div><div class="ml"><b>En la práctica</b><p>Un equipo con la tienda como la de este curso, con quince paquetes entre directos e indirectos, suele fijar tres reglas. Los nombres internos se reservan en el registro público el día en que se crean. Las dependencias se instalan siempre desde un archivo de bloqueo con huellas (<code>npm ci</code>, <code>pip install --require-hashes</code>) y no con un rango. Y toda actualización de ese archivo llega como una propuesta de cambio con su diferencia a la vista, en vez de aceptarse sola.</p></div></section>
+<section><h2>La idea clave</h2><div class="prose"><p>Cada dependencia, cada herramienta de compilación y cada extensión es <b>código de un tercero que corre con tus permisos</b>: la seguridad de tu producto es la del eslabón más débil de lo que usas. Los ataques de este capítulo no rompen tu código: abusan de la confianza. Thompson (1984) mostró que revisar el fuente no basta; el <i>typosquatting</i> y la confusión de dependencias (Birsan, 2021; PyTorch, 2022) aprovechan nombres; event-stream (2018) y xz (2024) aprovechan a las personas; SolarWinds (2020) aprovecha el servidor de compilación. La defensa es la de la frase del curso: <b>se elige, se fija la versión y se verifica</b>, y la verificación más fuerte es poder reconstruir el binario por otro camino y comparar.</p></div></section>
+<section><h2>Pruébate</h2><div class="quiz"><h3>Pruébate</h3><details><summary>¿Por qué revisar el código fuente del compilador no protege contra el ataque de Thompson?</summary><p>Porque la trampa vive en el binario del compilador, que se reinserta a sí misma al compilar el código limpio. El fuente no contiene nada que encontrar.</p></details><details><summary>Tu requisito dice <code>tienda-pagos-interno&gt;=1.4</code> y el gestor consulta un registro privado (1.4.2) y el público (99.0.0). ¿Qué instala y por qué?</summary><p>La 99.0.0 del público, porque entre las versiones que cumplen el requisito el gestor elige la más alta. Se cierra con un solo registro, con el nombre reservado o con versión y huella fijadas.</p></details><details><summary>¿Qué tienen en común event-stream y xz, y qué los diferencia?</summary><p>En ambos el atacante obtuvo acceso de mantenedor aprovechando la confianza o el cansancio de un voluntario. En xz hubo una campaña de más de dos años con cuentas de apoyo, y el truco estaba en el <i>tarball</i> y no en el repositorio; event-stream fue una dependencia nueva que solo atacaba a una aplicación concreta.</p></details><details><summary>¿Por qué una firma digital válida no habría detectado SolarWinds?</summary><p>Porque el atacante inyectó el código antes de la firma, en el servidor de compilación, y el resultado se firmó con la firma legítima del fabricante. La firma prueba quién publicó, no qué hace el código.</p></details><details><summary>¿Qué significa que una compilación sea reproducible, y qué ataque deja al descubierto?</summary><p>Que dado el mismo fuente y el mismo entorno cualquiera obtiene un binario idéntico bit a bit. Deja al descubierto cualquier diferencia entre el código revisado y el binario publicado, como la de SolarWinds.</p></details></div></section>
+<section><h2>Para investigar</h2><div class="investiga"><h3>Para investigar</h3><p class="hint">Estas preguntas no se responden en el capítulo: búscalas por tu cuenta.</p><ol><li>¿Qué es un archivo de bloqueo (<code>package-lock.json</code>, <code>poetry.lock</code>, <code>uv.lock</code>) y qué campo de él contiene las huellas?<small>Pista: busca «npm package-lock.json integrity field» y «pip hash-checking mode».</small></li><li>¿Qué es el <i>Software Bill of Materials</i> en los formatos SPDX y CycloneDX y qué diferencia hay entre ellos?<small>Pista: busca «SPDX vs CycloneDX».</small></li><li>¿Cómo funciona la <b>procedencia</b> (<i>provenance</i>) de un paquete en npm y qué verifica <code>npm audit signatures</code>?<small>Pista: busca «npm provenance Sigstore».</small></li><li>¿Qué es la propuesta PEP 708 de Python y por qué se rechazó después de aceptarse de forma provisional?<small>Pista: busca «PEP 708 dependency confusion rejected».</small></li><li>¿En qué se diferencian los scripts <code>preinstall</code>, <code>install</code> y <code>postinstall</code> de npm, y por qué <code>npm ci</code> no evita que corran?<small>Pista: busca «npm lifecycle scripts» y «npm ci ignore-scripts».</small></li></ol></div></section>
+<section><h2>Para saber más</h2><div class="vids"><span>Para saber más</span><a class="vid" href="https://www.ece.cmu.edu/~ganger/712.fall02/papers/p761-thompson.pdf" target="_blank" rel="noopener">Reflections on Trusting Trust (Thompson, 1984) <small>la conferencia del Premio Turing, tres páginas, en inglés</small></a><a class="vid" href="https://dwheeler.com/trusting-trust/" target="_blank" rel="noopener">Fully Countering Trusting Trust through Diverse Double-Compiling (Wheeler) <small>la defensa contra el ataque de Thompson, en inglés</small></a><a class="vid" href="https://www.openwall.com/lists/oss-security/2024/03/29/4" target="_blank" rel="noopener">oss-security: backdoor in upstream xz/liblzma (Freund, 29-03-2024) <small>el aviso original, en inglés</small></a><a class="vid" href="https://research.swtch.com/xz-timeline" target="_blank" rel="noopener">Línea de tiempo del ataque a xz (Russ Cox) <small>la parte social del ataque, en inglés</small></a><a class="vid" href="https://www.crowdstrike.com/en-us/blog/sunspot-malware-technical-analysis/" target="_blank" rel="noopener">SUNSPOT: An Implant in the Build Process (CrowdStrike) <small>el implante en el servidor de compilación de SolarWinds, en inglés</small></a><a class="vid" href="https://blog.npmjs.org/post/180565383195/details-about-the-event-stream-incident" target="_blank" rel="noopener">Details about the event-stream incident (npm) <small>el análisis de npm, en inglés</small></a><a class="vid" href="https://reproducible-builds.org/docs/definition/" target="_blank" rel="noopener">Reproducible Builds <small>definición y herramientas, en inglés</small></a><a class="vid" href="https://go.dev/blog/rebuild" target="_blank" rel="noopener">Go 1.21: compilaciones reproducibles (Russ Cox) <small>cómo se logró en una cadena de herramientas real, en inglés</small></a></div></section>
+<label class="got"><input type="checkbox" id="got"> Lo tengo claro</label>
+<nav class="pager" id="pager" aria-label="Capítulo anterior y siguiente"></nav>
+</main>
+</div>
+<footer><span>Generado, editado y curado por <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">Alexander A. Ramírez M.</a></span><span>El contenido se comparte bajo la licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0, Atribución/Reconocimiento-CompartirIgual 4.0 Internacional</a>.</span><span>© 2002–<span data-anio>2026</span> Alexander A. Ramírez M. · <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">LinkedIn</a> · <a href="https://github.com/aaramirez" target="_blank" rel="noopener">GitHub</a></span><script>document.querySelectorAll('[data-anio]').forEach(function (e) { e.textContent = new Date().getFullYear(); });</script></footer>
+</div>
+<script src="assets/lab.js"></script>
+<script>
+(function(){
+var NS='http://www.w3.org/2000/svg';
+var el=function(id){return document.getElementById(id);};
+var svg=el('c11l1-svg'),out=el('c11l1-out'),ol=el('c11l1-pasos');
+var paso=0;
+function cmp(a,b){var x=a.split('.').map(Number),y=b.split('.').map(Number);for(var i=0;i<3;i++){if(x[i]!==y[i])return x[i]-y[i];}return 0;}
+function cumple(req,v){
+  if(req==='ge')return cmp(v,'1.4.0')>=0;
+  if(req==='comp')return cmp(v,'1.4.2')>=0&&v.split('.')[0]==='1'&&v.split('.')[1]==='4';
+  return v==='1.4.2';
+}
+function calcular(){
+  var conf=el('c11l1-conf').value,req=el('c11l1-req').value,ver=el('c11l1-ver').value;
+  var r={conf:conf,req:req,ver:ver,priv:'1.4.2',pub:null,bloqueada:false,cand:[],elegido:null,fin:'',tipo:''};
+  if(conf==='uno'){r.pub=null;r.nota='El registro privado es el único que ve el gestor. Cuando alguien pide un nombre que existe adentro, el espejo no busca afuera.';}
+  else if(conf==='res'){r.bloqueada=true;r.pub=null;}
+  else{r.pub=ver;}
+  r.cand.push({v:'1.4.2',de:'privado',ok:cumple(req,'1.4.2')});
+  if(r.pub)r.cand.push({v:r.pub,de:'público',ok:cumple(req,r.pub)});
+  var oks=r.cand.filter(function(c){return c.ok;});
+  oks.sort(function(a,b){return cmp(b.v,a.v);});
+  if(oks.length===0){r.fin='nada';r.tipo='falla';return r;}
+  var mejor=oks[0];
+  var empate=oks.length>1&&cmp(oks[0].v,oks[1].v)===0;
+  if(empate){
+    if(req==='hash'){r.fin='hash-empate';r.tipo='bien';r.elegido=null;}
+    else{r.fin='incierto';r.tipo='mal';r.elegido=null;}
+    return r;
+  }
+  r.elegido=mejor;
+  if(mejor.de==='privado'){r.fin='privado';r.tipo='bien';}
+  else if(req==='hash'){r.fin='hash';r.tipo='bien';}
+  else{r.fin='publico';r.tipo='mal';}
+  return r;
+}
+function nodo(tipo,attrs,txt){var e=document.createElementNS(NS,tipo);for(var k in attrs)e.setAttribute(k,attrs[k]);if(txt!=null)e.textContent=txt;return e;}
+function caja(x,y,w,h,cls,l1,l2,l3){
+  svg.appendChild(nodo('rect',{x:x,y:y,width:w,height:h,rx:8,'class':'c11l1-bx '+cls}));
+  svg.appendChild(nodo('text',{x:x+w/2,y:y+21,'text-anchor':'middle','class':'c11l1-t c11l1-tb'},l1));
+  if(l2)svg.appendChild(nodo('text',{x:x+w/2,y:y+39,'text-anchor':'middle','class':'c11l1-tm'},l2));
+  if(l3)svg.appendChild(nodo('text',{x:x+w/2,y:y+55,'text-anchor':'middle','class':'c11l1-t c11l1-mono'},l3));
+}
+function flecha(x1,y1,x2,y2,cls,txt,tx,ty){
+  svg.appendChild(nodo('line',{x1:x1,y1:y1,x2:x2,y2:y2,'class':'c11l1-fl '+cls,'marker-end':'url(#c11l1-pt)'}));
+  if(txt)svg.appendChild(nodo('text',{x:tx,y:ty,'text-anchor':'middle','class':'c11l1-tm'},txt));
+}
+function dibujar(r,p){
+  while(svg.firstChild)svg.removeChild(svg.firstChild);
+  var d=nodo('defs',{});
+  var m=nodo('marker',{id:'c11l1-pt',viewBox:'0 0 10 10',refX:9,refY:5,markerWidth:7,markerHeight:7,orient:'auto-start-reverse'});
+  m.appendChild(nodo('path',{d:'M0 0L10 5L0 10z',fill:'currentColor',style:'fill:var(--muted)'}));
+  d.appendChild(m);svg.appendChild(d);
+  var final=p>=4;
+  var gana=final&&r.elegido?r.elegido.de:null;
+  caja(20,95,170,80,'acc','Gestor de paquetes','en la máquina de CI','pide '+({ge:'>=1.4',comp:'~=1.4.2',eq:'==1.4.2',hash:'==1.4.2 + hash'}[r.req]));
+  caja(330,20,210,80,(gana==='privado'?'good':'')+(p<1?' off':''),'Registro privado','registro.tienda.ejemplo.com','tienda-pagos-interno 1.4.2');
+  var pubOff=(r.conf==='uno'||r.bloqueada);
+  var txtPub=r.conf==='uno'?'(no se consulta)':(r.bloqueada?'nombre reservado':'tienda-pagos-interno '+r.ver);
+  caja(330,170,210,80,(gana==='público'?'warm':'')+((p<2||r.conf==='uno')?' off':''),'Registro público','PyPI o npm',txtPub);
+  caja(600,170,140,80,'warm'+(r.conf==='uno'?' off':''),'Atacante','publicó '+(r.bloqueada?'(rechazado)':(r.conf==='uno'?'(no llega)':r.ver)));
+  svg.appendChild(nodo('text',{x:670,y:164,'text-anchor':'middle','class':'c11l1-tm'},'cuenta en el público'));
+  if(!r.bloqueada&&r.conf!=='uno')flecha(600,210,540,210,'warm');
+  if(r.bloqueada){svg.appendChild(nodo('text',{x:570,y:206,'text-anchor':'middle','class':'c11l1-t c11l1-tb c11l1-tw'},'✕'));}
+  if(p>=1)flecha(190,120,330,70,gana==='privado'?'good':'');
+  if(p>=2&&r.conf!=='uno')flecha(190,150,330,200,gana==='público'?'warm':'ghost');
+  if(final){
+    var t=r.fin,col='c11l1-tg',msg='';
+    if(t==='privado')msg='Instala la 1.4.2 del registro privado';
+    else if(t==='publico'){col='c11l1-tw';msg='Instala la '+r.ver+' del público y ejecuta su script';}
+    else if(t==='hash'){msg='Huella distinta: se detiene sin instalar';}
+    else if(t==='hash-empate'){msg='Sin importar de dónde: solo acepta el archivo con la huella';}
+    else if(t==='incierto'){col='c11l1-tw';msg='Empate 1.4.2 contra 1.4.2: puede instalar cualquiera';}
+    else{msg='Ninguna versión cumple el requisito';col='c11l1-tm';}
+    svg.appendChild(nodo('text',{x:20,y:230,'class':'c11l1-t c11l1-tb '+col,'text-anchor':'start'},msg));
+    svg.appendChild(nodo('text',{x:20,y:248,'class':'c11l1-tm','text-anchor':'start'},'Veredicto del simulador'));
+  }
+}
+function pasos(r){
+  var lis=[];
+  lis.push(['El gestor lee el requisito y la configuración de registros.',null]);
+  lis.push(['Consulta el registro privado: tiene la 1.4.2 de tienda-pagos-interno.',null]);
+  if(r.conf==='uno')lis.push(['El espejo no consulta al público para ese nombre: es interno y el privado tiene prioridad.',null]);
+  else if(r.bloqueada)lis.push(['Consulta el público: el nombre está reservado a la tienda. El atacante no pudo publicar y no hay nada que ver.',null]);
+  else lis.push(['Consulta el público: el atacante publicó la '+r.ver+'.',null]);
+  var cum=r.cand.filter(function(c){return c.ok;}).map(function(c){return c.v+' ('+c.de+')';});
+  lis.push(['Entre las versiones que cumplen el requisito ('+(cum.length?cum.join(', '):'ninguna')+') se queda con la más alta.',null]);
+  var f={privado:['Instala la 1.4.2 del registro privado. La tienda sigue intacta.','bien'],
+    publico:['Instala la '+r.ver+' del registro público. Su script de instalación corre con los permisos del CI y puede leer sus secretos.','mal'],
+    hash:['El archivo descargado no coincide con la huella del requisito: pip aborta antes de instalar. Falla ruidosa, que es lo que se busca.','bien'],
+    'hash-empate':['Ante el empate, solo se acepta el archivo cuya huella está en el requisito: el del atacante no la tiene.','bien'],
+    incierto:['Hay dos candidatos con el mismo número de versión y nada que desempate: el resultado depende del orden de los registros y de la suerte.','mal'],
+    nada:['Ninguna versión cumple el requisito: el gestor falla sin instalar.','bien']}[r.fin];
+  lis.push(f);
+  return lis;
+}
+function render(){
+  var r=calcular(),lis=pasos(r);
+  dibujar(r,paso);
+  ol.textContent='';
+  for(var i=0;i<lis.length;i++){
+    if(i<=paso){
+      var li=document.createElement('li');
+      li.className='on'+(i===4?(' '+lis[i][1]):'');
+      li.textContent=(i+1)+'. '+lis[i][0];
+      ol.appendChild(li);
+    }
+  }
+  var s=document.createElement('span');
+  if(paso<4)s.textContent='Paso '+paso+' de 4. Sigue con «Paso», o cambia la configuración para ver cómo cambia el desenlace.';
+  else{
+    var m={privado:'Seguro: se instala la 1.4.2 del registro privado.',
+      publico:'Comprometido: se instaló la '+r.ver+' del registro público. El requisito '+({ge:'>=1.4',comp:'~=1.4.2'}[r.req]||'')+' aceptaba la versión del atacante, y gana la más alta.',
+      hash:'Detenido: el atacante ganó la comparación de versiones, pero el archivo no tiene la huella esperada. No se instala nada.',
+      'hash-empate':'Seguro: aunque las dos versiones son iguales, solo el archivo del registro privado tiene la huella fijada.',
+      incierto:'Incierto: con ==1.4.2 el atacante solo puede ganar igualando el número, y entonces no hay forma de saber cuál se instala. Las huellas lo resuelven.',
+      nada:'Sin instalación: ninguna versión cumple el requisito.'}[r.fin];
+    s.textContent=m;
+  }
+  out.textContent='';out.appendChild(s);
+}
+function reiniciar(){paso=0;render();}
+el('c11l1-paso').addEventListener('click',function(){if(paso<4)paso++;render();});
+el('c11l1-todo').addEventListener('click',function(){paso=4;render();});
+el('c11l1-rs').addEventListener('click',reiniciar);
+['c11l1-conf','c11l1-req','c11l1-ver'].forEach(function(id){el(id).addEventListener('change',function(){paso=0;render();});});
+render();
+})();
+</script>
+<script>
+(function(){
+var NS='http://www.w3.org/2000/svg';
+var ARBOL={
+ 'tienda-web':['quipu-http','ayni-plantillas','chasqui-json','tienda-pagos-interno'],
+ 'quipu-http':['yapa-tls','minka-urls','tambo-log'],
+ 'ayni-plantillas':['pacha-escape','minka-urls','reloj-fmt'],
+ 'chasqui-json':['wari-esquema','tambo-log','reloj-fmt'],
+ 'tienda-pagos-interno':['yapa-tls','pacha-decimal','tambo-log'],
+ 'yapa-tls':['wasi-certs'],'minka-urls':['tilde-unicode'],'tambo-log':['kuka-colores'],'wari-esquema':['relleno-izq'],
+ 'wasi-certs':[],'tilde-unicode':[],'kuka-colores':[],'pacha-escape':[],'pacha-decimal':[],'reloj-fmt':[],'relleno-izq':[]};
+var RAIZ='tienda-web';
+var ORDEN=[[RAIZ],['quipu-http','ayni-plantillas','chasqui-json','tienda-pagos-interno'],
+  ['yapa-tls','minka-urls','tambo-log','reloj-fmt','pacha-escape','wari-esquema','pacha-decimal'],
+  ['wasi-certs','tilde-unicode','kuka-colores','relleno-izq']];
+var DIRECTAS=ARBOL[RAIZ];
+var el=function(i){return document.getElementById(i);};
+var svg=el('c11l2-svg'),sel=el('c11l2-pq'),modo=el('c11l2-modo'),rank=el('c11l2-rank'),out=el('c11l2-out');
+var pos={},nivelDe={};
+ORDEN.forEach(function(fila,n){
+  fila.forEach(function(p,i){pos[p]=[40+(720*(i+0.5)/fila.length),40+n*85];nivelDe[p]=n;});
+});
+function ancestros(x){
+  var res={},pend=[x];
+  while(pend.length){
+    var a=pend.pop();
+    Object.keys(ARBOL).forEach(function(p){if(ARBOL[p].indexOf(a)>=0&&!res[p]){res[p]=1;pend.push(p);}});
+  }
+  return Object.keys(res);
+}
+function camino(x){ // el camino más corto desde la tienda hasta x
+  var prev={},cola=[RAIZ],vis={};vis[RAIZ]=1;
+  while(cola.length){
+    var a=cola.shift();
+    if(a===x)break;
+    ARBOL[a].forEach(function(d){if(!vis[d]){vis[d]=1;prev[d]=a;cola.push(d);}});
+  }
+  var c=[x];while(c[0]!==RAIZ)c.unshift(prev[c[0]]);
+  return c;
+}
+var NOMBRES=Object.keys(ARBOL).filter(function(p){return p!==RAIZ;});
+NOMBRES.forEach(function(p){var o=document.createElement('option');o.value=p;o.textContent=p+(p==='tienda-pagos-interno'?' (interno)':'');sel.appendChild(o);});
+sel.value='tambo-log';
+function radio(p){return 1+ancestros(p).filter(function(a){return a!==RAIZ;}).length;}
+function nodo(t,a,txt){var e=document.createElementNS(NS,t);for(var k in a)e.setAttribute(k,a[k]);if(txt!=null)e.textContent=txt;return e;}
+function dibujar(){
+  var pq=sel.value,m=modo.value;
+  var instala=(m!=='fijo');
+  var anc=ancestros(pq),afect={};
+  if(instala){anc.forEach(function(a){afect[a]=1;});afect[pq]=1;}
+  while(svg.firstChild)svg.removeChild(svg.firstChild);
+  Object.keys(ARBOL).forEach(function(p){ARBOL[p].forEach(function(d){
+    var on=afect[p]&&afect[d];
+    svg.appendChild(nodo('line',{x1:pos[p][0],y1:pos[p][1]+14,x2:pos[d][0],y2:pos[d][1]-14,'class':'c11l2-e'+(on?' afe':'')}));
+  });});
+  Object.keys(pos).forEach(function(p){
+    var w=p.length*6.6+16,x=pos[p][0],y=pos[p][1];
+    var cls='c11l2-n';
+    if(p===RAIZ||p==='tienda-pagos-interno')cls+=' int';
+    if(afect[p])cls+=' afe';
+    if(afect[p]&&p===pq)cls+=' src';
+    if(p===pq)cls+=' sel';
+    var g=nodo('g',{tabindex:0,role:'button','aria-label':'Elegir '+p});
+    g.appendChild(nodo('rect',{x:x-w/2,y:y-14,width:w,height:28,rx:7,'class':cls}));
+    g.appendChild(nodo('text',{x:x,y:y+4,'text-anchor':'middle','class':'c11l2-t'+((afect[p]&&p===pq)?' c11l2-ts':'')},p));
+    var ir=function(){if(p!==RAIZ){sel.value=p;render();}};
+    g.addEventListener('click',ir);
+    g.addEventListener('keydown',function(ev){if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();ir();}});
+    svg.appendChild(g);
+  });
+  ['nivel 0','nivel 1: las que declaraste','nivel 2','nivel 3'].forEach(function(t,n){
+    svg.appendChild(nodo('text',{x:6,y:40+n*85-20,'class':'c11l2-tm'},t));
+  });
+  svg.appendChild(nodo('text',{x:794,y:322,'text-anchor':'end','class':'c11l2-tm'},'Azul: la tienda y el paquete interno. Rojo: ejecuta el código comprometido.'));
+}
+function lista(){
+  var arr=NOMBRES.map(function(p){return [p,radio(p)];}).sort(function(a,b){return b[1]-a[1]||(a[0]<b[0]?-1:1);});
+  var max=arr[0][1];
+  rank.textContent='';
+  arr.slice(0,6).forEach(function(r){
+    var li=document.createElement('li');if(r[0]===sel.value)li.className='sel';
+    var a=document.createElement('span');a.textContent=r[0];
+    var b=document.createElement('span');b.className='b';var i=document.createElement('i');i.style.width=(100*r[1]/max)+'%';b.appendChild(i);
+    var c=document.createElement('b');c.textContent=r[1]+' de '+NOMBRES.length;
+    li.appendChild(a);li.appendChild(b);li.appendChild(c);rank.appendChild(li);
+  });
+  if(NOMBRES.indexOf(sel.value)>=0&&arr.slice(0,6).every(function(r){return r[0]!==sel.value;})){
+    var li=document.createElement('li');li.className='sel';
+    var a=document.createElement('span');a.textContent=sel.value;
+    var b=document.createElement('span');b.className='b';var i=document.createElement('i');i.style.width=(100*radio(sel.value)/max)+'%';b.appendChild(i);
+    var c=document.createElement('b');c.textContent=radio(sel.value)+' de '+NOMBRES.length;
+    li.appendChild(a);li.appendChild(b);li.appendChild(c);rank.appendChild(li);
+  }
+}
+function render(){
+  var pq=sel.value,m=modo.value;
+  dibujar();lista();
+  var anc=ancestros(pq).filter(function(a){return a!==RAIZ;});
+  var directa=DIRECTAS.indexOf(pq)>=0;
+  var c=camino(pq);
+  var s=document.createElement('span');
+  var cabecera=pq+(directa?' es una dependencia que la tienda declaró':' es una dependencia indirecta: la tienda nunca la eligió')+' (profundidad '+nivelDe[pq]+'). ';
+  var det;
+  if(m==='fijo')det='Con las versiones y las huellas fijadas, la versión maliciosa que se publique no entra a la tienda: el instalador usa la que quedó en el archivo de bloqueo. El riesgo reaparece el día que alguien actualiza ese archivo sin revisar el cambio.';
+  else{
+    var n=1+anc.length;
+    det=(m==='act'?'Aceptaste la actualización con la versión maliciosa. ':'La versión nueva cae dentro del rango y se instala sola. ')+
+      'Su código corre en '+n+' de '+NOMBRES.length+' paquetes ('+[pq].concat(anc).join(', ')+') y, por tanto, dentro de la tienda, con sus permisos. Camino más corto desde la tienda: '+c.join(' → ')+'.';
+  }
+  s.textContent=cabecera+det;
+  out.textContent='';out.appendChild(s);
+}
+sel.addEventListener('change',render);modo.addEventListener('change',render);
+el('c11l2-sig').addEventListener('click',function(){var i=NOMBRES.indexOf(sel.value);sel.value=NOMBRES[(i+1)%NOMBRES.length];render();});
+el('c11l2-rs').addEventListener('click',function(){sel.value='tambo-log';modo.value='libre';render();});
+render();
+})();
+</script>
+</body>
+</html>

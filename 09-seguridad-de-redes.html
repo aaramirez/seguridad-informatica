@@ -1,0 +1,962 @@
+<!doctype html>
+<html lang="es">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-KX76XF8R');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Seguridad de redes · Seguridad informática · Seguridad informática</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Vulnerabilidades, ataques y defensas en el software, la web, las redes y los sistemas: modelo de amenazas, errores de memoria y su explotación, inyección, autenticación, privilegios, cadena de suministro, *fuzzing* y respuesta a incidentes.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400;1,8..60,600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous" referrerpolicy="no-referrer">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KX76XF8R"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<div class="wrap" data-page="seguridad-de-redes">
+<header class="topbar"><a class="brand" href="index.html">Seguridad <b>informática</b></a><span class="eyebrow">Curso visual e interactivo · Computación</span><a class="al-sitio" href="https://aaramirez.github.io/">← Todos los cursos</a></header>
+<div class="layout">
+<nav class="toc" id="toc" aria-label="Ruta de aprendizaje"></nav>
+<main>
+<header class="page-head"><span class="num">CAPÍTULO 09 DE 14</span><h1>Seguridad de redes: escuchar, suplantar y filtrar</h1><p class="lede">Hasta aquí el atacante llegaba a la tienda por la puerta de la aplicación. Ahora la mira desde el cable: cuenta qué puertos escuchan, se hace pasar por el router de una casa, inunda el enlace con respuestas que nadie pidió y se mueve de un servidor a otro porque la red interna confiaba en todos. Este capítulo recorre esos ataques sobre la red de la tienda y construye las defensas por capas que los cierran: segmentación, cortafuegos con estado, detección y túneles cifrados. Lo que ya explican Redes de computadoras (ARP, BGP, DNS), aquí se resume desde el lado del defensor.</p></header>
+<p class="aviso-curado" role="note">El material de Computación está en proceso de curado: puede tener errores.</p>
+<section><h2>Reconocimiento: escaneo de puertos y huellas de servicios</h2><div class="analogia"><b>Imagínalo así</b><p>Un ladrón que quiere entrar a un edificio no empieza rompiendo una puerta: da la vuelta a la manzana y anota qué puertas existen, cuáles tienen llave y qué cartel cuelga de cada una. Después elige. El <b>reconocimiento</b> es esa vuelta a la manzana, y en una red se hace probando puertos.</p></div><div class="prose"><p>Todo servicio de red escucha en un <b>puerto</b>, un número de 1 a 65.535 del protocolo de transporte (<a href="https://aaramirez.github.io/redes-de-computadoras/08-tcp.html" target="_blank" rel="noopener">TCP</a>, <i>Transmission Control Protocol</i>, protocolo de control de transmisión; o <b>UDP</b>, <i>User Datagram Protocol</i>, protocolo de datagramas de usuario). El <b>escaneo de puertos</b> (<i>port scanning</i>) pregunta puerto por puerto si alguien contesta. La herramienta de referencia es Nmap (Gordon Lyon, 1997), que usan por igual atacantes y administradores. En el modelo de amenazas del <a href="02-modelo-de-amenazas.html">capítulo 2</a>, el escaneo es la primera táctica del atacante, y en el incidente del <a href="12-deteccion-y-respuesta.html">capítulo 12</a> lo vemos como las 37 peticiones a rutas que no existen.</p><p>El escaneo más común, el <b>escaneo SYN</b> (<i>SYN scan</i>), aprovecha el saludo de tres vías de TCP. El escáner manda un <code>SYN</code>, el primer mensaje de una conexión, y mira cómo responde el puerto:</p><ul><li>Si contesta <code>SYN/ACK</code>, alguien escucha: el puerto está <b>abierto</b>. El escáner no completa el saludo: manda un <code>RST</code> y se va, por eso se le llama «a medio abrir» (<i>half-open</i>).</li><li>Si contesta <code>RST</code>, el equipo existe pero ningún programa escucha: <b>cerrado</b>.</li><li>Si no contesta nada, algo (casi siempre un cortafuegos) descarta el paquete: <b>filtrado</b>.</li></ul></div><figure class="fig fig-flujo" id="09-diagrama-1"><div class="lienzo"><svg viewBox="0 0 900 470" style="min-width:760px" role="img" aria-label="Tres puertos de la tienda y la respuesta a un escaneo SYN. Al puerto 443 el atacante manda SYN y recibe SYN/ACK: está abierto y corta con RST. Al puerto 25 recibe RST: el equipo existe pero nadie escucha, cerrado. Al puerto 5432 no recibe nada, ni al reintentar, porque el cortafuegos descarta el paquete: filtrado." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="e91-tra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-tra"/></marker><marker id="e91-warm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-warm"/></marker><marker id="e91-enl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-enl"/></marker><marker id="e91-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">ESCANEO SYN: CADA RESPUESTA DICE ALGO DISTINTO DEL PUERTO</text>
+<rect x="55.0" y="36" width="190" height="40" rx="6" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)" />
+<text x="150.0" y="52.5" class="t t-b" text-anchor="middle">Atacante</text>
+<text x="150.0" y="67.5" class="t" text-anchor="middle">192.0.2.66</text>
+<line x1="150" y1="76" x2="150" y2="452" class="vida"/>
+<rect x="375.0" y="36" width="190" height="40" rx="6" class="caja" />
+<text x="470.0" y="52.5" class="t t-b" text-anchor="middle">Tienda</text>
+<text x="470.0" y="67.5" class="t" text-anchor="middle">203.0.113.80</text>
+<line x1="470" y1="76" x2="470" y2="452" class="vida"/>
+<rect x="324" y="100" width="12" height="340" rx="3" class="caja" style="fill:var(--paper);stroke:var(--muted);stroke-dasharray:4 3" />
+<text x="330" y="92" class="t t-xs t-m" text-anchor="middle">cortafuegos</text>
+<rect x="20" y="105" width="560" height="104" rx="8" class="caja" style="fill:none;stroke:var(--line)" />
+<text x="30" y="124" class="t t-b" text-anchor="start">Puerto 443</text>
+<line x1="150" y1="140" x2="466" y2="150" class="ln s-tra" style="stroke-width:2" marker-end="url(#e91-tra)"/>
+<text x="215" y="134" class="t t-s k-tra" text-anchor="middle">SYN al 443</text>
+<line x1="470" y1="168" x2="154" y2="178" class="ln s-enl" style="stroke-width:2" marker-end="url(#e91-enl)"/>
+<text x="400" y="166" class="t t-s k-enl" text-anchor="middle">SYN/ACK</text>
+<line x1="150" y1="192" x2="466" y2="198" class="ln s-warm" style="stroke-width:2" marker-end="url(#e91-warm)"/>
+<text x="230" y="190" class="t t-s k-warm" text-anchor="middle">RST: el escáner corta</text>
+<rect x="20" y="218" width="560" height="80" rx="8" class="caja" style="fill:none;stroke:var(--line)" />
+<text x="30" y="237" class="t t-b" text-anchor="start">Puerto 25</text>
+<line x1="150" y1="255" x2="466" y2="262" class="ln s-tra" style="stroke-width:2" marker-end="url(#e91-tra)"/>
+<text x="215" y="250" class="t t-s k-tra" text-anchor="middle">SYN al 25</text>
+<line x1="470" y1="280" x2="154" y2="288" class="ln s-warm" style="stroke-width:2" marker-end="url(#e91-warm)"/>
+<text x="400" y="277" class="t t-s k-warm" text-anchor="middle">RST</text>
+<rect x="20" y="307" width="560" height="142" rx="8" class="caja" style="fill:none;stroke:var(--line)" />
+<text x="30" y="326" class="t t-b" text-anchor="start">Puerto 5432</text>
+<line x1="150" y1="346" x2="318" y2="352" class="ln s-tra" style="stroke-width:2" marker-end="url(#e91-tra)"/>
+<line x1="325" y1="346" x2="339" y2="360" style="stroke:var(--warm);stroke-width:3.5;stroke-linecap:round"/><line x1="325" y1="360" x2="339" y2="346" style="stroke:var(--warm);stroke-width:3.5;stroke-linecap:round"/>
+<text x="215" y="340" class="t t-s k-tra" text-anchor="middle">SYN al 5432</text>
+<text x="352" y="357" class="t t-s k-warm" text-anchor="start">descartado</text>
+<line x1="150" y1="396" x2="318" y2="402" class="ln s-tra" style="stroke-width:2" marker-end="url(#e91-tra)"/>
+<line x1="325" y1="396" x2="339" y2="410" style="stroke:var(--warm);stroke-width:3.5;stroke-linecap:round"/><line x1="325" y1="410" x2="339" y2="396" style="stroke:var(--warm);stroke-width:3.5;stroke-linecap:round"/>
+<text x="215" y="390" class="t t-s k-tra" text-anchor="middle">mismo SYN, reintento</text>
+<text x="352" y="407" class="t t-s k-warm" text-anchor="start">descartado</text>
+<text x="30" y="438" class="t t-s t-m" text-anchor="start">No llega nada: Nmap espera y da el puerto por filtrado.</text>
+<rect x="600" y="105" width="290" height="104" rx="8" class="c-enl" />
+<circle cx="618" cy="123" r="10" class="c-enl"/>
+<text x="618" y="127" class="t t-s t-b" text-anchor="middle">1</text>
+<text x="634" y="127" class="t t-b k-enl" text-anchor="start">Abierto</text>
+<text x="612" y="146" class="t t-s" text-anchor="start">Hay un servicio escuchando.</text>
+<text x="612" y="160" class="t t-s" text-anchor="start">Siguiente paso: averiguar qué</text>
+<text x="612" y="174" class="t t-s" text-anchor="start">programa y qué versión.</text>
+<rect x="600" y="218" width="290" height="80" rx="8" class="c-fis" />
+<circle cx="618" cy="236" r="10" class="c-fis"/>
+<text x="618" y="240" class="t t-s t-b" text-anchor="middle">2</text>
+<text x="634" y="240" class="t t-b k-fis" text-anchor="start">Cerrado</text>
+<text x="612" y="259" class="t t-s" text-anchor="start">El equipo existe y responde,</text>
+<text x="612" y="273" class="t t-s" text-anchor="start">pero ese puerto no tiene servicio.</text>
+<rect x="600" y="307" width="290" height="142" rx="8" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)" />
+<circle cx="618" cy="325" r="10" class="c-apl"/>
+<text x="618" y="329" class="t t-s t-b" text-anchor="middle">3</text>
+<text x="634" y="329" class="t t-b k-warm" text-anchor="start">Filtrado</text>
+<text x="612" y="348" class="t t-s" text-anchor="start">Hay una defensa en el camino.</text>
+<text x="612" y="362" class="t t-s" text-anchor="start">No se sabe qué hay detrás: el</text>
+<text x="612" y="376" class="t t-s" text-anchor="start">silencio también informa que</text>
+<text x="612" y="390" class="t t-s" text-anchor="start">algo existe y está protegido.</text>
+</svg></div><figcaption><b>Tres puertos, tres respuestas.</b> El atacante <code>192.0.2.66</code> sondea la IP pública de la tienda, <code>203.0.113.80</code>. (1) Al 443 llega un <code>SYN</code> y vuelve <code>SYN/ACK</code>: abierto, y el escáner corta con <code>RST</code>. (2) Al 25 vuelve <code>RST</code>: el equipo está, pero nadie escucha. (3) Al 5432 (la base de datos) no vuelve nada, ni siquiera después de reintentar: el cortafuegos lo descarta, y el atacante aprende que hay algo ahí y que está protegido. A la derecha, qué aprende el atacante de cada estado.</figcaption></figure><div class="prose"><p>Por omisión, el comando <code>nmap &lt;objetivo&gt;</code> prueba los 1.000 puertos TCP más populares. Con UDP no hay saludo: un puerto cerrado devuelve un error <b>ICMP</b> (<i>Internet Control Message Protocol</i>, protocolo de mensajes de control de Internet) de «puerto inalcanzable», y el silencio significa «abierto o filtrado». El escaneo SYN necesita privilegios de administrador (envía paquetes crudos); sin ellos Nmap cae al <b>escaneo de conexión</b> (<i>connect scan</i>), que completa la conexión y deja más huella en el registro del servicio (<a href="https://nmap.org/book/man-port-scanning-techniques.html" target="_blank" rel="noopener">la documentación</a>).</p><p>Saber qué puerto está abierto es la mitad. La otra mitad es la <b>huella del servicio</b> (<i>service fingerprinting</i>): qué programa y qué versión contestan. Nmap lo averigua leyendo el <b>estandarte</b> (<i>banner</i>) que muchos servicios anuncian al conectarse, y comparando el comportamiento con una base de huellas conocidas (la opción <code>-sV</code> para servicios, <code>-O</code> para el sistema operativo). La versión importa porque cada versión tiene sus vulnerabilidades publicadas (<a href="01-que-es-la-seguridad.html">capítulo 1</a>): saber que un puerto responde con <code>Server: BaseHTTP/0.6 Python/3.12.2</code> (lo que contesta el servicio de metadatos de la tienda del curso en el 8081) le dice al atacante qué buscar. Esconder el estandarte no arregla nada (es seguridad por oscuridad), pero sí quita información gratis.</p><p>La lección defensiva del escaneo es la <b>superficie de ataque</b>: cada puerto abierto es código que alguien tiene que mantener al día. La primera defensa no es un producto, es una dirección. La tienda del curso escucha en <code>127.0.0.1</code>, la dirección de «solo desde esta misma máquina», y por eso ningún otro equipo de tu red la ve; un servidor que escucha en <code>0.0.0.0</code> se ofrece a todas las interfaces. Un escaneo propio y periódico, solo contra tu red, encuentra el servicio que alguien dejó encendido.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Escanea tu propio computador y compara con lo que dice el sistema</h3></div><p>Vas a ver qué puertos escuchan en tu máquina con dos herramientas distintas: el escáner (que mira desde afuera) y el sistema operativo (que lo sabe desde adentro). Solo escaneas <code>localhost</code>, tu propio equipo. Nmap se instala desde <code>nmap.org</code> (en Windows trae Npcap), con <code>brew install nmap</code> en macOS o <code>sudo apt install nmap</code> en Debian y Ubuntu. Si quieres un puerto extra para encontrar, abre otra terminal en la carpeta <code>seguridad</code> y levanta la tienda con <code>python tienda_lab.py</code> (se detiene con Ctrl+C), que escucha en los puertos 8080 y 8081.</p><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac">macOS</button><button type="button" role="tab" data-so="linux">Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>nmap localhost</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>Get-NetTCPConnection -State Listen | Sort-Object LocalPort | Select-Object LocalAddress, LocalPort, OwningProcess</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>Get-Process -Id (Get-NetTCPConnection -State Listen -LocalPort 8080).OwningProcess</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac"><div class="cmd-l"><code>nmap localhost</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>sudo lsof -i -P -n -sTCP:LISTEN</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="linux"><div class="cmd-l"><code>nmap localhost</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>ss -tlnp</code><button type="button" class="copiar">Copiar</button></div></div></div><p>Para ver la huella de la tienda, y solo si la dejaste corriendo (el último comando de Windows también lo necesita):</p><div class="cmds"><div class="cmd-panel" data-so="win mac linux"><div class="cmd-l"><code>nmap -sV -p 8080,8081 localhost</code><button type="button" class="copiar">Copiar</button></div></div></div><p><b>Qué observar:</b> la salida de Nmap es una tabla <code>PORT  STATE  SERVICE</code> con los puertos abiertos y una línea «Not shown» que resume los demás. Compárala con la lista del sistema: ¿hay algún puerto que no sabías que escuchaba? Mira también la dirección: <code>127.0.0.1</code> (o <code>::1</code>) significa «solo desde aquí», <code>0.0.0.0</code> o <code>*</code> significa «desde cualquier equipo que llegue». Con <code>-sV</code>, compara lo que dice Nmap con la cabecera <code>Server</code> de <code>curl -i http://127.0.0.1:8081/</code> (en la tienda, <code>BaseHTTP/0.6</code> y la versión de tu Python). No escanees otra cosa; fuera de tu máquina, el único objetivo autorizado públicamente es <code>scanme.nmap.org</code>.</p></div></section>
+<section><h2>Suplantación en la red local: ARP, DHCP y el atacante en el medio</h2><div class="prose"><p>Una red local nació para que los equipos que se conocen hablen rápido, y por eso confía. El <a href="https://aaramirez.github.io/redes-de-computadoras/03-enlace-y-ethernet.html" target="_blank" rel="noopener">capítulo de enlace de Redes de computadoras</a> explica el protocolo <b>ARP</b> (<i>Address Resolution Protocol</i>, <a href="https://www.rfc-editor.org/rfc/rfc826" target="_blank" rel="noopener">RFC 826</a>), que traduce una dirección IP en una dirección <b>MAC</b> (<i>Media Access Control</i>, de control de acceso al medio, la de la tarjeta de red), y termina con una frase que este capítulo convierte en ataque: ARP no tiene ninguna autenticación, quien responda primero gana. Peor: los equipos actualizan su caché ARP con respuestas que nadie les preguntó.</p><p>Sigamos la casa del extremo A de Redes. El router es <code>192.168.1.1</code> (MAC <code>02:00:00:00:00:01</code>), el portátil de la víctima es <code>192.168.1.23</code> (<code>02:00:00:00:00:23</code>), y alguien conectó a esa red un tercer equipo, <code>192.168.1.66</code> (<code>02:00:00:00:00:66</code>). El atacante hace tres cosas:</p><ol class="steps"><li><span>Le manda a la víctima una respuesta ARP que ella no pidió: «<code>192.168.1.1</code> está en <code>02:00:00:00:00:66</code>». La víctima actualiza su caché. Desde ahora, cada trama que dirige a su puerta de enlace llega al atacante.</span></li><li><span>Le manda al router lo mismo al revés: «<code>192.168.1.23</code> está en <code>02:00:00:00:00:66</code>». Ahora también las respuestas pasan por él.</span></li><li><span>Activa el reenvío de paquetes en su propio sistema para que todo siga llegando a su destino. Si no reenvía, la víctima se queda sin Internet y el ataque se delata.</span></li></ol><p>Es un <b>ataque del hombre en el medio</b> (<i>man-in-the-middle</i>, MITM): el atacante no rompe ningún cifrado ni contraseña, solo se sienta en el camino. Repite las respuestas falsas cada pocos segundos, porque la caché caduca.</p></div><figure class="fig fig-flujo" id="09-diagrama-2"><div class="lienzo"><svg viewBox="0 0 900 470" style="min-width:760px" role="img" aria-label="Envenenamiento ARP en la casa del extremo A. La víctima pregunta quién es 192.168.1.1 y el router responde con su MAC verdadera. Luego el atacante envía a la víctima una respuesta ARP que nadie pidió, con su propia MAC, y la víctima actualiza su caché. Envía al router otra respuesta falsa. Desde ahí el tráfico de la víctima pasa por el atacante, que lo reenvía al router, y lo mismo pasa a la inversa." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="e92-enl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-enl"/></marker><marker id="e92-warm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-warm"/></marker><marker id="e92-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-red"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">ENVENENAMIENTO ARP: LA ÚLTIMA RESPUESTA GANA</text>
+<rect x="30.0" y="36" width="180" height="40" rx="6" class="caja" />
+<text x="120.0" y="52.5" class="t t-b" text-anchor="middle">Router</text>
+<text x="120.0" y="67.5" class="t" text-anchor="middle">192.168.1.1 · …:01</text>
+<line x1="120" y1="76" x2="120" y2="452" class="vida"/>
+<rect x="310.0" y="36" width="180" height="40" rx="6" class="caja" />
+<text x="400.0" y="52.5" class="t t-b" text-anchor="middle">Víctima</text>
+<text x="400.0" y="67.5" class="t" text-anchor="middle">192.168.1.23 · …:23</text>
+<line x1="400" y1="76" x2="400" y2="452" class="vida"/>
+<rect x="590.0" y="36" width="180" height="40" rx="6" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)" />
+<text x="680.0" y="52.5" class="t t-b" text-anchor="middle">Atacante</text>
+<text x="680.0" y="67.5" class="t" text-anchor="middle">192.168.1.66 · …:66</text>
+<line x1="680" y1="76" x2="680" y2="452" class="vida"/>
+<circle cx="20" cy="110" r="10" class="c-red"/>
+<text x="20" y="114" class="t t-s t-b" text-anchor="middle">1</text>
+<line x1="400" y1="110" x2="124" y2="110" class="ln s-red" style="stroke-width:2" marker-end="url(#e92-red)"/>
+<text x="262.0" y="104" class="t t-s" text-anchor="middle">¿quién tiene 192.168.1.1? (difusión)</text>
+<circle cx="20" cy="142" r="10" class="c-enl"/>
+<text x="20" y="146" class="t t-s t-b" text-anchor="middle">2</text>
+<line x1="120" y1="142" x2="396" y2="142" class="ln s-enl" style="stroke-width:2" marker-end="url(#e92-enl)"/>
+<text x="258.0" y="136" class="t t-s" text-anchor="middle">192.168.1.1 está en …:01</text>
+<rect x="20" y="160" width="860" height="1" rx="0" class="caja" style="fill:var(--line);stroke:none" />
+<text x="880" y="176" class="t t-xs t-m" text-anchor="end">normal</text>
+<circle cx="20" cy="204" r="10" class="c-apl"/>
+<text x="20" y="208" class="t t-s t-b" text-anchor="middle">3</text>
+<line x1="680" y1="204" x2="404" y2="204" class="ln s-warm" style="stroke-width:2" marker-end="url(#e92-warm)"/>
+<text x="542.0" y="198" class="t t-s" text-anchor="middle" style="fill:var(--warm)">respuesta que nadie pidió: 192.168.1.1 está en …:66</text>
+<rect x="310" y="218" width="180" height="34" rx="6" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)" />
+<text x="400.0" y="239.0" class="t t-s" text-anchor="middle">caché: 192.168.1.1 → …:66</text>
+<circle cx="20" cy="242" r="10" class="c-apl"/>
+<text x="20" y="246" class="t t-s t-b" text-anchor="middle">4</text>
+<circle cx="20" cy="290" r="10" class="c-apl"/>
+<text x="20" y="294" class="t t-s t-b" text-anchor="middle">5</text>
+<line x1="680" y1="290" x2="124" y2="290" class="ln s-warm" style="stroke-width:2" marker-end="url(#e92-warm)"/>
+<text x="402.0" y="284" class="t t-s" text-anchor="middle" style="fill:var(--warm)">respuesta falsa al router: 192.168.1.23 está en …:66</text>
+<rect x="30" y="304" width="180" height="34" rx="6" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)" />
+<text x="120.0" y="325.0" class="t t-s" text-anchor="middle">caché: 192.168.1.23 → …:66</text>
+<rect x="20" y="350" width="860" height="1" rx="0" class="caja" style="fill:var(--line);stroke:none" />
+<text x="880" y="366" class="t t-xs t-m" text-anchor="end">envenenado: todo pasa por el atacante</text>
+<circle cx="20" cy="392" r="10" class="c-red"/>
+<text x="20" y="396" class="t t-s t-b" text-anchor="middle">6</text>
+<line x1="400" y1="392" x2="676" y2="392" class="ln s-warm" style="stroke-width:2" marker-end="url(#e92-warm)"/>
+<text x="538.0" y="386" class="t t-s" text-anchor="middle" style="fill:var(--warm)">paquete a Internet, destino MAC …:66</text>
+<circle cx="20" cy="426" r="10" class="c-red"/>
+<text x="20" y="430" class="t t-s t-b" text-anchor="middle">7</text>
+<line x1="680" y1="426" x2="124" y2="426" class="ln s-warm" style="stroke-width:2" marker-end="url(#e92-warm)"/>
+<text x="402.0" y="420" class="t t-s" text-anchor="middle" style="fill:var(--warm)">lo reenvía al router con origen MAC …:66</text>
+<circle cx="20" cy="456" r="10" class="c-enl"/>
+<text x="20" y="460" class="t t-s t-b" text-anchor="middle">8</text>
+<text x="400" y="460" class="t t-s" text-anchor="middle">la respuesta vuelve por el mismo camino, a la inversa</text>
+</svg></div><figcaption><b>Envenenamiento ARP, mensaje por mensaje.</b> (1) La víctima pregunta por difusión quién es <code>192.168.1.1</code> y (2) el router responde con su MAC verdadera: todo normal. (3) El atacante envía a la víctima una respuesta ARP no solicitada con la IP del router y su propia MAC, y (4) la víctima sobrescribe su caché. (5) Con una segunda respuesta falsa, el router aprende que <code>192.168.1.23</code> está en la MAC del atacante. (6) El tráfico de la víctima hacia Internet viaja ahora a la MAC <code>…:66</code>; el atacante lo lee y (7) lo reenvía al router, y lo mismo pasa a la inversa.</figcaption></figure><div class="lab" id="09-lab-1"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Envenenamiento ARP en una red simulada: mira cómo cambia la tabla ARP de la víctima y por dónde pasan sus paquetes</h3></div><p class="hint">Pulsa «Paso» para avanzar: la caché de la víctima empieza con la MAC verdadera del router y, tras la respuesta falsa, apunta a la del atacante. Desmarca «El atacante envenena también al router» y verás que solo captura el sentido de ida; desmarca «El atacante reenvía los paquetes» para ver la diferencia entre un ataque que se nota (la víctima pierde la conexión) y uno que no. Cambia el tráfico de HTTP a HTTPS y mira qué lee el atacante. Después elige una defensa (una entrada estática, o la inspección dinámica de ARP en el conmutador) y repite el ataque.</p><style>
+[id="09-lab-1"] .c9l1-caja{overflow-x:auto;max-width:100%;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+[id="09-lab-1"] svg.c9l1-svg{display:block;width:100%;min-width:620px;height:auto;font-family:var(--f-display)}
+[id="09-lab-1"] .c9l1-enl{stroke:var(--line);stroke-width:2}
+[id="09-lab-1"] .c9l1-nodo{fill:var(--card);stroke:var(--ink);stroke-width:1.5}
+[id="09-lab-1"] .c9l1-nodo.atk{fill:var(--warm-soft);stroke:var(--warm);stroke-width:2.5}
+[id="09-lab-1"] .c9l1-nodo.sw{fill:var(--paper);stroke:var(--muted)}
+[id="09-lab-1"] .c9l1-t{fill:var(--ink);font:700 13px var(--f-display)}
+[id="09-lab-1"] .c9l1-s{fill:var(--muted);font:500 11px var(--f-mono)}
+[id="09-lab-1"] .c9l1-w{fill:var(--warm)}
+[id="09-lab-1"] .c9l1-g{fill:var(--good);font:700 12px var(--f-display)}
+[id="09-lab-1"] .c9l1-fl{fill:none;stroke-width:3}
+[id="09-lab-1"] .c9l1-fl.n{stroke:var(--accent)}
+[id="09-lab-1"] .c9l1-fl.m{stroke:var(--warm)}
+[id="09-lab-1"] .c9l1-fl.r{stroke-dasharray:6 4}
+[id="09-lab-1"] .c9l1-ah.n{fill:var(--accent)}
+[id="09-lab-1"] .c9l1-ah.m{fill:var(--warm)}
+[id="09-lab-1"] .c9l1-x{stroke:var(--warm);stroke-width:4;stroke-linecap:round}
+[id="09-lab-1"] .c9l1-pan{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:12px;align-items:start}
+[id="09-lab-1"] .c9l1-c{border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--card);min-width:0}
+[id="09-lab-1"] .c9l1-c h4{margin:0 0 6px;font:700 .8rem var(--f-display);color:var(--ink)}
+[id="09-lab-1"] .c9l1-tab{width:100%;font:500 .74rem var(--f-mono);border-collapse:collapse}
+[id="09-lab-1"] .c9l1-tab th,[id="09-lab-1"] .c9l1-tab td{padding:3px 6px;border-bottom:1px solid var(--line);text-align:left;overflow-wrap:anywhere}
+[id="09-lab-1"] .c9l1-tab td.mal{color:var(--warm);font-weight:700;background:var(--warm-soft)}
+[id="09-lab-1"] .c9l1-tab td.bien{color:var(--good);font-weight:700}
+[id="09-lab-1"] .c9l1-ev{list-style:none;margin:0;padding:0;display:grid;gap:3px;font:500 .8rem var(--f-display)}
+[id="09-lab-1"] .c9l1-ev li{padding:2px 6px;border-radius:5px;background:var(--paper)}
+[id="09-lab-1"] .c9l1-ev li.now{background:var(--accent-soft);font-weight:700}
+[id="09-lab-1"] .c9l1-ev li.off{color:var(--muted)}
+[id="09-lab-1"] .opciones label.c9l1-chk{display:flex;gap:8px;align-items:center;font:600 .82rem var(--f-display);color:var(--muted)}
+</style>
+<div class="opciones">
+  <label class="c9l1-chk"><input type="checkbox" id="c9l1-router" checked> El atacante envenena también al router</label>
+  <label class="c9l1-chk"><input type="checkbox" id="c9l1-fwd" checked> El atacante reenvía los paquetes</label>
+  <label>Tráfico de la víctima
+    <select id="c9l1-tr">
+      <option value="http" selected>HTTP, sin cifrar</option>
+      <option value="https">HTTPS (TLS)</option>
+    </select>
+  </label>
+  <label>Defensa
+    <select id="c9l1-def">
+      <option value="ninguna" selected>Ninguna</option>
+      <option value="estatica">Entrada ARP estática en la víctima</option>
+      <option value="dai">Inspección dinámica de ARP (DAI) en el conmutador</option>
+    </select>
+  </label>
+</div>
+<div class="btns" role="group" aria-label="Control del ataque">
+  <button type="button" class="primary" id="c9l1-paso">Paso</button>
+  <button type="button" id="c9l1-rs">Reiniciar</button>
+</div>
+<div class="c9l1-caja"><svg id="c9l1-svg" class="c9l1-svg" viewBox="0 0 760 340" role="img" aria-label="Red local de la casa con el router, la víctima y el atacante unidos a un conmutador, y el camino de los paquetes de la víctima"></svg></div>
+<div class="readout texto" id="c9l1-out" aria-live="polite"><span>Cargando…</span></div>
+<div class="c9l1-pan">
+  <div class="c9l1-c"><h4>Caché ARP de la víctima (192.168.1.23)</h4><table class="c9l1-tab" id="c9l1-tv"></table></div>
+  <div class="c9l1-c"><h4>Caché ARP del router (192.168.1.1)</h4><table class="c9l1-tab" id="c9l1-tr2"></table></div>
+  <div class="c9l1-c"><h4>Qué ha pasado</h4><ul class="c9l1-ev" id="c9l1-ev"></ul></div>
+</div>
+<p class="hint">Direcciones de la casa del extremo A de Redes de computadoras: router <code>192.168.1.1</code> (<code>02:00:00:00:00:01</code>), víctima <code>192.168.1.23</code> (<code>02:00:00:00:00:23</code>) y atacante <code>192.168.1.66</code> (<code>02:00:00:00:00:66</code>). Es una simulación: no se envía ningún paquete de verdad.</p></div><div class="prose"><p>¿Qué ve el atacante? Todo lo que viaje sin cifrar: una página <b>HTTP</b> (<i>Hypertext Transfer Protocol</i>, protocolo de transferencia de hipertexto), una consulta <b>DNS</b> (<i>Domain Name System</i>, sistema de nombres de dominio), el nombre de usuario y la clave de un formulario. Con <b>HTTPS</b> (HTTP sobre TLS, <i>HTTP Secure</i>; se explica en la sección final, «VPN y TLS como defensa») lo que ve son bytes ininteligibles, y si intentara cambiarlos el navegador avisaría de un certificado inválido. Por eso el ataque se completa con un <i>downgrade</i>: forzar al navegador a usar HTTP, como automatizó <code>sslstrip</code> (2009). Lo cierra <b>HSTS</b> (<i>HTTP Strict Transport Security</i>, <a href="https://www.rfc-editor.org/rfc/rfc6797" target="_blank" rel="noopener">RFC 6797</a>), una cabecera con la que el sitio le dice al navegador «a este dominio, solo por HTTPS»: protege desde la segunda visita, o desde la primera si el dominio está en la lista de precarga del navegador; en una primera visita sin precarga, <code>sslstrip</code> todavía puede funcionar.</p><p>Las defensas de capa 2 son del switch, no del servidor:</p><ul><li><b>Inspección dinámica de ARP</b> (<i>DAI</i>, <i>dynamic ARP inspection</i>). El conmutador compara cada respuesta ARP con una tabla de asociaciones IP-MAC-puerto que construyó escuchando las conversaciones <b>DHCP</b> (<i>DHCP snooping</i>, ver abajo) y descarta las que no coinciden.</li><li><b>Seguridad de puerto</b> (<i>port security</i>): limitar cuántas MAC puede usar cada puerto y cuáles. Y <b>802.1X</b> (norma IEEE de control de acceso a la red por puerto, <i>port-based network access control</i>): que un equipo se autentique antes de que el puerto le deje pasar tráfico.</li><li><b>Aislamiento de clientes</b> (<i>client isolation</i>) en el Wi-Fi de invitados: que dos equipos conectados al mismo punto de acceso no puedan hablarse, solo con el router.</li><li>Una <b>entrada ARP estática</b> para el router funciona, pero no escala.</li><li><b>Detección</b>: una herramienta como <code>arpwatch</code> avisa cuando una dirección IP cambia de MAC. La señal clásica del envenenamiento es dos IP distintas (<code>192.168.1.1</code> y <code>192.168.1.66</code>) respondiendo con la misma MAC.</li><li>Y la defensa de fondo: <b>cifrar de extremo a extremo</b> para que, aunque el atacante esté en el medio, no tenga qué leer.</li></ul><p><b>DHCP</b> (<i>Dynamic Host Configuration Protocol</i>, <a href="https://www.rfc-editor.org/rfc/rfc2131" target="_blank" rel="noopener">RFC 2131</a>) tiene el mismo defecto. El equipo que llega grita por difusión «necesito una dirección» y un servidor se la da, con la puerta de enlace y el DNS (los cuatro mensajes, en la figura). Nadie autentica al servidor. Un <b>servidor DHCP falso</b> (<i>rogue DHCP server</i>) que conteste más rápido le entrega a la víctima su propio equipo como puerta de enlace y como DNS: un hombre en el medio sin necesidad de ARP. Y el <b>agotamiento del <i>pool</b></i> (<i>DHCP starvation</i>) pide direcciones con MAC inventadas hasta vaciar el conjunto de direcciones libres, para que el servidor legítimo ya no pueda atender y solo conteste el falso. La defensa es <b>DHCP snooping</b>: el conmutador marca qué puertos son de confianza (el del servidor verdadero) y descarta las ofertas que llegan por los demás. En IPv6 existe el equivalente, los anuncios de router falsos (<i>router advertisement</i>), y su defensa se llama <i>RA Guard</i> (<i>Router Advertisement Guard</i>, protección contra anuncios de router; <a href="https://www.rfc-editor.org/rfc/rfc6105" target="_blank" rel="noopener">RFC 6105</a>).</p></div><figure class="fig fig-flujo" id="09-diagrama-7"><div class="lienzo"><svg viewBox="0 0 900 440" style="min-width:760px" role="img" aria-label="El intercambio DHCP con un servidor falso. El equipo nuevo envía por difusión un DISCOVER. El servidor falso contesta primero con un OFFER que lo anuncia como puerta de enlace y DNS. El OFFER del servidor legítimo llega tarde. El equipo acepta la primera oferta con un REQUEST y el servidor falso confirma con el ACK. El equipo queda enviando su tráfico al atacante. Abajo, el agotamiento del conjunto de direcciones libres." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="e97-tra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-tra"/></marker><marker id="e97-enl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-enl"/></marker><marker id="e97-warm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-warm"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">DHCP: QUIEN CONTESTA PRIMERO, MANDA</text>
+<rect x="30.0" y="36" width="180" height="40" rx="6" class="caja" />
+<text x="120.0" y="52.5" class="t t-b" text-anchor="middle">Equipo nuevo</text>
+<text x="120.0" y="67.5" class="t" text-anchor="middle">sin dirección</text>
+<line x1="120" y1="76" x2="120" y2="340" class="vida"/>
+<rect x="310.0" y="36" width="180" height="40" rx="6" class="c-apl" />
+<text x="400.0" y="52.5" class="t t-b" text-anchor="middle">Servidor DHCP</text>
+<text x="400.0" y="67.5" class="t" text-anchor="middle">legítimo</text>
+<line x1="400" y1="76" x2="400" y2="340" class="vida"/>
+<rect x="590.0" y="36" width="180" height="40" rx="6" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)" />
+<text x="680.0" y="52.5" class="t t-b" text-anchor="middle">Servidor DHCP falso</text>
+<text x="680.0" y="67.5" class="t" text-anchor="middle">el atacante</text>
+<line x1="680" y1="76" x2="680" y2="340" class="vida"/>
+<circle cx="20" cy="110" r="10" class="c-tra"/>
+<text x="20" y="114" class="t t-s t-b" text-anchor="middle">1</text>
+<line x1="120" y1="110" x2="396" y2="110" class="ln s-tra" style="stroke-width:2" marker-end="url(#e97-tra)"/>
+<line x1="404" y1="110" x2="676" y2="110" class="ln s-tra" style="stroke-width:2" marker-end="url(#e97-tra)"/>
+<text x="260.0" y="104" class="t t-s" text-anchor="middle">DISCOVER (difusión)</text>
+<text x="540.0" y="104" class="t t-s" text-anchor="middle">lo oyen todos</text>
+<text x="880" y="114" class="t t-xs t-m" text-anchor="end">descubrir</text>
+<rect x="20" y="130" width="860" height="1" rx="0" class="caja" style="fill:var(--line);stroke:none" />
+<circle cx="20" cy="166" r="10" class="c-apl"/>
+<text x="20" y="170" class="t t-s t-b" text-anchor="middle">2</text>
+<line x1="680" y1="166" x2="124" y2="166" class="ln s-warm" style="stroke-width:2" marker-end="url(#e97-warm)"/>
+<text x="260.0" y="160" class="t t-s" text-anchor="middle" style="fill:var(--warm)">OFFER: puerta y DNS = atacante</text>
+<text x="880" y="170" class="t t-xs t-m" text-anchor="end">ofrecer: el falso gana</text>
+<circle cx="20" cy="206" r="10" class="c-enl"/>
+<text x="20" y="210" class="t t-s t-b" text-anchor="middle">3</text>
+<line x1="400" y1="206" x2="124" y2="206" class="ln s-enl" style="stroke-width:2" marker-end="url(#e97-enl)"/>
+<text x="262.0" y="200" class="t t-s" text-anchor="middle">OFFER legítimo (tarde)</text>
+<rect x="20" y="226" width="860" height="1" rx="0" class="caja" style="fill:var(--line);stroke:none" />
+<circle cx="20" cy="262" r="10" class="c-tra"/>
+<text x="20" y="266" class="t t-s t-b" text-anchor="middle">4</text>
+<line x1="120" y1="262" x2="396" y2="262" class="ln s-tra" style="stroke-width:2" marker-end="url(#e97-tra)"/>
+<line x1="404" y1="262" x2="676" y2="262" class="ln s-tra" style="stroke-width:2" marker-end="url(#e97-tra)"/>
+<text x="260.0" y="256" class="t t-s" text-anchor="middle">REQUEST: acepto la primera</text>
+<text x="880" y="266" class="t t-xs t-m" text-anchor="end">pedir</text>
+<circle cx="20" cy="306" r="10" class="c-apl"/>
+<text x="20" y="310" class="t t-s t-b" text-anchor="middle">5</text>
+<line x1="680" y1="306" x2="124" y2="306" class="ln s-warm" style="stroke-width:2" marker-end="url(#e97-warm)"/>
+<text x="260.0" y="300" class="t t-s" text-anchor="middle" style="fill:var(--warm)">ACK: «esta es tu configuración»</text>
+<text x="880" y="310" class="t t-xs t-m" text-anchor="end">confirmar</text>
+<rect x="20" y="352" width="860" height="1" rx="0" class="caja" style="fill:var(--line);stroke:none" />
+<text x="20" y="374" class="t t-s" text-anchor="start" style="fill:var(--warm)">Resultado: el equipo manda todo su tráfico al atacante como si fuera su router, sin que ARP haya intervenido.</text>
+<text x="20" y="398" class="t t-s t-m" text-anchor="start">Agotamiento del pool: el atacante repite el DISCOVER con MAC inventadas hasta vaciar las direcciones libres,</text>
+<text x="20" y="414" class="t t-s t-m" text-anchor="start">y el servidor legítimo ya no puede ofrecer nada. Defensa: DHCP snooping en el conmutador.</text>
+</svg></div><figcaption><b>El intercambio DHCP con un servidor falso.</b> (1) El equipo nuevo pide una dirección por difusión (<code>DISCOVER</code>). (2) El servidor falso contesta primero con un <code>OFFER</code> que se anuncia como puerta de enlace y DNS. (3) El <code>OFFER</code> legítimo llega tarde. (4) El equipo acepta la primera con un <code>REQUEST</code> y (5) el falso confirma con el <code>ACK</code>. Abajo, el agotamiento del <i>pool</i>.</figcaption></figure></section>
+<section><h2>DNS: envenenamiento de caché y DNSSEC</h2><div class="prose"><p><a href="https://aaramirez.github.io/redes-de-computadoras/11-dns-a-fondo.html" target="_blank" rel="noopener">DNS a fondo</a> explica el ataque completo, y aquí van solo los puntos que le importan al defensor. El DNS clásico acepta una respuesta si coincide con la pregunta (nombre, tipo y un identificador de 16 bits). Quien cuele una respuesta falsa antes que la verdadera <b>envenena la caché</b>: los clientes del resolvedor reciben la dirección del atacante hasta que venza el <b>TTL</b> (<i>time to live</i>, tiempo de vida que el dueño del nombre fija para la respuesta). En 2008 Dan Kaminsky mostró cómo hacerlo en segundos preguntando por nombres que no existen, y la corrección fue aleatorizar también el puerto de origen: eleva el costo, no lo elimina.</p><p>La defensa de fondo es <b>DNSSEC</b> (<a href="https://www.rfc-editor.org/rfc/rfc4033" target="_blank" rel="noopener">RFC 4033</a> a <a href="https://www.rfc-editor.org/rfc/rfc4035" target="_blank" rel="noopener">4035</a>), que firma las respuestas: el resolvedor las valida con una cadena de confianza que parte de la raíz, y si una firma no valida responde <code>SERVFAIL</code> en lugar de entregar la dirección falsa. Para quien opera la tienda: firmar la zona, usar resolvedores que validen y proteger la cuenta del registrador con segundo factor. Cifrar la consulta (DNS sobre TLS o HTTPS) oculta el nombre consultado a quien mira la red, pero no al resolvedor (que ve quién pregunta y qué), y no garantiza quién responde.</p></div></section>
+<section><h2>Secuestro de rutas BGP y RPKI</h2><div class="prose"><p>Internet entero también confía. <a href="https://aaramirez.github.io/redes-de-computadoras/06-bgp.html" target="_blank" rel="noopener">BGP</a> es el protocolo (<i>Border Gateway Protocol</i>, protocolo de pasarela de frontera) con el que los operadores se cuentan qué direcciones alcanzan, y no verifica que quien anuncia un prefijo sea su dueño. Un <b>secuestro de prefijo</b> (<i>prefix hijack</i>) es un anuncio de un bloque ajeno, casi siempre más específico (un <code>/25</code> dentro de un <code>/24</code>), porque los routers prefieren el prefijo más largo; el 24 de febrero de 2008, un operador de Pakistán que quería bloquear YouTube dentro de su país lo anunció hacia afuera y dejó el servicio inaccesible para buena parte del mundo durante cerca de dos horas.</p><p>La defensa se llama <b>RPKI</b> (<i>Resource Public Key Infrastructure</i>): el dueño del bloque firma un <b>ROA</b> (<i>Route Origin Authorization</i>, autorización de origen de ruta) que dice qué sistema autónomo puede originarlo y hasta qué largo, y los routers que hacen <b>validación del origen de ruta</b> (ROV) descartan lo que no coincide. A la tienda, en Nube Ejemplo con la IP pública <code>203.0.113.80</code>, le toca poco: preguntar si el bloque de su proveedor tiene ROA, elegir un proveedor que valide y vigilar los anuncios inesperados.</p></div></section>
+<section><h2>Denegación de servicio: inundaciones, amplificación y mitigación</h2><div class="prose"><p>Cuando el objetivo no es robar sino que el servicio <b>no funcione</b>, el ataque es contra la <b>disponibilidad</b>, la tercera letra de la tríada del <a href="01-que-es-la-seguridad.html">capítulo 1</a>. Una <b>denegación de servicio</b> (<i>DoS</i>, <i>denial of service</i>) agota algún recurso del objetivo, y si el tráfico viene de muchos equipos a la vez es <b>distribuida</b> (<i>DDoS</i>). Hay tres familias, según el recurso que se agota:</p><ul><li><b>Volumétrica</b>: llenar el enlace. Mientras el atacante gaste más ancho de banda del que tiene la víctima, nada más importa.</li><li><b>De protocolo</b>: agotar una tabla del servidor o del cortafuegos. La <b>inundación SYN</b> (<i>SYN flood</i>) manda miles de <code>SYN</code> con direcciones de origen falsas y no completa nunca el saludo: el servidor reserva memoria para cada conexión a medio abrir hasta que se llena la cola y rechaza a los clientes verdaderos. (<a href="https://datatracker.ietf.org/doc/html/rfc4987" target="_blank" rel="noopener">RFC 4987</a>).</li><li><b>De aplicación</b>: pocas peticiones, pero caras. Mil peticiones por segundo a <code>/buscar?q=a</code>, que recorre toda la base, hacen más daño que un millón de paquetes vacíos.</li></ul><p>El atacante casi nunca usa sus propias máquinas: usa una <b>botnet</b>, una red de equipos ajenos infectados. La botnet Mirai, formada en 2016 por cámaras y routers con contraseñas de fábrica, inundó en octubre a Dyn, un proveedor de DNS del que dependían muchos sitios famosos.</p><p>El truco que más multiplica el daño es la <b>amplificación por reflexión</b> (<i>reflection and amplification</i>). Funciona con protocolos sobre UDP que no verifican quién pregunta. El atacante envía una consulta pequeña a un servidor público <b>con la dirección de origen falsificada</b>: la de la víctima. El servidor manda su respuesta, mucho más grande, a la víctima. El atacante gasta un byte y la víctima recibe docenas, desde servidores legítimos difíciles de bloquear. Se mide con el <b>factor de amplificación de ancho de banda</b> (BAF, <i>bandwidth amplification factor</i>): bytes que recibe la víctima por cada byte que envía el atacante.</p></div><figure class="fig fig-esquema" id="09-diagrama-3"><div class="lienzo"><svg viewBox="0 0 900 600" style="min-width:760px" role="img" aria-label="Reflexión y amplificación. El atacante envía consultas UDP de 64 bytes a tres servidores abiertos con la dirección de origen falsificada de la víctima, 203.0.113.80. Cada servidor responde a la víctima con 3.000 bytes: unas 47 veces más. Abajo, los factores de amplificación de CISA en escala logarítmica: SNMPv2 6,3, DNS de 28 a 54, NTP 556,9 y memcached de 10.000 a 51.000." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="e93-warm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-warm"/></marker><marker id="e93-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-red"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">REFLEXIÓN Y AMPLIFICACIÓN: EL ATACANTE GASTA UN BYTE, LA VÍCTIMA RECIBE DOCENAS</text>
+<rect x="24" y="130" width="190" height="90" rx="6" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)" />
+<text x="119.0" y="156.5" class="t t-b" text-anchor="middle">Atacante</text>
+<text x="119.0" y="171.5" class="t" text-anchor="middle">192.0.2.66</text>
+<text x="119.0" y="186.5" class="t" text-anchor="middle">ancho de banda propio:</text>
+<text x="119.0" y="201.5" class="t" text-anchor="middle">100 Mbps</text>
+<rect x="360" y="50" width="170" height="70" rx="6" class="c-red" />
+<text x="445.0" y="74.0" class="t t-b" text-anchor="middle">Servidor abierto 1</text>
+<text x="445.0" y="89.0" class="t" text-anchor="middle">UDP, sin verificar</text>
+<text x="445.0" y="104.0" class="t" text-anchor="middle">quién pregunta</text>
+<line x1="214" y1="175" x2="358" y2="85" class="ln s-warm" style="stroke-width:2" marker-end="url(#e93-warm)"/>
+<line x1="532" y1="85" x2="676" y2="175" class="ln s-red" style="stroke-width:2.5" marker-end="url(#e93-red)"/>
+<rect x="360" y="130" width="170" height="70" rx="6" class="c-red" />
+<text x="445.0" y="154.0" class="t t-b" text-anchor="middle">Servidor abierto 2</text>
+<text x="445.0" y="169.0" class="t" text-anchor="middle">UDP, sin verificar</text>
+<text x="445.0" y="184.0" class="t" text-anchor="middle">quién pregunta</text>
+<line x1="214" y1="175" x2="358" y2="165" class="ln s-warm" style="stroke-width:2" marker-end="url(#e93-warm)"/>
+<line x1="532" y1="165" x2="676" y2="175" class="ln s-red" style="stroke-width:2.5" marker-end="url(#e93-red)"/>
+<rect x="360" y="210" width="170" height="70" rx="6" class="c-red" />
+<text x="445.0" y="234.0" class="t t-b" text-anchor="middle">Servidor abierto 3</text>
+<text x="445.0" y="249.0" class="t" text-anchor="middle">UDP, sin verificar</text>
+<text x="445.0" y="264.0" class="t" text-anchor="middle">quién pregunta</text>
+<line x1="214" y1="175" x2="358" y2="245" class="ln s-warm" style="stroke-width:2" marker-end="url(#e93-warm)"/>
+<line x1="532" y1="245" x2="676" y2="175" class="ln s-red" style="stroke-width:2.5" marker-end="url(#e93-red)"/>
+<rect x="678" y="130" width="190" height="90" rx="6" class="caja" />
+<text x="773.0" y="163.0" class="t t-b" text-anchor="middle">Víctima</text>
+<text x="773.0" y="179.0" class="t" text-anchor="middle">203.0.113.80</text>
+<text x="773.0" y="195.0" class="t" text-anchor="middle">enlace de 1 Gbps</text>
+<circle cx="244" cy="112" r="10" class="c-apl"/>
+<text x="244" y="116" class="t t-s t-b" text-anchor="middle">1</text>
+<text x="236" y="66" class="t t-s k-warm" text-anchor="start">consulta de 64 B</text>
+<text x="236" y="80" class="t t-s k-warm" text-anchor="start">origen falso:</text>
+<text x="236" y="94" class="t t-s k-warm" text-anchor="start">203.0.113.80</text>
+<circle cx="600" cy="112" r="10" class="c-red"/>
+<text x="600" y="116" class="t t-s t-b" text-anchor="middle">2</text>
+<text x="560" y="72" class="t t-s k-red" text-anchor="start">respuesta de</text>
+<text x="560" y="86" class="t t-s k-red" text-anchor="start">3.000 B cada una</text>
+<rect x="24" y="292" width="844" height="58" rx="8" class="caja" />
+<text x="40" y="314" class="t t-s" text-anchor="start">Factor = 3.000 ÷ 64 ≈ 47. Con 100 Mbps de consultas, la víctima recibe cerca de 4,7 Gbps, desde servidores legítimos</text>
+<text x="40" y="328" class="t t-s" text-anchor="start">que no son del atacante: bloquear su dirección no sirve, y la IP del atacante no aparece en ningún paquete que llega.</text>
+<text x="24" y="378" class="t t-s t-b" text-anchor="start">Factores de amplificación de ancho de banda (CISA TA14-017A), escala logarítmica</text>
+<line x1="170.0" y1="392" x2="170.0" y2="580" class="ln" style="stroke:var(--grid);stroke-width:1"/>
+<text x="170.0" y="592" class="t t-xs t-m" text-anchor="middle">1</text>
+<line x1="290.0" y1="392" x2="290.0" y2="580" class="ln" style="stroke:var(--grid);stroke-width:1"/>
+<text x="290.0" y="592" class="t t-xs t-m" text-anchor="middle">10</text>
+<line x1="410.0" y1="392" x2="410.0" y2="580" class="ln" style="stroke:var(--grid);stroke-width:1"/>
+<text x="410.0" y="592" class="t t-xs t-m" text-anchor="middle">100</text>
+<line x1="530.0" y1="392" x2="530.0" y2="580" class="ln" style="stroke:var(--grid);stroke-width:1"/>
+<text x="530.0" y="592" class="t t-xs t-m" text-anchor="middle">1.000</text>
+<line x1="650.0" y1="392" x2="650.0" y2="580" class="ln" style="stroke:var(--grid);stroke-width:1"/>
+<text x="650.0" y="592" class="t t-xs t-m" text-anchor="middle">10.000</text>
+<line x1="770.0" y1="392" x2="770.0" y2="580" class="ln" style="stroke:var(--grid);stroke-width:1"/>
+<text x="770.0" y="592" class="t t-xs t-m" text-anchor="middle">100.000</text>
+<text x="160" y="417" class="t t-s t-b" text-anchor="end">SNMPv2</text>
+<rect x="170" y="400" width="95.9208659344298" height="26" rx="3" class="c-enl" style="opacity:.85" />
+<text x="273.9208659344298" y="417" class="t t-s" text-anchor="start">6,3</text>
+<text x="160" y="459" class="t t-s t-b" text-anchor="end">DNS</text>
+<rect x="170" y="442" width="207.88725117875623" height="26" rx="3" class="c-red" style="opacity:.85" />
+<line x1="343.6589637610663" y1="440" x2="343.6589637610663" y2="470" class="ln" style="stroke:var(--ink);stroke-width:2"/>
+<text x="385.88725117875623" y="459" class="t t-s" text-anchor="start">28 a 54</text>
+<text x="160" y="501" class="t t-s t-b" text-anchor="end">NTP</text>
+<rect x="170" y="484" width="329.4932661467711" height="26" rx="3" class="c-tra" style="opacity:.85" />
+<text x="507.4932661467711" y="501" class="t t-s" text-anchor="start">556,9</text>
+<text x="160" y="543" class="t t-s t-b" text-anchor="end">memcached</text>
+<rect x="170" y="526" width="564.9084211317524" height="26" rx="3" class="c-apl" style="opacity:.85" />
+<line x1="650.0" y1="524" x2="650.0" y2="554" class="ln" style="stroke:var(--ink);stroke-width:2"/>
+<text x="742.9084211317524" y="543" class="t t-s" text-anchor="start">10.000 a 51.000</text>
+</svg></div><figcaption><b>Reflexión y amplificación.</b> El atacante (<code>192.0.2.66</code>) envía consultas UDP de 64 bytes a tres servidores abiertos, todas con la dirección de origen <code>203.0.113.80</code>, la de la víctima. Cada servidor contesta a esa dirección con 3.000 bytes: la víctima recibe cerca de 47 veces lo que gastó el atacante, desde direcciones legítimas que no son las suyas. A la derecha, los factores medidos de varios protocolos (DNS, <i>Domain Name System</i>; NTP, <i>Network Time Protocol</i>, protocolo de hora de red; SNMPv2, <i>Simple Network Management Protocol</i> versión 2, protocolo de gestión de red), según la alerta de la agencia estadounidense de ciberseguridad CISA (<i>Cybersecurity and Infrastructure Security Agency</i>).</figcaption></figure><div class="prose"><p>La alerta TA14-017A de CISA, basada en el trabajo de Christian Rossow, publica los factores de decenas de protocolos: DNS entre 28 y 54, NTP 556,9, SNMPv2 6,3 y <b>memcached</b> (<i>memory cache daemon</i>, un servicio de caché en memoria) entre 10.000 y 51.000. El 28 de febrero de 2018 un ataque de memcached contra GitHub alcanzó un máximo de 1,35 terabits por segundo, 126,9 millones de paquetes por segundo, según el informe del propio GitHub: el sitio estuvo caído de 17:21 a 17:26 UTC e intermitente hasta las 17:30, cuando lo desviaron a un servicio de mitigación. Con el factor máximo de 51.000, a 1,35 Tbps le habrían bastado unos 26 Mbps del atacante: por eso la amplificación cambió el juego.</p></div><div class="lab" id="09-lab-3"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Amplificación DNS: mueve el tamaño de la consulta y de la respuesta y mira el factor de amplificación</h3></div><p class="hint">Con los valores por defecto (una consulta de 64 bytes, una respuesta de 3.000 bytes y 100 Mbps del atacante) la víctima recibe unos 4,7 Gbps y un enlace de 1 Gbps se satura casi cinco veces. Cambia los tamaños y mira cómo se mueve el factor; carga los factores de NTP o de memcached de la tabla de CISA y mira cuánto cambia el ancho de banda que necesita el atacante. Después activa las defensas una por una: la que corta el ataque de raíz es la que impide falsificar el origen.</p><style>
+[id="09-lab-3"] .opciones label.c9l3-chk{display:flex;gap:8px;align-items:center;font:600 .82rem var(--f-display);color:var(--muted)}
+[id="09-lab-3"] .c9l3-caja{overflow-x:auto;max-width:100%;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+[id="09-lab-3"] svg.c9l3-svg{display:block;width:100%;min-width:560px;height:auto;font-family:var(--f-display)}
+[id="09-lab-3"] .c9l3-b0{fill:var(--accent)}
+[id="09-lab-3"] .c9l3-b1{fill:var(--warm)}
+[id="09-lab-3"] .c9l3-b2{fill:var(--good)}
+[id="09-lab-3"] .c9l3-fondo{fill:var(--paper);stroke:var(--line)}
+[id="09-lab-3"] .c9l3-t{fill:var(--ink);font:600 12px var(--f-display)}
+[id="09-lab-3"] .c9l3-m{fill:var(--muted);font:500 11px var(--f-mono)}
+[id="09-lab-3"] .c9l3-lim{stroke:var(--ink);stroke-width:2;stroke-dasharray:4 3}
+[id="09-lab-3"] .c9l3-big{font:700 1.15rem var(--f-display);color:var(--ink)}
+</style>
+<div class="opciones">
+  <label>Protocolo de ejemplo
+    <select id="c9l3-pre">
+      <option value="dns" selected>DNS, tamaños de ejemplo (64 B → 3.000 B)</option>
+      <option value="dnsb">DNS, factor bajo de CISA (28)</option>
+      <option value="dnsa">DNS, factor alto de CISA (54)</option>
+      <option value="ntp">NTP, factor de CISA (556,9)</option>
+      <option value="mc1">memcached, factor bajo de CISA (10.000)</option>
+      <option value="mc2">memcached, factor alto de CISA (51.000)</option>
+      <option value="pers">Personalizado (mueve los controles)</option>
+    </select>
+  </label>
+  <label>Enlace de la víctima
+    <select id="c9l3-link">
+      <option value="100">100 Mbps</option>
+      <option value="1000" selected>1 Gbps</option>
+      <option value="10000">10 Gbps</option>
+    </select>
+  </label>
+  <label>Servicio de limpieza de tráfico aguas arriba
+    <select id="c9l3-scrub">
+      <option value="0" selected>Ninguno</option>
+      <option value="10000">10 Gbps de capacidad</option>
+      <option value="100000">100 Gbps de capacidad</option>
+    </select>
+  </label>
+</div>
+<div class="ctls">
+  <div class="ctl"><label for="c9l3-q">Tamaño de la consulta</label><output id="c9l3-qv"></output><input type="range" id="c9l3-q" min="28" max="512" step="1" value="64"></div>
+  <div class="ctl"><label for="c9l3-r">Tamaño de la respuesta (total)</label><output id="c9l3-rv"></output><input type="range" id="c9l3-r" min="1.7" max="6.6" step="0.001" value="3.477"></div>
+  <div class="ctl"><label for="c9l3-bw">Ancho de banda del atacante</label><output id="c9l3-bwv"></output><input type="range" id="c9l3-bw" min="10" max="1000" step="10" value="100"></div>
+</div>
+<div class="opciones">
+  <label class="c9l3-chk"><input type="checkbox" id="c9l3-bcp"> La red del atacante filtra los orígenes falsos (BCP 38)</label>
+  <label class="c9l3-chk"><input type="checkbox" id="c9l3-cerr"> Los servidores solo responden a sus propios clientes</label>
+</div>
+<div class="c9l3-caja"><svg id="c9l3-svg" class="c9l3-svg" viewBox="0 0 760 210" role="img" aria-label="Barras con el tráfico que envía el atacante, el que recibe la víctima y la capacidad de su enlace"></svg></div>
+<div class="readout texto" id="c9l3-out" aria-live="polite"><span>Cargando…</span></div>
+<p class="hint">Factor de amplificación = bytes de la respuesta ÷ bytes de la consulta. Los factores de NTP y memcached son los de la alerta TA14-017A de CISA; los tamaños que se muestran salen de multiplicarlos por una consulta de 64 bytes, y la respuesta es el total de los paquetes que genera una sola consulta. El servicio de limpieza absorbe el ataque si cabe en su capacidad; lo que excede pasa. Es un modelo: no mide ni envía tráfico de verdad.</p></div><div class="prose"><p>La <b>mitigación</b> está en capas, y ninguna capa la hace sola quien es atacado:</p><ol class="steps"><li><span><b>Que no se pueda falsificar el origen.</b> Es el <a href="https://datatracker.ietf.org/doc/html/rfc2827" target="_blank" rel="noopener">RFC 2827</a> (BCP 38, del año 2000): cada red de acceso descarta los paquetes que salen con una IP de origen que no le corresponde. Sin origen falso no hay reflexión. Lo aplica el operador del atacante, no la tienda.</span></li><li><span><b>Que no haya reflectores.</b> No dejar servidores UDP abiertos a todo Internet: un resolvedor DNS que solo atienda a sus clientes, memcached nunca expuesto, NTP sin <code>monlist</code>. Y <b>limitar la tasa de respuestas</b> (<i>response rate limiting</i>) en los servidores autoritativos.</span></li><li><span><b>Absorber.</b> Un volumen que no cabe en tu enlace solo se detiene aguas arriba: repartir la carga con <b>anycast</b>, una red de distribución de contenido o un servicio de limpieza de tráfico (<i>scrubbing</i>). Como último recurso, un <b>agujero negro</b> (<i>blackholing</i>) pedido al operador: se sacrifica la IP atacada para salvar el resto.</span></li><li><span><b>Endurecer el protocolo.</b> Contra la inundación SYN existen las <b>cookies SYN</b> (<i>SYN cookies</i>, Daniel Bernstein, 1996): el servidor no reserva nada al recibir el <code>SYN</code>, y codifica en el número de secuencia de su respuesta lo que necesita recordar; solo cuando el cliente devuelve el <code>ACK</code> correcto crea la conexión. En Linux es la opción <code>net.ipv4.tcp_syncookies</code>.</span></li><li><span><b>Hacer barata la aplicación.</b> Una caché delante de <code>/buscar</code> y el <a href="https://aaramirez.github.io/backend/18-seguridad-de-apis.html" target="_blank" rel="noopener">límite de tasa</a> por IP y por usuario.</span></li></ol></div></section>
+<section><h2>Cortafuegos con estado, segmentación y DMZ</h2><div class="prose"><p>Un <b>cortafuegos</b> (<i>firewall</i>) es un guardia en una frontera de la red que decide, paquete por paquete, qué pasa. Hay tres generaciones:</p><ul><li><b>Filtro de paquetes sin estado</b> (<i>stateless</i>): mira cada paquete por separado, con una lista de reglas sobre origen, destino, protocolo y puerto. No sabe si un paquete inicia una conexión o responde a otra: para que la tienda conteste hay que abrir los puertos efímeros de regreso, y esa regla permite más de lo querido.</li><li><b>Cortafuegos con estado</b> (<i>stateful firewall</i>): además de las reglas, guarda una <b>tabla de conexiones</b> con los cuatro datos de cada una (IP y puerto de origen y de destino) y su estado. La primera regla que deja pasar un <code>SYN</code> de un cliente a <code>10.0.1.10:443</code> crea la entrada; las respuestas se aceptan solo porque pertenecen a una conexión que ya existe (<code>established</code>), sin ninguna regla de regreso. La política de abajo usa el estado de tres maneras: descarta lo que no encaja en ninguna conexión (<code>ct state invalid</code>), acepta las respuestas de conexiones ya anotadas y exige que cada regla de entrada valga solo para conexiones <b>nuevas</b> (<code>ct state new</code>). Así, un paquete que finge ser una respuesta que nadie pidió no pertenece a ninguna entrada, no es un <code>SYN</code> hacia un puerto abierto y se descarta. En Linux lo hace <code>conntrack</code>, el seguimiento de conexiones del núcleo.</li><li><b>De aplicación</b> (<i>application firewall</i>, <i>WAF</i>): entiende el protocolo, por ejemplo HTTP, y puede mirar la ruta y los parámetros. Bloquea, por ejemplo, <code>UNION SELECT</code> en una dirección web. Ayuda, pero es un parche: la corrección verdadera es la consulta parametrizada del <a href="07-inyeccion-y-web.html">capítulo 7</a>.</li></ul></div><figure class="fig fig-flujo" id="09-diagrama-4"><div class="lienzo"><svg viewBox="0 0 920 470" style="min-width:760px" role="img" aria-label="Un cortafuegos con estado y la tabla de conexiones. El cliente 198.51.100.7 envía un SYN al puerto 443 de la tienda y la regla lo permite: se anota la conexión como nueva. El SYN/ACK de vuelta encuentra la entrada y la conexión pasa a establecida, sin regla de regreso. Un paquete del atacante 192.0.2.66 que finge ser una respuesta (origen en el puerto 443, hacia un puerto efímero de la tienda), sin conexión previa ni regla de conexión nueva, se descarta. Al terminar la conexión la entrada se borra." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="e94-tra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-tra"/></marker><marker id="e94-enl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-enl"/></marker><marker id="e94-warm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-warm"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">CORTAFUEGOS CON ESTADO: LAS RESPUESTAS PASAN PORQUE LA CONEXIÓN YA EXISTE</text>
+<rect x="10.0" y="36" width="120" height="40" rx="6" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)" />
+<text x="70.0" y="52.5" class="t t-b" text-anchor="middle">Atacante</text>
+<text x="70.0" y="67.5" class="t" text-anchor="middle">192.0.2.66</text>
+<line x1="70" y1="76" x2="70" y2="452" class="vida"/>
+<rect x="150.0" y="36" width="130" height="40" rx="6" class="caja" />
+<text x="215.0" y="52.5" class="t t-b" text-anchor="middle">Cliente</text>
+<text x="215.0" y="67.5" class="t" text-anchor="middle">198.51.100.7</text>
+<line x1="215" y1="76" x2="215" y2="452" class="vida"/>
+<rect x="365.0" y="36" width="130" height="40" rx="6" class="c-apl" />
+<text x="430.0" y="52.5" class="t t-b" text-anchor="middle">Cortafuegos</text>
+<text x="430.0" y="67.5" class="t" text-anchor="middle">con estado</text>
+<line x1="430" y1="76" x2="430" y2="452" class="vida"/>
+<rect x="555.0" y="36" width="130" height="40" rx="6" class="caja" />
+<text x="620.0" y="52.5" class="t t-b" text-anchor="middle">Tienda</text>
+<text x="620.0" y="67.5" class="t" text-anchor="middle">10.0.1.10</text>
+<line x1="620" y1="76" x2="620" y2="452" class="vida"/>
+<circle cx="20" cy="116" r="10" class="c-tra"/>
+<text x="20" y="120" class="t t-s t-b" text-anchor="middle">1</text>
+<line x1="215" y1="120" x2="616" y2="120" class="ln s-tra" style="stroke-width:2" marker-end="url(#e94-tra)"/>
+<text x="227" y="110" class="t t-s k-tra" text-anchor="start">SYN a 10.0.1.10:443 (puerto de origen 51514)</text>
+<circle cx="430" cy="120" r="5" class="c-apl"/>
+<text x="430" y="140" class="t t-xs k-apl" text-anchor="middle">ct state new: permitir → anota NEW</text>
+<circle cx="20" cy="190" r="10" class="c-enl"/>
+<text x="20" y="194" class="t t-s t-b" text-anchor="middle">2</text>
+<line x1="620" y1="194" x2="219" y2="194" class="ln s-enl" style="stroke-width:2" marker-end="url(#e94-enl)"/>
+<text x="227" y="184" class="t t-s k-enl" text-anchor="start">SYN/ACK de vuelta</text>
+<circle cx="430" cy="194" r="5" class="c-apl"/>
+<text x="430" y="214" class="t t-xs k-apl" text-anchor="middle">ct state established: pasa, sin regla</text>
+<circle cx="20" cy="280" r="10" class="c-apl"/>
+<text x="20" y="284" class="t t-s t-b" text-anchor="middle">3</text>
+<line x1="70" y1="284" x2="424" y2="284" class="ln s-warm" style="stroke-width:2" marker-end="url(#e94-warm)"/>
+<line x1="437" y1="277" x2="451" y2="291" style="stroke:var(--warm);stroke-width:3.5;stroke-linecap:round"/><line x1="437" y1="291" x2="451" y2="277" style="stroke:var(--warm);stroke-width:3.5;stroke-linecap:round"/>
+<text x="76" y="272" class="t t-s k-warm" text-anchor="start">respuesta falsa desde :443 al puerto 52311</text>
+<text x="460" y="304" class="t t-s k-warm" text-anchor="start">sin entrada ni regla: descartado</text>
+<circle cx="20" cy="372" r="10" class="c-fis"/>
+<text x="20" y="376" class="t t-s t-b" text-anchor="middle">4</text>
+<line x1="215" y1="376" x2="616" y2="376" class="ln s-tra" style="stroke-width:2" marker-end="url(#e94-tra)"/>
+<text x="227" y="366" class="t t-s k-tra" text-anchor="start">FIN o tiempo de inactividad</text>
+<circle cx="430" cy="376" r="5" class="c-apl"/>
+<text x="430" y="396" class="t t-xs k-apl" text-anchor="middle">la entrada se borra</text>
+<rect x="700" y="60" width="210" height="380" rx="8" class="caja" />
+<text x="805" y="82" class="t t-b" text-anchor="middle">Tabla de conexiones</text>
+<text x="712" y="102" class="t t-xs t-m" text-anchor="start">origen → destino</text>
+<text x="712" y="116" class="t t-xs t-m" text-anchor="start">estado</text>
+<line x1="704" y1="128" x2="906" y2="128" class="ln"/>
+<rect x="708" y="140" width="194" height="52" rx="5" class="c-tra" />
+<circle cx="718" cy="150" r="10" class="c-tra"/>
+<text x="718" y="154" class="t t-s t-b" text-anchor="middle">1</text>
+<text x="734" y="156" class="t t-s t-mono" text-anchor="start">198.51.100.7:51514 →</text>
+<text x="734" y="170" class="t t-s t-mono" text-anchor="start">10.0.1.10:443  NEW</text>
+<rect x="708" y="206" width="194" height="52" rx="5" class="c-enl" />
+<circle cx="718" cy="216" r="10" class="c-enl"/>
+<text x="718" y="220" class="t t-s t-b" text-anchor="middle">2</text>
+<text x="734" y="222" class="t t-s t-mono" text-anchor="start">198.51.100.7:51514 →</text>
+<text x="734" y="236" class="t t-s t-mono" text-anchor="start">10.0.1.10:443  ESTABLISHED</text>
+<rect x="708" y="272" width="194" height="66" rx="5" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)" />
+<circle cx="718" cy="282" r="10" class="c-apl"/>
+<text x="718" y="286" class="t t-s t-b" text-anchor="middle">3</text>
+<text x="734" y="288" class="t t-s t-mono" text-anchor="start">192.0.2.66:443 →</text>
+<text x="734" y="302" class="t t-s t-mono" text-anchor="start">10.0.1.10:52311</text>
+<text x="734" y="316" class="t t-s t-mono" text-anchor="start">no existe: ✕</text>
+<rect x="708" y="352" width="194" height="40" rx="5" class="caja" style="stroke-dasharray:4 3" />
+<circle cx="718" cy="362" r="10" class="c-fis"/>
+<text x="718" y="366" class="t t-s t-b" text-anchor="middle">4</text>
+<text x="734" y="368" class="t t-s t-m" text-anchor="start">entrada borrada</text>
+<text x="805" y="414" class="t t-xs t-m" text-anchor="middle">La regla permite iniciar; el</text>
+<text x="805" y="428" class="t t-xs t-m" text-anchor="middle">estado permite contestar.</text>
+</svg></div><figcaption><b>Qué hace un cortafuegos con estado con una conexión.</b> (1) El cliente <code>198.51.100.7</code> manda un <code>SYN</code> al puerto 443 de la tienda: la regla lo permite y el cortafuegos anota la conexión en su tabla como <code>NEW</code>. (2) El <code>SYN/ACK</code> de la tienda vuelve: ya hay una entrada y la conexión pasa a <code>ESTABLISHED</code>, sin regla de regreso. (3) El atacante <code>192.0.2.66</code> manda un paquete que finge ser una respuesta, con origen en el puerto 443, hacia un puerto efímero de la tienda: no corresponde a ninguna entrada ni a ninguna regla de conexión nueva, y se descarta. (4) Cuando termina la conexión (o vence su tiempo de inactividad) la entrada se borra.</figcaption></figure><div class="prose"><p>Una regla se lee de arriba abajo y gana la primera que coincide; si ninguna coincide, manda la <b>política por omisión</b>. La regla de oro es que esa política sea <b>negar</b> (<i>default deny</i>): se enumera lo permitido y todo lo demás cae. Es el valor por defecto seguro de Saltzer y Schroeder. En Linux, con <code>nftables</code>, la política de la tienda se escribe así (sintaxis de la <a href="https://wiki.nftables.org/wiki-nftables/index.php/Quick_reference-nftables_in_10_minutes" target="_blank" rel="noopener">referencia rápida</a> de nftables; una vez aplicada, el tráfico se examina después de la traducción de la dirección pública <code>203.0.113.80</code> a la del servidor <code>10.0.1.10</code>; el conjunto <code>pasarela</code> guarda la dirección de la Pasarela Ejemplo, aquí <code>203.0.113.200</code>, un valor de ejemplo):</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">table inet filtro {</span>
+<span class="ln">  set pasarela { type ipv4_addr; elements = { 203.0.113.200 } }</span>
+<span class="ln">  chain forward {</span>
+<span class="ln">    type filter hook forward priority 0; policy drop;</span>
+<span class="ln">    ct state invalid drop</span>
+<span class="ln">    ct state established,related accept</span>
+<span class="ln">    ct state new iifname "wan" ip daddr 10.0.1.10 tcp dport { 80, 443 } accept</span>
+<span class="ln">    ct state new iifname "dmz" ip saddr 10.0.1.10 ip daddr 10.0.2.20 tcp dport 5432 accept</span>
+<span class="ln">    ct state new iifname "adm" ip saddr 10.0.3.5 ip daddr { 10.0.1.10, 10.0.2.20 } tcp dport 22 accept</span>
+<span class="ln">    ct state new iifname "dmz" oifname "wan" ip saddr 10.0.1.10 ip daddr @pasarela tcp dport 443 accept</span>
+<span class="ln">  }</span>
+<span class="ln">}</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><p>La <b>segmentación</b> es dividir la red en zonas con un cortafuegos entre cada par, y la <b>DMZ</b> (<i>demilitarized zone</i>, zona desmilitarizada) es la zona intermedia donde viven los servidores que hablan con Internet. La razón es el <b>movimiento lateral</b>: quien compromete el servidor web, que está expuesto, no debería llegar de ahí a todo lo demás. Las zonas de la tienda:</p></div><figure class="fig fig-arquitectura" id="09-diagrama-5"><div class="lienzo"><svg viewBox="0 0 900 580" style="min-width:760px" role="img" aria-label="La red de la tienda por zonas. Internet entra por un cortafuegos con estado hacia la DMZ 10.0.1.0/24, donde está el servidor web 10.0.1.10 con los puertos 80 y 443. Otro cortafuegos separa la red interna 10.0.2.0/24, con la base de datos 10.0.2.20 puerto 5432 y el servicio de metadatos 10.0.2.30 puerto 80. A un lado, la red de administración 10.0.3.0/24 con el bastión SSH 10.0.3.5 puerto 22, que llega por SSH al servidor web y a la base de datos. Los flujos permitidos van en verde; el atacante, y el servidor web hacia los metadatos y hacia cualquier destino de Internet que no sea la pasarela de pagos, están bloqueados. Un servicio de metadatos en 127.0.0.1 o 169.254.169.254 no cruza este cortafuegos: lo cubre la lista de destinos permitidos de la aplicación." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="e95-good" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-enl"/></marker><marker id="e95-warm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-warm"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">LA RED DE LA TIENDA: CADA FRONTERA ENUMERA LO PERMITIDO Y NIEGA EL RESTO</text>
+<rect x="20" y="40" width="860" height="80" rx="8" class="d-inet" />
+<text x="34" y="62" class="t t-b k-inet" text-anchor="start">Internet (sin confianza)</text>
+<rect x="330" y="62" width="200" height="44" rx="6" class="caja" />
+<text x="430.0" y="88.0" class="t" text-anchor="middle">Cliente 198.51.100.7</text>
+<rect x="560" y="62" width="190" height="44" rx="6" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)" />
+<text x="655.0" y="88.0" class="t" text-anchor="middle">Atacante 192.0.2.66</text>
+<rect x="20" y="130" width="860" height="30" rx="6" class="c-apl" />
+<text x="34" y="150" class="t t-s t-b k-apl" text-anchor="start">Cortafuegos con estado · IP pública 203.0.113.80</text>
+<rect x="20" y="170" width="620" height="120" rx="8" class="d-oper" />
+<text x="34" y="192" class="t t-b k-oper" text-anchor="start">DMZ 10.0.1.0/24</text>
+<rect x="330" y="200" width="200" height="70" rx="6" class="caja" />
+<text x="430.0" y="231.5" class="t t-b" text-anchor="middle">Servidor web 10.0.1.10</text>
+<text x="430.0" y="246.5" class="t" text-anchor="middle">puertos 80 y 443</text>
+<rect x="20" y="300" width="620" height="30" rx="6" class="c-apl" />
+<text x="34" y="320" class="t t-s t-b k-apl" text-anchor="start">Cortafuegos entre zonas</text>
+<rect x="20" y="340" width="620" height="120" rx="8" class="d-sis" />
+<text x="34" y="362" class="t t-b k-sis" text-anchor="start">Red interna 10.0.2.0/24</text>
+<rect x="330" y="375" width="200" height="70" rx="6" class="caja" />
+<text x="430.0" y="406.5" class="t t-b" text-anchor="middle">Base de datos 10.0.2.20</text>
+<text x="430.0" y="421.5" class="t" text-anchor="middle">puerto 5432</text>
+<rect x="50" y="375" width="220" height="70" rx="6" class="caja" />
+<text x="160.0" y="406.5" class="t t-b" text-anchor="middle">Metadatos 10.0.2.30</text>
+<text x="160.0" y="421.5" class="t" text-anchor="middle">puerto 80 (credenciales)</text>
+<rect x="670" y="170" width="210" height="290" rx="8" class="d-casa" />
+<text x="684" y="192" class="t t-b k-casa" text-anchor="start">Administración</text>
+<text x="684" y="208" class="t t-s k-casa" text-anchor="start">10.0.3.0/24</text>
+<rect x="692" y="300" width="166" height="70" rx="6" class="caja" />
+<text x="775.0" y="331.5" class="t t-b" text-anchor="middle">Bastión SSH 10.0.3.5</text>
+<text x="775.0" y="346.5" class="t" text-anchor="middle">puerto 22</text>
+<line x1="430" y1="106" x2="430" y2="198" class="ln" style="stroke:var(--good);stroke-width:2.5" marker-end="url(#e95-good)"/>
+<text x="442" y="150" class="t t-s k-enl" text-anchor="start">permite 80 y 443</text>
+<line x1="430" y1="270" x2="430" y2="373" class="ln" style="stroke:var(--good);stroke-width:2.5" marker-end="url(#e95-good)"/>
+<text x="442" y="320" class="t t-s k-enl" text-anchor="start">permite 5432</text>
+<line x1="692" y1="316" x2="532" y2="244" class="ln" style="stroke:var(--good);stroke-width:2.5" marker-end="url(#e95-good)"/>
+<text x="640" y="262" class="t t-s k-enl" text-anchor="middle">SSH 22</text>
+<line x1="692" y1="356" x2="532" y2="418" class="ln" style="stroke:var(--good);stroke-width:2.5" marker-end="url(#e95-good)"/>
+<text x="640" y="416" class="t t-s k-enl" text-anchor="middle">SSH 22</text>
+<line x1="650" y1="106" x2="650" y2="140" class="ln ln-d s-warm" style="stroke-width:2"/>
+<line x1="643" y1="138" x2="657" y2="152" style="stroke:var(--warm);stroke-width:3.5;stroke-linecap:round"/><line x1="643" y1="152" x2="657" y2="138" style="stroke:var(--warm);stroke-width:3.5;stroke-linecap:round"/>
+<text x="662" y="150" class="t t-s k-warm" text-anchor="start">todo lo demás</text>
+<line x1="340" y1="270" x2="190" y2="373" class="ln ln-d s-warm" style="stroke-width:2" marker-end="url(#e95-warm)"/>
+<line x1="255" y1="315" x2="269" y2="329" style="stroke:var(--warm);stroke-width:3.5;stroke-linecap:round"/><line x1="255" y1="329" x2="269" y2="315" style="stroke:var(--warm);stroke-width:3.5;stroke-linecap:round"/>
+<text x="160" y="296" class="t t-s k-warm" text-anchor="start">web → metadatos (SSRF)</text>
+<text x="20" y="488" class="t t-s t-m" text-anchor="start">Verde: flujo permitido a propósito. Rojo discontinuo: lo que la política cierra.</text>
+<text x="20" y="508" class="t t-s t-m" text-anchor="start">También se bloquean la base de datos hacia Internet (exfiltración), el servidor web hacia el bastión y el web hacia Internet</text>
+<text x="20" y="524" class="t t-s t-m" text-anchor="start">salvo hacia la pasarela de pagos por el 443: una shell inversa no sale, ni por el 4444 ni por el 443 a otro destino.</text>
+<text x="20" y="548" class="t t-s t-m" text-anchor="start">Un servicio de metadatos en 127.0.0.1 o 169.254.169.254 no cruza este cortafuegos: lo cubre la lista de destinos de la aplicación.</text>
+</svg></div><figcaption><b>La red de la tienda, por zonas.</b> Internet entra por el cortafuegos. En la DMZ <code>10.0.1.0/24</code> está el servidor web <code>10.0.1.10</code>, con los puertos 80 y 443 abiertos al mundo. En la red interna <code>10.0.2.0/24</code> están la base de datos <code>10.0.2.20:5432</code> y el servicio de metadatos <code>10.0.2.30:80</code>; en la de administración <code>10.0.3.0/24</code>, el bastión SSH <code>10.0.3.5:22</code>. Las flechas verdes son los únicos flujos permitidos; las rojas tachadas, los que el atacante intentaría y la política cierra.</figcaption></figure><div class="prose"><p>Tres detalles que se aprenden de las pruebas de penetración:</p><ul><li><b>El tráfico de salida también se filtra.</b> Casi nadie filtra lo que sale, y eso deja que una máquina comprometida llame a casa: una <b>shell inversa</b> (<i>reverse shell</i>) abre la conexión desde la víctima hacia el atacante y atraviesa cualquier cortafuegos que solo mire lo entrante. Y hay que acotar el <b>destino</b>, no solo el puerto: «el web sale por el 443 a cualquier sitio» es el hueco típico, porque una shell inversa por el 443 se confunde con tráfico web normal. La política de arriba deja salir al servidor web solo hacia la dirección de la pasarela de pagos; hacia cualquier otro destino, por el 4444 o por el 443, la shell no encuentra salida, ni la exfiltración.</li><li><b>El servicio de metadatos solo para quien lo necesita.</b> Es el objetivo de la falla F4 del <a href="07-inyeccion-y-web.html">capítulo 7</a>: una aplicación a la que se le pide que baje una imagen termina pidiendo credenciales al servicio de metadatos. En la red de este capítulo es un equipo interno, <code>10.0.2.30:80</code>, y el cortafuegos solo deja pasar de la DMZ a la base de datos (5432): el servidor web no lo alcanza. Pero un servicio que escucha en la propia máquina (<code>127.0.0.1</code>, como el 8081 de la copia local <code>tienda_lab.py</code>) o en una dirección de enlace local (<code>169.254.169.254</code>, la de las nubes públicas) no cruza ningún cortafuegos de red. Ahí la defensa es la lista de destinos permitidos de <code>/importar-imagen</code> (el modo seguro de la tienda) y, en una nube real, IMDSv2 (<i>Instance Metadata Service</i> versión 2, servicio de metadatos de la instancia) con su token de sesión y su límite de saltos, que explica el <a href="07-inyeccion-y-web.html">capítulo 7</a>.</li><li><b>El cortafuegos no cierra lo que dejaste abierto a propósito.</b> <code>/buscar</code> está en el puerto 443, que está permitido para todos: la inyección SQL pasa de largo sin que el cortafuegos de capa 4 se entere. Las capas se complementan; ninguna sustituye a la anterior.</li></ul></div><div class="lab" id="09-lab-2"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Escribe reglas de cortafuegos para la red de la tienda y lanza tráfico de prueba: cada paquete muestra qué regla lo dejó pasar o lo bloqueó</h3></div><p class="hint">Empieza con la red plana (una regla que permite todo) y mira cuántos de los 17 paquetes de prueba reciben el veredicto correcto. Agrega, quita y reordena reglas para que solo pasen los flujos de la figura de zonas. Cada paquete indica qué regla lo decidió. Fíjate en dos paquetes trampa: la shell inversa por el puerto 443 solo la corta una regla de salida con destino acotado a la pasarela, y la respuesta falsa del atacante solo la corta el estado. Después apaga el seguimiento de conexiones y verás qué paquete deja entrar o qué respuesta bloquea un cortafuegos sin estado. Si te atascas, «Cargar la política recomendada» muestra una solución.</p><style>
+[id="09-lab-2"] .opciones label.c9l2-chk{display:flex;gap:8px;align-items:center;font:600 .82rem var(--f-display);color:var(--muted)}
+[id="09-lab-2"] .c9l2-sc{overflow-x:auto;max-width:100%}
+[id="09-lab-2"] table.c9l2-t{width:100%;min-width:560px;border-collapse:collapse;font:500 .8rem var(--f-display)}
+[id="09-lab-2"] .c9l2-t th{font:700 .7rem var(--f-display);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);text-align:left;padding:4px 6px;border-bottom:2px solid var(--line)}
+[id="09-lab-2"] .c9l2-t td{padding:3px 5px;border-bottom:1px solid var(--line);vertical-align:middle}
+[id="09-lab-2"] .c9l2-t select{font:500 .8rem var(--f-display);padding:3px 4px;width:100%;min-width:84px}
+[id="09-lab-2"] .c9l2-t button{font:700 .8rem var(--f-display);padding:2px 7px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);cursor:pointer}
+[id="09-lab-2"] .c9l2-t button:disabled{opacity:.35;cursor:default}
+[id="09-lab-2"] .c9l2-t td.n{font:700 .8rem var(--f-mono);color:var(--muted);width:2em}
+[id="09-lab-2"] .c9l2-t tr.def td{background:var(--paper);color:var(--muted);font-style:italic}
+[id="09-lab-2"] .c9l2-p td.ok{color:var(--good);font-weight:700}
+[id="09-lab-2"] .c9l2-p td.mal{color:var(--warm);font-weight:700;background:var(--warm-soft)}
+[id="09-lab-2"] .c9l2-p td.m{font:500 .76rem var(--f-mono);overflow-wrap:anywhere}
+[id="09-lab-2"] .c9l2-p .perm{color:var(--good);font-weight:700}
+[id="09-lab-2"] .c9l2-p .bloq{color:var(--warm);font-weight:700}
+[id="09-lab-2"] .c9l2-marc{font:700 1.2rem var(--f-display);color:var(--accent)}
+</style>
+<div class="opciones">
+  <label>Política por omisión (lo que no coincide con ninguna regla)
+    <select id="c9l2-pol">
+      <option value="bloquear" selected>Bloquear</option>
+      <option value="permitir">Permitir</option>
+    </select>
+  </label>
+  <label class="c9l2-chk"><input type="checkbox" id="c9l2-est" checked> Seguimiento de conexiones (con estado)</label>
+</div>
+<div class="btns" role="group" aria-label="Reglas">
+  <button type="button" id="c9l2-add">+ Agregar regla</button>
+  <button type="button" id="c9l2-rec">Cargar la política recomendada</button>
+  <button type="button" id="c9l2-rs">Volver a la red plana</button>
+</div>
+<div class="c9l2-sc"><table class="c9l2-t" id="c9l2-reglas" aria-label="Reglas del cortafuegos, de arriba abajo: gana la primera que coincide"></table></div>
+<div class="readout texto" id="c9l2-out" aria-live="polite"><span>Cargando…</span></div>
+<div class="c9l2-sc"><table class="c9l2-t c9l2-p" id="c9l2-pk" aria-label="Paquetes de prueba y su veredicto"></table></div>
+<p class="hint">Zonas: Internet (el cliente <code>198.51.100.7</code>, la pasarela de pagos y el atacante <code>192.0.2.66</code>), DMZ <code>10.0.1.0/24</code> (web <code>10.0.1.10</code>), red interna <code>10.0.2.0/24</code> (base <code>10.0.2.20</code>, metadatos <code>10.0.2.30</code>) y administración <code>10.0.3.0/24</code> (bastión <code>10.0.3.5</code>). Las reglas se leen de arriba abajo y gana la primera que coincide. El puerto «efímero» es cualquiera desde el 1024. Con el seguimiento de conexiones activo el laboratorio aplica <code>ct state invalid drop</code>, acepta las respuestas de conexiones permitidas y aplica tus reglas solo a conexiones nuevas. La «pasarela de pagos» es un destino en Internet, distinto del atacante.</p></div></section>
+<section><h2>Detección de intrusos: firmas y anomalías</h2><div class="prose"><p>Filtrar no basta, porque lo permitido también puede ser un ataque. Un <b>sistema de detección de intrusos</b> (<i>IDS</i>, <i>intrusion detection system</i>) mira el tráfico o los registros y avisa; si además puede cortar la conexión se llama <b>de prevención</b> (<i>IPS</i>, <i>intrusion prevention system</i>). Un sensor de red recibe una copia del tráfico a través de un puerto espejo del conmutador (<i>SPAN</i>, <i>Switched Port Analyzer</i>) o de un dispositivo de captura pasivo (<i>TAP</i>, <i>test access point</i>, punto de acceso de prueba), y no está en el camino de los paquetes: si falla, el tráfico sigue pasando; un IPS en línea, en cambio, sí está en el camino y su falla corta la red.</p></div><figure class="fig fig-esquema" id="09-diagrama-6"><div class="lienzo"><svg viewBox="0 0 900 545" style="min-width:760px" role="img" aria-label="Dónde se pone el sensor de detección de intrusos. Un sensor delante del cortafuegos ve todo el ruido de Internet. Un sensor en la DMZ ve solo lo que pasó la política. Un sensor en la red interna ve tráfico que no debería existir, y cualquier alerta importa. Cada sensor recibe una copia del tráfico por un puerto espejo y manda sus alertas a un sistema central." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="e96-warm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="k-warm"/></marker><marker id="e96-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">TRES SITIOS PARA VIGILAR LA RED: CADA UNO CUENTA UNA HISTORIA DISTINTA</text>
+<rect x="20" y="70" width="150" height="80" rx="6" class="d-inet" />
+<text x="95.0" y="106.0" class="t t-b" text-anchor="middle">Internet</text>
+<text x="95.0" y="122.0" class="t" text-anchor="middle">clientes y atacantes</text>
+<rect x="230" y="70" width="130" height="80" rx="6" class="c-apl" />
+<text x="295.0" y="106.0" class="t t-b" text-anchor="middle">Cortafuegos</text>
+<text x="295.0" y="122.0" class="t" text-anchor="middle">con estado</text>
+<rect x="420" y="70" width="170" height="80" rx="6" class="d-oper" />
+<text x="505.0" y="106.0" class="t t-b" text-anchor="middle">DMZ</text>
+<text x="505.0" y="122.0" class="t" text-anchor="middle">servidor web 10.0.1.10</text>
+<rect x="660" y="70" width="220" height="80" rx="6" class="d-sis" />
+<text x="770.0" y="106.0" class="t t-b" text-anchor="middle">Red interna</text>
+<text x="770.0" y="122.0" class="t" text-anchor="middle">base de datos 10.0.2.20</text>
+<line x1="170" y1="110" x2="230" y2="110" class="ln" style="stroke-width:3"/>
+<line x1="360" y1="110" x2="420" y2="110" class="ln" style="stroke-width:3"/>
+<line x1="590" y1="110" x2="660" y2="110" class="ln" style="stroke-width:3"/>
+<circle cx="200" cy="110" r="5" class="c-apl"/>
+<line x1="200" y1="115" x2="200" y2="222" class="ln ln-d" style="stroke:var(--muted)"/>
+<text x="208" y="170" class="t t-xs t-m" text-anchor="start">copia</text>
+<rect x="110" y="224" width="180" height="98" rx="6" class="caja" />
+<text x="200.0" y="249.0" class="t t-s t-b" text-anchor="middle">Sensor 1</text>
+<text x="200.0" y="263.0" class="t t-s" text-anchor="middle">Antes del cortafuegos:</text>
+<text x="200.0" y="277.0" class="t t-s" text-anchor="middle">ve todo el ruido de Internet:</text>
+<text x="200.0" y="291.0" class="t t-s" text-anchor="middle">escaneos, intentos fallidos.</text>
+<text x="200.0" y="305.0" class="t t-s" text-anchor="middle">Muchas alertas, pocas útiles.</text>
+<circle cx="390" cy="110" r="5" class="c-apl"/>
+<line x1="390" y1="115" x2="390" y2="222" class="ln ln-d" style="stroke:var(--muted)"/>
+<text x="398" y="170" class="t t-xs t-m" text-anchor="start">copia</text>
+<rect x="300" y="224" width="180" height="98" rx="6" class="caja" />
+<text x="390.0" y="249.0" class="t t-s t-b" text-anchor="middle">Sensor 2</text>
+<text x="390.0" y="263.0" class="t t-s" text-anchor="middle">En la DMZ: solo ve lo que</text>
+<text x="390.0" y="277.0" class="t t-s" text-anchor="middle">pasó la política. Menos</text>
+<text x="390.0" y="291.0" class="t t-s" text-anchor="middle">volumen, más significado:</text>
+<text x="390.0" y="305.0" class="t t-s" text-anchor="middle">una inyección SQL en :443.</text>
+<circle cx="625" cy="110" r="5" class="c-apl"/>
+<line x1="625" y1="115" x2="625" y2="222" class="ln ln-d" style="stroke:var(--muted)"/>
+<text x="633" y="170" class="t t-xs t-m" text-anchor="start">copia</text>
+<rect x="535" y="224" width="180" height="98" rx="6" class="caja" />
+<text x="625.0" y="249.0" class="t t-s t-b" text-anchor="middle">Sensor 3</text>
+<text x="625.0" y="263.0" class="t t-s" text-anchor="middle">En la red interna: aquí no</text>
+<text x="625.0" y="277.0" class="t t-s" text-anchor="middle">debería haber tráfico de</text>
+<text x="625.0" y="291.0" class="t t-s" text-anchor="middle">Internet. Un escaneo desde el</text>
+<text x="625.0" y="305.0" class="t t-s" text-anchor="middle">web es movimiento lateral.</text>
+<text x="20" y="516" class="t t-xs t-m" text-anchor="start">Cada sensor recibe una copia por un puerto espejo (SPAN) o un TAP:</text>
+<text x="20" y="530" class="t t-xs t-m" text-anchor="start">no está en el camino de los paquetes y, si falla, la red sigue funcionando.</text>
+<path d="M 200 322 L 200 400 L 450 400 L 450 420" class="ln" style="stroke:var(--warm);stroke-width:2" marker-end="url(#e96-warm)" fill="none"/>
+<path d="M 390 322 L 390 400 L 450 400 L 450 420" class="ln" style="stroke:var(--warm);stroke-width:2" marker-end="url(#e96-warm)" fill="none"/>
+<path d="M 625 322 L 625 400 L 450 400 L 450 420" class="ln" style="stroke:var(--warm);stroke-width:2" marker-end="url(#e96-warm)" fill="none"/>
+<rect x="300" y="424" width="300" height="70" rx="6" class="caja" style="fill:var(--warm-soft);stroke:var(--warm)" />
+<text x="450.0" y="455.0" class="t t-b" text-anchor="middle">Alertas y registros</text>
+<text x="450.0" y="471.0" class="t" text-anchor="middle">SIEM y correlación (capítulo 12)</text>
+</svg></div><figcaption><b>Dónde se pone el sensor y qué ve en cada sitio.</b> Un sensor delante del cortafuegos ve todo el ruido de Internet, imposible de atender a mano. Detrás del cortafuegos, en la DMZ, solo ve lo que pasó la política: menos volumen, más significado. En la red interna, cualquier alerta importa: ahí no debería haber tráfico de Internet, así que un escaneo desde el servidor web es una señal de movimiento lateral. En cada sitio el sensor recibe una copia por un puerto espejo y envía sus alertas al sistema central de eventos (<b>SIEM</b>, <i>security information and event management</i>, gestión de información y eventos de seguridad).</figcaption></figure><div class="prose"><p>Hay dos maneras de saber que algo es malo:</p><ul><li><b>Por firmas</b> (<i>signature-based</i>): se escribe el patrón conocido del ataque y se busca. Es preciso, pero solo encuentra lo ya descrito. <b>Snort</b>, creado en 1998 por Martin Roesch, y <b>Suricata</b>, de la fundación OISF, trabajan así. Una regla de Suricata contra la inyección SQL de la tienda, con el tráfico ya descifrado por el balanceador:</li></ul><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">alert http any any -&gt; any any (msg:"TIENDA posible inyeccion SQL en /buscar"; flow:established,to_server; http.uri; content:"/buscar"; content:"union"; nocase; content:"select"; nocase; classtype:web-application-attack; sid:1000001; rev:1;)</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><ul><li><b>Por anomalías</b> (<i>anomaly-based</i>): se aprende cómo es lo normal y se avisa de lo raro. Encuentra lo que nadie describió, pero produce más alertas que no son ataques. <b>Zeek</b> (de Vern Paxson, llamado Bro hasta 2018) no decide qué es un ataque: escribe un registro detallado de cada conexión, consulta DNS y petición HTTP, sobre el que se construyen reglas.</li></ul><p>El problema de fondo de la detección es de aritmética. Imagina un detector que reconoce el 99 % de los ataques y se equivoca solo en el 1 % de las conexiones normales: parece excelente. Si solo 1 conexión de cada 100.000 es un ataque, la probabilidad de que una alerta sea un ataque de verdad es</p><div class="math-display">P(\text{ataque}\mid\text{alerta}) = \frac{0{,}99 \cdot 10^{-5}}{0{,}99 \cdot 10^{-5} + 0{,}01 \cdot (1 - 10^{-5})} \approx 0{,}001</div><p>es decir, cerca de <b>una alerta cierta de cada mil</b>. Es la <b>falacia de la tasa base</b> (<i>base-rate fallacy</i>), que Stefan Axelsson aplicó a la detección de intrusos en 1999: cuando lo malo es raro, aun un detector muy preciso se ahoga en <b>falsos positivos</b> (<i>false positives</i>, alertas que no son ataques). Por eso el <a href="12-deteccion-y-respuesta.html">capítulo 12</a> cuida cuántas alertas produce cada regla.</p><p>El tráfico cifrado limita a los IDS de red: solo ven metadatos, y por eso se suman los registros de los propios servidores.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Abre una captura de muestra de la wiki de Wireshark con un escaneo y busca lo que delata al atacante</h3></div><p>Vas a descargar <code>NMap-Captures.zip</code> de la <a href="https://wiki.wireshark.org/SampleCaptures" target="_blank" rel="noopener">wiki de Wireshark</a>, capturas inofensivas de escaneos de Nmap, y a usar la primera, <code>nmap_standard_scan</code> (el escaneo por omisión de 1.000 puertos, visto desde el equipo escaneado). El programa de abajo solo usa Python; para ver la captura con interfaz necesitas Wireshark. Trabaja en la carpeta <code>seguridad</code>.</p><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>curl.exe -L -O https://wiki.wireshark.org/uploads/__moin_import__/attachments/SampleCaptures/NMap-Captures.zip</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>Expand-Archive NMap-Captures.zip -DestinationPath nmap-capturas</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>curl -L -O https://wiki.wireshark.org/uploads/__moin_import__/attachments/SampleCaptures/NMap-Captures.zip</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>unzip -q NMap-Captures.zip -d nmap-capturas</code><button type="button" class="copiar">Copiar</button></div></div></div><p>Guarda este programa como <code>contar_syn.py</code>. Lee el formato clásico de captura (libpcap) sin dependencias y cuenta los paquetes <code>SYN</code> sin <code>ACK</code>, que son los que abren una conexión, y a cuántos puertos distintos van.</p><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">import struct</span>
+<span class="ln">import sys</span>
+<span class="ln">from collections import Counter</span>
+<span class="ln"></span>
+<span class="ln">datos = open(sys.argv[1], 'rb').read()</span>
+<span class="ln">pos, total, syn, puertos = 24, 0, 0, Counter()</span>
+<span class="ln">primero = ultimo = None</span>
+<span class="ln">while pos + 16 &lt;= len(datos):</span>
+<span class="ln">    seg, mic, largo, _ = struct.unpack('&lt;IIII', datos[pos:pos + 16])</span>
+<span class="ln">    pos += 16</span>
+<span class="ln">    trama = datos[pos:pos + largo]</span>
+<span class="ln">    pos += largo</span>
+<span class="ln">    total += 1</span>
+<span class="ln">    primero = primero or seg + mic / 1e6</span>
+<span class="ln">    ultimo = seg + mic / 1e6</span>
+<span class="ln">    # Ethernet(14) + IPv4 + TCP: tipo 0x0800, protocolo 6</span>
+<span class="ln">    if len(trama) &gt; 34 and trama[12:14] == b'\x08\x00' and trama[23] == 6:</span>
+<span class="ln">        ihl = (trama[14] &amp; 15) * 4</span>
+<span class="ln">        puerto = struct.unpack('!H', trama[14 + ihl + 2:14 + ihl + 4])[0]</span>
+<span class="ln">        banderas = trama[14 + ihl + 13]</span>
+<span class="ln">        if banderas == 0x02:          # solo SYN</span>
+<span class="ln">            syn += 1</span>
+<span class="ln">            puertos[puerto] += 1</span>
+<span class="ln">print(f'{total} paquetes en {ultimo - primero:.0f} s; {syn} SYN a {len(puertos)} puertos distintos')</span>
+<span class="ln">print('veces que se probó cada puerto:', dict(Counter(puertos.values())))</span></code></pre><button type="button" class="ver-todo" aria-expanded="false">Ver las 25 líneas</button><button type="button" class="copiar copiar-todo">Copiar</button></div><div class="cmds"><div class="cmd-panel" data-so="win mac linux"><div class="cmd-l"><code>python contar_syn.py nmap-capturas/nmap_standard_scan</code><button type="button" class="copiar">Copiar</button></div></div></div><p>Para verlo en Wireshark, ábrelo y escribe el filtro <code>tcp.flags.syn == 1 &amp;&amp; tcp.flags.ack == 0</code>, luego mira <code>Estadísticas &gt; Conversaciones &gt; TCP</code>.</p><p><b>Qué observar:</b> con el archivo de la wiki, el programa debe mostrar 2.004 paquetes en unos 34 segundos y 2.000 <code>SYN</code> a 1.000 puertos distintos, cada puerto probado dos veces (4 de esos paquetes son ARP, no TCP). No hay ni un <code>SYN/ACK</code> ni un <code>RST</code> de vuelta: el equipo escaneado filtraba todo. Esa es la firma de un escaneo: un único origen, un <code>SYN</code> tras otro a puertos distintos, sin completar ninguna conexión, a un ritmo que nadie teclea. Contar <code>SYN</code> sin respuesta de un mismo origen en una ventana de tiempo es la idea del <a href="12-deteccion-y-respuesta.html">capítulo 12</a>.</p></div></section>
+<section><h2>VPN y TLS como defensa</h2><div class="prose"><p>La red local es hostil y la de Internet también: todo lo que viaja en claro puede leerse y alterarse en el camino. La defensa de fondo no es una caja que vigile, es <b>cifrar y autenticar de punta a punta</b> para que el camino no importe. Hay dos formas:</p><ul><li><b>TLS</b> (<i>Transport Layer Security</i>, versión 1.3 en el <a href="https://www.rfc-editor.org/rfc/rfc8446" target="_blank" rel="noopener">RFC 8446</a>, de 2018) protege una conexión entre dos programas: el navegador y la tienda, o la tienda y la base de datos. Autentica al servidor con un certificado de una autoridad en la que el navegador confía, así que el hombre en el medio no puede presentarse como la tienda sin que salte una advertencia; con HSTS el navegador ni siquiera ofrece la opción de ignorarla. Su funcionamiento por dentro está en <a href="https://aaramirez.github.io/criptografia/temario.html" target="_blank" rel="noopener">Criptografía</a>.</li><li>Una <b>red privada virtual</b> (<i>VPN</i>, <i>virtual private network</i>) crea un túnel cifrado entre un equipo y una red y envuelve <b>todo</b> el tráfico, sin importar la aplicación. Las más usadas son <b>IPsec</b> (<i>Internet Protocol Security</i>, seguridad del protocolo de Internet), <b>OpenVPN</b> (una VPN de código abierto) y <b>WireGuard</b> (una VPN moderna y compacta; en el núcleo de Linux desde la versión 5.6, de marzo de 2020). Con ella el equipo de la tienda llega al bastión <code>10.0.3.5</code> desde su casa.</li></ul><p>Ninguna es magia. TLS protege el canal, no al servidor al otro lado: una tienda con inyección SQL tiene un canal cifrado hacia una base que se vacía. Y quien atraviesa una VPN llega <b>adentro</b> de la red. Esa es la pregunta del <a href="10-privilegios-y-aislamiento.html">capítulo 10</a>: una red interna no puede ser un lugar donde se confía a ciegas.</p></div><div class="ml"><b>En la práctica</b><p>En casi toda auditoría de redes aparece una regla que alguien puso «temporalmente»: <code>permitir cualquiera a cualquiera</code>, para que un servicio funcionara el viernes, y quedó para siempre. Por eso la primera revisión es de inventario: qué reglas hay, quién las pidió, para qué y desde cuándo.</p></div></section>
+<section><h2>La idea clave</h2><div class="prose"><p>La red local no es de confianza: ARP, DHCP, DNS y BGP aceptan lo que les dicen, y por eso hay que defender por capas. <b>Segmentar</b> en zonas (Internet, DMZ, interna, administración) para que lo comprometido no llegue lejos; <b>filtrar</b> con política por omisión de negar y cortafuegos con estado, en las dos direcciones; <b>cifrar</b> de punta a punta con TLS y VPN para que el camino no importe; y <b>vigilar</b> con sensores y registros, sabiendo que la tasa base hace de cada alerta un recurso escaso. Cada capa cubre lo que la anterior deja pasar.</p></div></section>
+<section><h2>Pruébate</h2><div class="quiz"><h3>Pruébate</h3><details><summary>¿Qué respuesta de un puerto TCP al <code>SYN</code> de un escáner indica que está abierto, cerrado y filtrado?</summary><p>Abierto: <code>SYN/ACK</code>. Cerrado: <code>RST</code>. Filtrado: ninguna respuesta (el cortafuegos descarta el paquete).</p></details><details><summary>¿Por qué el envenenamiento ARP solo funciona dentro de la misma red local, y por qué el cifrado de extremo a extremo le quita su valor?</summary><p>ARP resuelve direcciones de la red local y sus mensajes no se enrutan, así que el atacante debe estar en el mismo segmento. Con TLS, lo que el atacante ve en medio son bytes cifrados y, si intenta cambiarlos, el navegador rechaza el certificado.</p></details><details><summary>Un servidor de resolución DNS abierto responde con 3.000 bytes a una consulta de 64 bytes. ¿Qué factor de amplificación da, y qué medida de la red del operador del atacante lo evitaría?</summary><p><span class="math">3000 / 64 \approx 46{,}9</span>, dentro del rango 28 a 54 que publica CISA. El filtro de origen del <a href="https://www.rfc-editor.org/rfc/rfc2827" target="_blank" rel="noopener">RFC 2827</a> (BCP 38), que descarta los paquetes cuya dirección de origen no es del cliente que los envía e impide falsificar la IP de la víctima.</p></details><details><summary>¿Qué ventaja tiene un cortafuegos con estado sobre uno sin estado cuando una tienda responde a clientes de Internet?</summary><p>No necesita reglas de regreso: acepta las respuestas porque pertenecen a una conexión que él anotó al ver el <code>SYN</code>. Sin estado hay que abrir los puertos efímeros, y esa regla también deja salir conexiones nuevas, como una shell inversa.</p></details><details><summary>Un detector acierta el 99 % de los ataques y falla en el 1 % del tráfico normal. ¿Por qué aun así casi todas sus alertas pueden ser falsas?</summary><p>Porque el ataque es raro: con una conexión maliciosa de cada 100.000, los falsos positivos del tráfico normal superan por mucho a los aciertos, y solo cerca de una alerta de cada mil es real (la falacia de la tasa base).</p></details></div></section>
+<section><h2>Para investigar</h2><div class="investiga"><h3>Para investigar</h3><p class="hint">Estas preguntas no se responden en el capítulo: búscalas por tu cuenta.</p><ol><li>¿Qué es el escaneo inactivo (<i>idle scan</i>, la opción <code>-sI</code> de Nmap) y por qué permite escanear sin enviar un solo paquete desde la IP del atacante?<small>Pista: busca «nmap idle scan IP ID zombie»; hay una captura de muestra en el mismo archivo de la wiki de Wireshark.</small></li><li>¿Qué es la inundación de capa de aplicación llamada <i>Slowloris</i> y por qué una cola de conexiones basta para tumbar un servidor sin gran ancho de banda?<small>Pista: busca «Slowloris HTTP slow headers attack».</small></li><li>¿Qué diferencia hay entre una VPN de acceso remoto y una VPN de sitio a sitio, y qué es el <i>split tunneling</i>?<small>Pista: busca «split tunneling VPN riesgos».</small></li></ol></div></section>
+<section><h2>Para saber más</h2><div class="vids"><span>Para saber más</span><a class="vid" href="https://nmap.org/book/man-port-scanning-techniques.html" target="_blank" rel="noopener">Nmap Network Scanning, la guía oficial <small>las técnicas de escaneo y los estados de un puerto, en inglés</small></a><a class="vid" href="https://www.cisa.gov/news-events/alerts/2014/01/17/udp-based-amplification-attacks" target="_blank" rel="noopener">CISA TA14-017A: UDP-Based Amplification Attacks <small>la tabla de factores de amplificación, en inglés</small></a><a class="vid" href="https://github.blog/news-insights/company-news/ddos-incident-report/" target="_blank" rel="noopener">GitHub: informe del incidente de DDoS del 28 de febrero de 2018 <small>el ataque de memcached de 1,35 Tbps, contado por quien lo recibió, en inglés</small></a><a class="vid" href="https://datatracker.ietf.org/doc/html/rfc2827" target="_blank" rel="noopener">RFC 2827: filtrado de ingreso de red <small>la defensa contra el origen falsificado, en inglés</small></a><a class="vid" href="https://wiki.wireshark.org/SampleCaptures" target="_blank" rel="noopener">Capturas de muestra de la wiki de Wireshark <small>decenas de archivos para practicar, entre ellos varios escaneos de Nmap, en inglés</small></a></div></section>
+<label class="got"><input type="checkbox" id="got"> Lo tengo claro</label>
+<nav class="pager" id="pager" aria-label="Capítulo anterior y siguiente"></nav>
+</main>
+</div>
+<footer><span>Generado, editado y curado por <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">Alexander A. Ramírez M.</a></span><span>El contenido se comparte bajo la licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0, Atribución/Reconocimiento-CompartirIgual 4.0 Internacional</a>.</span><span>© 2002–<span data-anio>2026</span> Alexander A. Ramírez M. · <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">LinkedIn</a> · <a href="https://github.com/aaramirez" target="_blank" rel="noopener">GitHub</a></span><script>document.querySelectorAll('[data-anio]').forEach(function (e) { e.textContent = new Date().getFullYear(); });</script></footer>
+</div>
+<script src="assets/lab.js"></script>
+<script>
+(function(){
+var P='c9l1',NS='http://www.w3.org/2000/svg';
+var M={r:'02:00:00:00:00:01',v:'02:00:00:00:00:23',a:'02:00:00:00:00:66'};
+var paso=0,MAXP=4;
+function $(id){return document.getElementById(P+'-'+id);}
+function el(tag,attrs,txt,par){var e=document.createElementNS(NS,tag);for(var k in attrs)e.setAttribute(k,attrs[k]);if(txt!=null)e.textContent=txt;if(par)par.appendChild(e);return e;}
+function cfg(){return{router:$('router').checked,fwd:$('fwd').checked,tr:$('tr').value,def:$('def').value};}
+/* Estado derivado del paso y de las opciones */
+function estado(c){
+  var s={paso:paso};
+  s.vEnv=paso>=1;                       /* la víctima recibió la respuesta falsa */
+  s.vBloq=null;
+  var vMac=M.r;
+  if(paso>=1){
+    if(c.def==='dai'){s.vBloq='dai';}
+    else if(c.def==='estatica'){s.vBloq='estatica';}
+    else vMac=M.a;
+  }
+  s.vMac=vMac;
+  var rMac=M.v;s.rBloq=null;
+  if(paso>=2&&c.router){
+    if(c.def==='dai')s.rBloq='dai';else rMac=M.a;
+  }
+  s.rMac=rMac;
+  return s;
+}
+function pinta(){
+  var c=cfg(),s=estado(c),svg=$('svg');svg.replaceChildren();
+  var defs=el('defs',{},null,svg);
+  ['n','m'].forEach(function(k){var m=el('marker',{id:P+'-ah-'+k,viewBox:'0 0 10 10',refX:'9',refY:'5',markerWidth:'7',markerHeight:'7',orient:'auto'},null,defs);el('path',{d:'M0 0L10 5L0 10z','class':P+'-ah '+k},null,m);});
+  /* enlaces */
+  el('line',{x1:160,y1:160,x2:330,y2:142,'class':P+'-enl'},null,svg);
+  el('line',{x1:600,y1:160,x2:430,y2:142,'class':P+'-enl'},null,svg);
+  el('line',{x1:380,y1:164,x2:380,y2:270,'class':P+'-enl'},null,svg);
+  /* nodos */
+  function nodo(x,y,w,h,cls,t1,t2,t3){el('rect',{x:x,y:y,width:w,height:h,rx:8,'class':P+'-nodo '+cls},null,svg);el('text',{x:x+w/2,y:y+22,'text-anchor':'middle','class':P+'-t'},t1,svg);el('text',{x:x+w/2,y:y+40,'text-anchor':'middle','class':P+'-s'},t2,svg);if(t3)el('text',{x:x+w/2,y:y+54,'text-anchor':'middle','class':P+'-s'},t3,svg);}
+  nodo(40,130,120,64,'','Router','192.168.1.1','…:01');
+  nodo(600,130,120,64,'','Víctima','192.168.1.23','…:23');
+  nodo(320,270,120,64,'atk','Atacante','192.168.1.66','…:66');
+  el('rect',{x:330,y:120,width:100,height:44,rx:8,'class':P+'-nodo sw'},null,svg);
+  el('text',{x:380,y:147,'text-anchor':'middle','class':P+'-t'},'Conmutador',svg);
+  if(c.def==='dai')el('text',{x:380,y:112,'text-anchor':'middle','class':P+'-g'},'DAI activa',svg);
+  /* caminos */
+  var cuando=paso>=3;
+  if(cuando){
+    var viaA=(s.vMac===M.a);
+    var viaAback=(s.rMac===M.a);
+    /* petición: víctima -> router */
+    flecha(600,166,432,152,viaA?'m':'n',false);
+    if(viaA){
+      flecha(368,166,368,268,'m',false);
+      if(c.fwd){flecha(392,268,392,166,'m',false);flecha(328,152,160,164,'m',false);}
+      else{el('line',{x1:352,y1:290,x2:368,y2:306,'class':P+'-x'},null,svg);el('line',{x1:368,y1:290,x2:352,y2:306,'class':P+'-x'},null,svg);el('text',{x:452,y:304,'class':P+'-w','font-size':12,'font-weight':700},'el atacante descarta el paquete',svg);}
+    }else flecha(328,152,160,164,'n',false);
+    /* respuesta: router -> víctima */
+    if(paso>=4&&(!viaA||c.fwd)){
+      if(viaAback){
+        flecha(160,180,328,170,'m',true);
+        flecha(346,170,346,268,'m',true);
+        if(c.fwd){flecha(410,268,410,170,'m',true);flecha(432,168,600,180,'m',true);}
+      }else{
+        flecha(160,180,328,170,'n',true);flecha(432,170,600,182,'n',true);
+      }
+    }
+  }
+  /* hoy de las tablas */
+  tabla($('tv'),'192.168.1.1',s.vMac,s.vBloq==='estatica'?'estática':null);
+  tabla($('tr2'),'192.168.1.23',s.rMac,null);
+  /* texto */
+  texto(c,s);
+  eventos(c,s);
+  $('paso').disabled=paso>=MAXP;
+  function flecha(x1,y1,x2,y2,k,resp){el('line',{x1:x1,y1:y1,x2:x2,y2:y2,'class':P+'-fl '+k+(resp?' r':''),'marker-end':'url(#'+P+'-ah-'+k+')'},null,svg);}
+}
+function tabla(t,ip,mac,nota){
+  t.replaceChildren();
+  var h=document.createElement('tr');['IP','MAC','estado'].forEach(function(x){var th=document.createElement('th');th.textContent=x;h.appendChild(th);});t.appendChild(h);
+  var f=document.createElement('tr');
+  var a=document.createElement('td');a.textContent=ip;
+  var b=document.createElement('td');b.textContent=mac;
+  var c=document.createElement('td');
+  var falsa=(mac===M.a);
+  b.className=falsa?'mal':'bien';
+  c.textContent=falsa?'envenenada':(nota||'verdadera');
+  c.className=falsa?'mal':'bien';
+  f.appendChild(a);f.appendChild(b);f.appendChild(c);t.appendChild(f);
+}
+function eventos(c,s){
+  var ul=$('ev');ul.replaceChildren();
+  var L=[
+    'Estado inicial: las dos cachés tienen las MAC verdaderas.',
+    c.def==='dai'?'El atacante envía a la víctima una respuesta ARP falsa; el conmutador la descarta (DAI).':(c.def==='estatica'?'El atacante envía a la víctima una respuesta ARP falsa; la entrada estática no se sobrescribe.':'El atacante envía a la víctima una respuesta ARP falsa y esta la guarda.'),
+    c.router?(c.def==='dai'?'El atacante envía al router una respuesta falsa; el conmutador la descarta.':'El atacante envía al router una respuesta falsa y este la guarda.'):'El atacante no envenena al router: se omite este paso.',
+    'La víctima envía una petición a Internet.',
+    'La respuesta vuelve a la víctima.'
+  ];
+  L.forEach(function(x,i){if(i>paso)return;var li=document.createElement('li');li.textContent=(i)+'. '+x;if(i===paso)li.className='now';ul.appendChild(li);});
+}
+function texto(c,s){
+  var m;
+  var viaA=(s.vMac===M.a);
+  if(paso===0){
+    m='Paso 0 de 4: red normal. La caché de la víctima dice que 192.168.1.1 está en '+M.r+', la del router, que 192.168.1.23 está en '+M.v+'. Los paquetes de la víctima van directo al router. Pulsa «Paso».';
+  }else if(paso===1){
+    if(s.vBloq==='dai')m='Paso 1 de 4: el atacante envía una respuesta ARP no solicitada («192.168.1.1 está en '+M.a+'»). El conmutador la compara con su tabla de DHCP snooping, ve que esa MAC no es la del router y la descarta: la caché de la víctima sigue intacta.';
+    else if(s.vBloq==='estatica')m='Paso 1 de 4: el atacante envía una respuesta ARP no solicitada («192.168.1.1 está en '+M.a+'»), pero la entrada de la víctima es estática y el sistema no la sobrescribe. Sigue en '+M.r+'.';
+    else m='Paso 1 de 4: el atacante envía una respuesta ARP que nadie pidió («192.168.1.1 está en '+M.a+'»). ARP no autentica, y la víctima actualiza su caché: ahora 192.168.1.1 está en '+M.a+', la MAC del atacante.';
+  }else if(paso===2){
+    if(!c.router)m='Paso 2 de 4: el atacante no envenena al router, así que solo capturará el sentido de ida. La caché del router sigue con la MAC verdadera de la víctima.';
+    else if(s.rBloq==='dai')m='Paso 2 de 4: el atacante envía al router una respuesta falsa («192.168.1.23 está en '+M.a+'») y el conmutador la descarta. La caché del router no cambia.';
+    else m='Paso 2 de 4: el atacante envía al router otra respuesta falsa («192.168.1.23 está en '+M.a+'»). Ahora el router también apunta al atacante: pasará por él el tráfico en los dos sentidos.';
+  }else if(paso===3){
+    var lee=(c.tr==='http')?'Lee el contenido: POST /login con usuario=renata.ortiz y la clave en claro.':'Solo ve bytes cifrados de TLS (17 03 03 00 5a …); no puede leerlos, y si los cambiara el navegador rechazaría la conexión.';
+    if(!viaA)m='Paso 3 de 4: la víctima envía su petición a Internet con la MAC '+s.vMac+' como destino (la del router verdadero). El atacante no está en el camino y no ve nada de este tráfico.';
+    else if(!c.fwd)m='Paso 3 de 4: la víctima envía su petición con la MAC '+M.a+' como destino y el paquete llega al atacante. '+lee+' Como no reenvía, la petición muere ahí: la víctima se queda sin conexión y es muy probable que lo note.';
+    else m='Paso 3 de 4: la víctima envía su petición con la MAC '+M.a+' como destino y el paquete llega al atacante. '+lee+' Lo reenvía al router y la víctima no nota nada.';
+  }else{
+    var back=(s.rMac===M.a);
+    if(!viaA)m='Paso 4 de 4: la respuesta vuelve directa. El ataque fracasó: la víctima ('+(c.def==='dai'?'protegida por DAI':'protegida por la entrada estática')+') nunca pasó por el atacante.';
+    else if(!c.fwd)m='Paso 4 de 4: no hay respuesta. El atacante captura el tráfico pero no lo reenvía, así que consiguió una denegación de servicio, no un ataque silencioso.';
+    else if(back)m='Paso 4 de 4: la respuesta del router también pasa por el atacante. Es un hombre en el medio completo: ve y puede alterar los dos sentidos'+(c.tr==='https'?', aunque con HTTPS solo ve bytes cifrados.':'; con HTTP ve y puede cambiar todo.');
+    else m='Paso 4 de 4: la respuesta vuelve directa al router sin pasar por el atacante, que solo ve el sentido de ida. Sin envenenar al router la captura es parcial'+(c.tr==='https'?' y cifrada.':'.');
+  }
+  var o=$('out');o.replaceChildren();var sp=document.createElement('span');sp.textContent=m;o.appendChild(sp);
+}
+$('paso').addEventListener('click',function(){if(paso<MAXP){paso++;pinta();}});
+$('rs').addEventListener('click',function(){paso=0;pinta();});
+['router','fwd','tr','def'].forEach(function(k){$(k).addEventListener('change',pinta);});
+pinta();
+})();
+</script>
+<script>
+(function(){
+var P='c9l3',NS='http://www.w3.org/2000/svg';
+function $(id){return document.getElementById(P+'-'+id);}
+var PRE={dns:[64,3000],dnsb:[64,64*28],dnsa:[64,64*54],ntp:[64,Math.round(64*556.9)],mc1:[64,64*10000],mc2:[64,64*51000]};
+function fb(b){return b>=1e6?(b/1e6).toLocaleString('es',{maximumFractionDigits:2})+' MB':b>=1e4?(b/1e3).toLocaleString('es',{maximumFractionDigits:1})+' kB':b.toLocaleString('es')+' B';}
+function fm(m){return m>=1e6?(m/1e6).toLocaleString('es',{maximumFractionDigits:2})+' Tbps':m>=1000?(m/1000).toLocaleString('es',{maximumFractionDigits:2})+' Gbps':m.toLocaleString('es',{maximumFractionDigits:1})+' Mbps';}
+function fx(x){return x.toLocaleString('es',{maximumFractionDigits:1});}
+function resp(){var v=+$('r').value,b=Math.pow(10,v);var d=Math.pow(10,Math.floor(Math.log10(b))-2);return Math.round(b/d)*d;}
+function poner(q,r){$('q').value=q;$('r').value=Math.log10(r).toFixed(3);}
+function el(tag,a,txt,par){var e=document.createElementNS(NS,tag);for(var k in a)e.setAttribute(k,a[k]);if(txt!=null)e.textContent=txt;if(par)par.appendChild(e);return e;}
+function calc(){
+  var q=+$('q').value,r=($('pre').value!=='pers'&&PRE[$('pre').value])?PRE[$('pre').value][1]:resp();
+  if($('pre').value==='dns')r=3000;
+  var bw=+$('bw').value,link=+$('link').value,scr=+$('scrub').value;
+  var f=r/q;
+  var bcp=$('bcp').checked,cerr=$('cerr').checked;
+  var gen=bw*f,motivo='';
+  if(bcp){gen=0;motivo='bcp';}else if(cerr){gen=0;motivo='cerr';}
+  var llega=gen;
+  if(scr>0&&gen>0)llega=gen<=scr?0:gen-scr;
+  return{q:q,r:r,f:f,bw:bw,link:link,scr:scr,gen:gen,llega:llega,motivo:motivo,bcp:bcp,cerr:cerr};
+}
+function pinta(){
+  var c=calc();
+  $('qv').textContent=fb(c.q);$('rv').textContent=fb(c.r);$('bwv').textContent=fm(c.bw);
+  var svg=$('svg');svg.replaceChildren();
+  var mx=Math.max(c.bw,c.gen,c.llega,c.link)*1.08;
+  var X0=215,W=515;
+  function barra(y,val,cls,etq,txt){
+    el('rect',{x:X0,y:y,width:W,height:34,rx:5,'class':P+'-fondo'},null,svg);
+    var w=Math.max(val/mx*W,val>0?2:0);
+    el('rect',{x:X0,y:y,width:Math.min(w,W),height:34,rx:5,'class':cls},null,svg);
+    el('text',{x:X0-8,y:y+15,'text-anchor':'end','class':P+'-t'},etq,svg);
+    el('text',{x:X0-8,y:y+29,'text-anchor':'end','class':P+'-m',style:'fill:var(--ink)'},txt,svg);
+  }
+  barra(12,c.bw,P+'-b0','El atacante envía',fm(c.bw));
+  barra(60,c.gen,P+'-b1','Se genera hacia la víctima',fm(c.gen));
+  barra(108,c.llega,P+'-b1','Llega al enlace de la víctima',fm(c.llega));
+  var xl=X0+c.link/mx*W;
+  el('line',{x1:xl,y1:4,x2:xl,y2:150,'class':P+'-lim'},null,svg);
+  el('text',{x:Math.min(xl,X0+W-4),y:168,'text-anchor':xl>X0+W-120?'end':'middle','class':P+'-t'},'capacidad del enlace: '+fm(c.link),svg);
+  el('text',{x:X0,y:198,'class':P+'-m'},'escala común: 0 a '+fm(mx),svg);
+}
+function texto(){
+  var c=calc(),m;
+  var oc=c.llega/c.link*100;
+  if(c.motivo==='bcp')m='La red del atacante descarta sus paquetes porque la dirección de origen no es suya (RFC 2827): no puede hacerse pasar por la víctima, nadie recibe nada y las respuestas, si las hubiera, volverían al atacante. Factor de la configuración: '+fx(c.f)+'.';
+  else if(c.motivo==='cerr')m='Los servidores solo responden a sus propios clientes e ignoran las consultas del atacante: no hay respuestas que reflejar, y la víctima no recibe nada. Factor de la configuración: '+fx(c.f)+'.';
+  else{
+    m='Factor de amplificación: '+fb(c.r)+' ÷ '+fb(c.q)+' = '+fx(c.f)+'. Con '+fm(c.bw)+' de consultas, hacia la víctima se generan '+fm(c.gen)+'.';
+    if(c.scr>0)m+=c.gen<=c.scr?' El servicio de limpieza ('+fm(c.scr)+') absorbe todo el ataque: no llega nada al enlace.':' El servicio de limpieza solo absorbe '+fm(c.scr)+' y el resto ('+fm(c.llega)+') llega al enlace.';
+    if(c.llega>0)m+=' El enlace de '+fm(c.link)+' recibe '+fm(c.llega)+' ('+fx(oc)+' % de su capacidad)'+(oc>100?': está saturado y los clientes verdaderos no pasan.':': aguanta.');
+  }
+  m+=' Para llegar a 1,35 Tbps con este factor haría falta que el atacante enviara '+fm(1350000/c.f)+'.';
+  var o=$('out');o.replaceChildren();var sp=document.createElement('span');sp.textContent=m;o.appendChild(sp);
+}
+function todo(){pinta();texto();}
+$('pre').addEventListener('change',function(){var v=$('pre').value;if(PRE[v])poner(PRE[v][0],PRE[v][1]);todo();});
+$('q').addEventListener('input',function(){if($('pre').value!=='pers'){var v=$('pre').value;var rr=PRE[v]?PRE[v][1]:3000;$('pre').value='pers';$('r').value=Math.log10(rr).toFixed(3);}todo();});
+$('r').addEventListener('input',function(){$('pre').value='pers';todo();});
+['bw','link','scrub','bcp','cerr'].forEach(function(k){$(k).addEventListener('input',todo);$(k).addEventListener('change',todo);});
+poner(64,3000);todo();
+})();
+</script>
+<script>
+(function(){
+var P='c9l2';
+function $(id){return document.getElementById(P+'-'+id);}
+var ZONA={cli:'Internet',atk:'Internet',pas:'Internet',web:'DMZ',db:'Interna',meta:'Interna',bas:'Admin'};
+var NOM={cli:'Cliente 198.51.100.7',atk:'Atacante 192.0.2.66',pas:'Pasarela de pagos',web:'web 10.0.1.10',db:'base 10.0.2.20',meta:'metadatos 10.0.2.30',bas:'bastión 10.0.3.5'};
+/* kind: n = conexión nueva, r = respuesta (ref = índice del paquete de ida) */
+var PK=[
+ {d:'El cliente compra en la tienda (HTTPS)',s:'cli',t:'web',p:443,k:'n',e:'permitir'},
+ {d:'El cliente abre la tienda (HTTP, redirige a HTTPS)',s:'cli',t:'web',p:80,k:'n',e:'permitir'},
+ {d:'El atacante prueba SSH en el servidor web',s:'atk',t:'web',p:22,k:'n',e:'bloquear'},
+ {d:'El atacante intenta llegar a la base de datos',s:'atk',t:'db',p:5432,k:'n',e:'bloquear'},
+ {d:'La tienda consulta su base de datos',s:'web',t:'db',p:5432,k:'n',e:'permitir'},
+ {d:'El servidor web comprometido busca el bastión',s:'web',t:'bas',p:22,k:'n',e:'bloquear'},
+ {d:'El equipo administra el servidor web desde el bastión',s:'bas',t:'web',p:22,k:'n',e:'permitir'},
+ {d:'El equipo administra la base de datos desde el bastión',s:'bas',t:'db',p:22,k:'n',e:'permitir'},
+ {d:'El atacante prueba SSH en el bastión',s:'atk',t:'bas',p:22,k:'n',e:'bloquear'},
+ {d:'El servidor web pide credenciales al servicio de metadatos (SSRF, F4)',s:'web',t:'meta',p:80,k:'n',e:'bloquear'},
+ {d:'La base de datos envía datos a un servidor del atacante (exfiltración)',s:'db',t:'atk',p:443,k:'n',e:'bloquear'},
+ {d:'La tienda cobra con la pasarela de pagos',s:'web',t:'pas',p:443,k:'n',e:'permitir'},
+ {d:'El servidor web abre una shell inversa hacia el atacante (puerto 4444)',s:'web',t:'atk',p:4444,k:'n',e:'bloquear'},
+ {d:'Respuesta de la tienda al cliente (a su puerto efímero)',s:'web',t:'cli',p:51514,k:'r',ref:0,e:'permitir'},
+ {d:'Respuesta de la base de datos a la tienda (a su puerto efímero)',s:'db',t:'web',p:40122,k:'r',ref:4,e:'permitir'},
+ {d:'El servidor web abre una shell inversa hacia el atacante por el puerto 443',s:'web',t:'atk',p:443,k:'n',e:'bloquear'},
+ {d:'El atacante envía un paquete que finge ser una respuesta (origen: su puerto 443) a un puerto efímero de la tienda',s:'atk',t:'web',p:52311,k:'f',e:'bloquear'}
+];
+var ORI=[['any','Cualquiera'],['Internet','Internet'],['DMZ','DMZ'],['Interna','Interna'],['Admin','Administración']];
+var DES=[['any','Cualquiera'],['Internet','Internet'],['DMZ','DMZ'],['web','web (10.0.1.10)'],['pas','pasarela de pagos'],['Interna','Interna'],['db','base (10.0.2.20)'],['meta','metadatos (10.0.2.30)'],['Admin','Administración'],['bas','bastión (10.0.3.5)']];
+var PUE=[['any','Cualquiera'],['22','22'],['80','80'],['443','443'],['5432','5432'],['efi','Efímero (≥1024)']];
+var ACC=[['permitir','Permitir'],['bloquear','Bloquear']];
+var reglas=[];
+function plana(){reglas=[{s:'any',t:'any',p:'any',a:'permitir'}];}
+function recomendada(){
+  reglas=[
+   {s:'Internet',t:'web',p:'443',a:'permitir'},
+   {s:'Internet',t:'web',p:'80',a:'permitir'},
+   {s:'DMZ',t:'db',p:'5432',a:'permitir'},
+   {s:'Admin',t:'web',p:'22',a:'permitir'},
+   {s:'Admin',t:'db',p:'22',a:'permitir'},
+   {s:'DMZ',t:'pas',p:'443',a:'permitir'}
+  ];
+  $('pol').value='bloquear';$('est').checked=true;
+}
+function coincide(r,pk){
+  if(r.s!=='any'&&r.s!==ZONA[pk.s])return false;
+  if(r.t!=='any'&&r.t!==ZONA[pk.t]&&r.t!==pk.t)return false;
+  if(r.p==='any')return true;
+  if(r.p==='efi')return pk.p>=1024;
+  return +r.p===pk.p;
+}
+function evalua(){
+  var est=$('est').checked,pol=$('pol').value,res=[];
+  PK.forEach(function(pk,i){
+    var v,donde;
+    if(pk.k==='f'&&est){v='bloquear';donde='sin conexión previa: no es una conexión nueva';}
+    else if(pk.k==='r'&&est){
+      if(res[pk.ref].v==='permitir'){v='permitir';donde='conexión establecida (la de ida fue permitida)';}
+      else{v='bloquear';donde='sin conexión previa: la de ida no pasó';}
+    }else{
+      v=pol;donde='política por omisión';
+      for(var j=0;j<reglas.length;j++){if(coincide(reglas[j],pk)){v=reglas[j].a;donde='regla '+(j+1);break;}}
+    }
+    res.push({v:v,donde:donde,ok:v===pk.e});
+  });
+  return res;
+}
+function celdaSel(opts,val,fn,etq){
+  var td=document.createElement('td'),s=document.createElement('select');s.setAttribute('aria-label',etq);
+  opts.forEach(function(o){var op=document.createElement('option');op.value=o[0];op.textContent=o[1];if(o[0]===val)op.selected=true;s.appendChild(op);});
+  s.addEventListener('change',function(){fn(s.value);});td.appendChild(s);return td;
+}
+function boton(txt,fn,dis,etq){var b=document.createElement('button');b.type='button';b.textContent=txt;b.disabled=!!dis;b.setAttribute('aria-label',etq);b.addEventListener('click',fn);return b;}
+function pintaReglas(){
+  var t=$('reglas');t.replaceChildren();
+  var h=document.createElement('tr');['#','Origen','Destino','Puerto','Acción',''].forEach(function(x){var th=document.createElement('th');th.textContent=x;h.appendChild(th);});t.appendChild(h);
+  reglas.forEach(function(r,i){
+    var tr=document.createElement('tr');
+    var n=document.createElement('td');n.className='n';n.textContent=i+1;tr.appendChild(n);
+    tr.appendChild(celdaSel(ORI,r.s,function(v){r.s=v;todo();},'Origen de la regla '+(i+1)));
+    tr.appendChild(celdaSel(DES,r.t,function(v){r.t=v;todo();},'Destino de la regla '+(i+1)));
+    tr.appendChild(celdaSel(PUE,r.p,function(v){r.p=v;todo();},'Puerto de la regla '+(i+1)));
+    tr.appendChild(celdaSel(ACC,r.a,function(v){r.a=v;todo();},'Acción de la regla '+(i+1)));
+    var td=document.createElement('td');td.style.whiteSpace='nowrap';
+    td.appendChild(boton('↑',function(){var x=reglas[i-1];reglas[i-1]=r;reglas[i]=x;todo();},i===0,'Subir la regla '+(i+1)));
+    td.appendChild(boton('↓',function(){var x=reglas[i+1];reglas[i+1]=r;reglas[i]=x;todo();},i===reglas.length-1,'Bajar la regla '+(i+1)));
+    td.appendChild(boton('✕',function(){reglas.splice(i,1);todo();},false,'Quitar la regla '+(i+1)));
+    tr.appendChild(td);t.appendChild(tr);
+  });
+  var d=document.createElement('tr');d.className='def';
+  var c1=document.createElement('td');c1.colSpan=6;c1.textContent='Si ninguna regla coincide: '+($('pol').value==='bloquear'?'bloquear':'permitir')+' (política por omisión)';d.appendChild(c1);t.appendChild(d);
+}
+function pintaPaquetes(res){
+  var t=$('pk');t.replaceChildren();
+  var h=document.createElement('tr');['#','Paquete','Flujo','Debería','Resultado','Lo decidió'].forEach(function(x){var th=document.createElement('th');th.textContent=x;h.appendChild(th);});t.appendChild(h);
+  PK.forEach(function(pk,i){
+    var r=res[i],tr=document.createElement('tr');
+    function td(txt,cls){var c=document.createElement('td');c.textContent=txt;if(cls)c.className=cls;tr.appendChild(c);return c;}
+    td(String(i+1),'n');
+    td(pk.d);
+    td(NOM[pk.s]+' → '+NOM[pk.t]+':'+(pk.k==='r'||pk.k==='f'?'efímero':pk.p)+(pk.k==='r'?' (respuesta)':pk.k==='f'?' (finge ser respuesta)':''),'m');
+    td(pk.e==='permitir'?'Permitir':'Bloquear',pk.e==='permitir'?'perm':'bloq');
+    td((r.v==='permitir'?'Permitido':'Bloqueado')+(r.ok?' ✓':' ✗'),r.ok?'ok':'mal');
+    td(r.donde,'m');
+    t.appendChild(tr);
+  });
+}
+function texto(res){
+  var ok=res.filter(function(r){return r.ok;}).length;
+  var abiertos=[],cerrados=[];
+  res.forEach(function(r,i){if(!r.ok){(r.v==='permitir'?abiertos:cerrados).push(i+1);}});
+  var N=PK.length;var m=ok+' de '+N+' paquetes con el veredicto correcto.';
+  if(ok===N)m+=' La política deja pasar solo lo necesario y bloquea el resto.';
+  else{
+    if(abiertos.length)m+=' Pasan paquetes que debían bloquearse: '+abiertos.join(', ')+' (política demasiado abierta).';
+    if(cerrados.length)m+=' Se bloquean paquetes legítimos: '+cerrados.join(', ')+' (política demasiado cerrada).';
+  }
+  if(!$('est').checked){
+    m+=' Sin seguimiento de conexiones el cortafuegos no distingue una respuesta de una conexión nueva: para dejar pasar las respuestas hay que abrir los puertos efímeros, y esa regla también deja salir otras conexiones. Con las opciones de este laboratorio, el mejor resultado posible es 16 de 17: la shell inversa por el 4444 sale por la misma regla que deja salir las respuestas.';
+  }
+  var o=$('out');o.replaceChildren();var sp=document.createElement('span');sp.textContent=m;o.appendChild(sp);
+}
+function todo(){pintaReglas();var r=evalua();pintaPaquetes(r);texto(r);}
+$('add').addEventListener('click',function(){reglas.push({s:'any',t:'any',p:'any',a:'permitir'});todo();});
+$('rec').addEventListener('click',function(){recomendada();todo();});
+$('rs').addEventListener('click',function(){plana();$('pol').value='bloquear';$('est').checked=true;todo();});
+$('pol').addEventListener('change',todo);$('est').addEventListener('change',todo);
+plana();todo();
+})();
+</script>
+</body>
+</html>
