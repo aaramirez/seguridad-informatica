@@ -1,0 +1,40 @@
+# Seguridad informática
+
+> Vulnerabilidades, ataques y defensas en el software, la web, las redes y los sistemas: modelo de amenazas, errores de memoria y su explotación, inyección, autenticación, privilegios, cadena de suministro, *fuzzing* y respuesta a incidentes.
+
+Curso visual e interactivo de Alexander A. Ramírez M., con licencia CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/deed.es). Sitio: https://aaramirez.github.io/seguridad-informatica/
+
+Cada página tiene su versión en Markdown (el mismo nombre con .md). El curso entero en un solo archivo: https://aaramirez.github.io/seguridad-informatica/curso-completo.md
+
+## Tabla de contenido
+
+- [Tabla de contenido](https://aaramirez.github.io/seguridad-informatica/temario.md)
+
+## Parte 1 · Pensar como atacante
+
+- [01. Qué es la seguridad](https://aaramirez.github.io/seguridad-informatica/01-que-es-la-seguridad.md)
+- [02. Modelo de amenazas](https://aaramirez.github.io/seguridad-informatica/02-modelo-de-amenazas.md)
+
+## Parte 2 · El software por dentro
+
+- [03. Errores de memoria](https://aaramirez.github.io/seguridad-informatica/03-errores-de-memoria.md)
+- [04. Explotación](https://aaramirez.github.io/seguridad-informatica/04-explotacion.md)
+- [05. Defensas del sistema](https://aaramirez.github.io/seguridad-informatica/05-defensas-del-sistema.md)
+- [06. Análisis y fuzzing](https://aaramirez.github.io/seguridad-informatica/06-analisis-y-fuzzing.md)
+
+## Parte 3 · La web y la identidad
+
+- [07. Ataques web](https://aaramirez.github.io/seguridad-informatica/07-inyeccion-y-web.md)
+- [08. Autenticación y sesiones](https://aaramirez.github.io/seguridad-informatica/08-autenticacion-y-sesiones.md)
+
+## Parte 4 · Redes y sistemas
+
+- [09. Seguridad de redes](https://aaramirez.github.io/seguridad-informatica/09-seguridad-de-redes.md)
+- [10. Privilegios y aislamiento](https://aaramirez.github.io/seguridad-informatica/10-privilegios-y-aislamiento.md)
+- [11. Cadena de suministro](https://aaramirez.github.io/seguridad-informatica/11-cadena-de-suministro.md)
+
+## Parte 5 · Operar y construir seguro
+
+- [12. Detección y respuesta](https://aaramirez.github.io/seguridad-informatica/12-deteccion-y-respuesta.md)
+- [13. Prompts de producción](https://aaramirez.github.io/seguridad-informatica/13-prompts-seguridad-produccion.md)
+- [14. Proyecto final](https://aaramirez.github.io/seguridad-informatica/14-proyecto-auditar-la-tienda.md)
